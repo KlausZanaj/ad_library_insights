@@ -397,6 +397,9 @@ function renderSearch() {
       ? t('project.saved', { product: S.project.product, price: num(S.project.price) }) : t('project.missing'))}</button>`;
     const freshBtn = S.result && S.resultMode === S.mode && !S.job && !S.busy
       ? `<button class="btn quiet small" data-action="search-fresh">${esc(t('search.fresh'))}</button>` : '';
+    const isAllHist = Boolean(S.result && S.result.request && S.result.request.active_status === 'all');
+    const histBtn = S.result && S.resultMode === 'company' && !S.job && !S.busy
+      ? `<button class="btn quiet small" data-action="${isAllHist ? 'retry-active' : 'retry-all'}">${esc(t(isAllHist ? 'button.only_active' : 'button.include_ended_short'))}</button>` : '';
     $('#search').innerHTML = `<div class="search-compact">
       <span class="compact-title">${esc(label || t(`mode.${S.mode}`))}</span>
       <div class="compact-pills">
@@ -405,7 +408,7 @@ function renderSearch() {
         <span class="compact-pill">${esc(`${num(S.deep)} ${t('deep.after')}`)}</span>
         ${projBtn}
       </div>
-      <div class="compact-actions">${freshBtn}<button class="btn quiet small" data-action="search-expand">${esc(t('search.edit'))}</button></div>
+      <div class="compact-actions">${histBtn}${freshBtn}<button class="btn quiet small" data-action="search-expand">${esc(t('search.edit'))}</button></div>
     </div>`;
     return;
   }
@@ -852,15 +855,34 @@ function cappedSection(r) {
   }
   return out;
 }
+function reachWasRead(r) {
+  if (!r) return false;
+  if (r.deep && Number(r.deep.read || 0) > 0) return true;
+  return (r.ads || []).some((ad) => Boolean(ad.reach || (ad.card_reach && Object.keys(ad.card_reach).length)));
+}
+function isSingleConcept(r, ad) {
+  return Boolean((ad && ad.single_concept) || (r && (r.ads || []).length === 1));
+}
+function verdictLabel(ad, r) {
+  if (ad && ad.verdict === 'average') {
+    if (isSingleConcept(r, ad)) return t('verdict.single');
+    if (r && (r.ads || []).length > 1 && (r.ads || []).length < 5) return t('verdict.small_sample');
+  }
+  return t(`verdict.${ad.verdict}`);
+}
 function metricsSection(r) {
   const s = r.signals || {};
   const reachObj = s.reach || {};
   const reach = reachObj.available ? reachObj.median_reach_per_day : null;
+  const isAll = Boolean(r.request && r.request.active_status === 'all');
+  const activeLbl = isAll ? t('m.active.all') : t('m.active');
+  const activeWhy = isAll ? t('m.active.all.x') : t(r.mode === 'company' ? 'm.active.x' : 'm.active.x.keyword');
+  const reachWhy = reach != null ? t('m.reachday.x') : t(reachWasRead(r) ? 'm.reachday.none' : 'm.reachday.unread');
   const cells = [
-    [num(s.active_ads), t('m.active'), t(r.mode === 'company' ? 'm.active.x' : 'm.active.x.keyword'), 'help.m.active.body', false],
+    [num(s.active_ads), activeLbl, activeWhy, 'help.m.active.body', false],
     [pct(s.video_share), t('m.video'), t('m.video.x'), 'help.m.video.body', false],
     [num(s.new_per_week), t('m.weekly'), t('m.weekly.x'), 'help.m.weekly.body', false],
-    [reach == null ? '—' : num(reach), t('m.reachday'), t(reach == null ? 'm.reachday.none' : 'm.reachday.x'), 'help.m.reachday.body', false],
+    [reach == null ? '—' : num(reach), t('m.reachday'), reachWhy, 'help.m.reachday.body', false],
     [num(s.started_last_30_days), t('m.new30'), `${t('m.new30.x')} ${t('m.new30.share', { share: pct(s.share_started_last_30_days) })}.`, 'help.m.new30.body', true],
   ];
   return `<section>
@@ -905,7 +927,7 @@ function factsSection(r) {
       <dt>${esc(t('f.audience.gender'))}</dt><dd>${Object.keys(audience.genders || {}).map((g) => esc(t(`gender.${g}`))).join(', ') || '—'}</dd>
       <dt>${esc(t('f.audience.breadth'))}</dt><dd>${Object.keys(audience.breadth || {}).map((b) => esc(t(`breadth.${b}`))).join(', ') || '—'}</dd></dl>`
     : '<p class="dim">—</p>';
-  const coverage = !reach.available ? `<p class="note" style="margin-top:0">${esc(t('f.reach.none'))}</p>`
+  const coverage = !reach.available ? `<p class="note" style="margin-top:0">${esc(t(reachWasRead(r) ? 'f.reach.none' : 'f.reach.unread'))}</p>`
     : !reach.ads_with_market_reach ? `<p class="note" style="margin-top:0">${esc(t('f.reach.elsewhere', { country: region(r.country) }))}</p>`
     : `<dl>
       <dt>${esc(t('f.reach.perday.median'))}</dt><dd class="num">${num(reach.median_reach_per_day)}</dd>
@@ -952,8 +974,8 @@ const SORTS = {
   days: (a, b) => (b.days_running ?? -1) - (a.days_running ?? -1) || b.score - a.score,
 };
 const kindTag = (ad) => (ad.kind && ad.kind !== 'standard' ? t(`kind.${ad.kind}`) : '');
-function verdictCell(ad) {
-  return `<span class="v-${ad.verdict}">${esc(t(`verdict.${ad.verdict}`))}</span><span class="rel">${esc(t(`reliability.${ad.reliability}`))}</span>`;
+function verdictCell(ad, r) {
+  return `<span class="v-${ad.verdict}">${esc(verdictLabel(ad, r))}</span><span class="rel">${esc(t(`reliability.${ad.reliability}`))}</span>`;
 }
 function tableLegend() {
   return `<details class="table-legend">
@@ -1003,8 +1025,8 @@ function tableRowsHtml(r) {
     return `<tr class="pick" data-action="open-ad" data-value="${esc(ad.library_id)}">
     <td class="rank">${index + 1}</td>
     <td><div class="adcell">${thumb}<div class="adtext"><div>${esc(firstLine(ad) || t('t.notext'))}</div><small>${sub}</small></div></div></td>
-    <td class="tier">${verdictCell(ad)}</td>
-    <td class="r">${Math.round(ad.score)}</td><td class="r">${num(ad.days_running)}</td><td class="r">${num(ad.creatives)}</td>
+    <td class="tier">${verdictCell(ad, r)}</td>
+    <td class="r">${isSingleConcept(r, ad) ? '—' : Math.round(ad.score)}</td><td class="r">${num(ad.days_running)}</td><td class="r">${num(ad.creatives)}</td>
     ${company ? '' : `<td class="fmt">${esc(t(`format.${ad.media_type || 'unknown'}`))}</td>`}${reachCells(ad)}</tr>`;
   }).join('');
 }
@@ -1014,10 +1036,11 @@ function cardsGridHtml(r) {
     const media = ad.thumbnail ? mediaImg(ad.thumbnail, '', '', true) : `<span class="dim">${esc(t(`format.${ad.media_type || 'unknown'}`))}</span>`;
     const reachTxt = ad.reach_per_day != null ? t('n.perday.short', { n: num(ad.reach_per_day) }) : (ad.impression_rank ? `#${num(ad.impression_rank)}` : '');
     const sub = [days(ad.days_running), oneOrMore('f.reused.n', ad.creatives || 1), reachTxt].filter(Boolean).join(' · ');
+    const scoreTxt = isSingleConcept(r, ad) ? t('score.na_single') : `${Math.round(ad.score)}/100`;
     return `<button type="button" class="ad-card" data-action="open-ad" data-value="${esc(ad.library_id)}">
       <div class="ad-card-media">${media}</div>
       <div class="ad-card-body">
-        <div class="ad-card-head"><span class="v-${ad.verdict}">${esc(t(`verdict.${ad.verdict}`))}</span><span class="ad-card-score">${Math.round(ad.score)}/100</span></div>
+        <div class="ad-card-head"><span class="v-${ad.verdict}">${esc(verdictLabel(ad, r))}</span><span class="ad-card-score">${esc(scoreTxt)}</span></div>
         <div class="ad-card-copy">${esc(firstLine(ad) || t('t.notext'))}</div>
         <div class="ad-card-meta">${company ? esc(sub) : `${esc(ad.advertiser || '')} · ${esc(sub)}`}</div>
       </div>
@@ -1106,13 +1129,14 @@ function piankaPop() {
 function tldrSection(r) {
   const s = r.signals || {}, v = s.verdicts || {};
   const concepts = count(r.distinct_ads ?? (r.ads || []).length, 'n.concepts');
+  const isAll = Boolean(r.request && r.request.active_status === 'all');
   let main = r.mode === 'company'
-    ? t('tldr.company', { active: num(s.active_ads), concepts, video: pct(s.video_share), weekly: num(s.new_per_week) })
+    ? t(isAll ? 'tldr.company.all' : 'tldr.company', { active: num(s.active_ads), concepts, video: pct(s.video_share), weekly: num(s.new_per_week) })
     : t('tldr.keyword', { loaded: num(r.ads_parsed), concepts, video: pct(s.video_share) });
   const reach = s.reach && s.reach.available ? s.reach.median_reach_per_day : null;
   main += reach != null
     ? t('tldr.reach', { reach: num(reach), country: region(r.country) })
-    : t('tldr.noreach', { country: region(r.country) });
+    : t(reachWasRead(r) ? 'tldr.noreach' : 'tldr.reach.unread', { country: region(r.country) });
   let sub = t('tldr.verdicts', { scaling: num(v.scaling || 0), holding: num(v.holding || 0), review: num(v.review || 0) });
   if (r.durata && r.durata.available) {
     sub += r.durata.median_reached
@@ -1832,14 +1856,17 @@ function studioTabsHtml(r) {
   return `<nav class="studio-tabs" role="tablist">${btns}<span class="tab-hint">${esc(t('tab.hint'))}</span></nav>`;
 }
 function topPreviewSection(r) {
-  const top = (r.ads || []).slice(0, 3);
+  const allAds = r.ads || [];
+  const top = allAds.slice(0, 3);
   if (!top.length) return '';
+  const single = allAds.length === 1;
   const cards = top.map((ad) => {
     const thumb = ad.thumbnail ? mediaImg(ad.thumbnail, 'top-card-thumb', '', true) : '<span class="top-card-thumb"></span>';
-    const meta = [days(ad.days_running), ad.reach_per_day != null ? t('n.perday.short', { n: num(ad.reach_per_day) }) : ''].filter(Boolean).join(' · ');
+    const meta = [days(ad.days_running), oneOrMore('f.reused.n', ad.creatives || 1), ad.reach_per_day != null ? t('n.perday.short', { n: num(ad.reach_per_day) }) : ''].filter(Boolean).join(' · ');
+    const scoreTxt = isSingleConcept(r, ad) ? t('score.na_single') : `${Math.round(ad.score)}/100`;
     return `<button type="button" class="top-card" data-action="open-ad" data-value="${esc(ad.library_id)}">
       ${thumb}<div class="top-card-body">
-        <div class="top-card-top"><span class="v-${ad.verdict}">${esc(t(`verdict.${ad.verdict}`))}</span><strong>${Math.round(ad.score)}/100</strong></div>
+        <div class="top-card-top"><span class="v-${ad.verdict}">${esc(verdictLabel(ad, r))}</span><strong>${esc(scoreTxt)}</strong></div>
         <div class="top-card-copy">${esc(firstLine(ad) || t('t.notext'))}</div>
         <div class="top-card-meta">${esc(meta)}</div>
       </div>
@@ -1847,8 +1874,9 @@ function topPreviewSection(r) {
   }).join('');
   return `<section class="top-preview">
     <div class="sec-eyebrow">${esc(t('top.eyebrow'))}</div>
-    <div class="top-preview-head"><h2>${esc(t('top.title'))}${simplePop('top.title', 'help.top.title', 'help.top.body')}</h2><button type="button" class="linklike" data-action="rtab" data-value="ads">${esc(t('top.all', { n: num((r.ads || []).length) }))}</button></div>
+    <div class="top-preview-head"><h2>${esc(t(single ? 'top.title.one' : 'top.title'))}${simplePop('top.title', 'help.top.title', 'help.top.body')}</h2><button type="button" class="linklike" data-action="rtab" data-value="ads">${esc(t('top.all', { n: num(allAds.length) }))}</button></div>
     <div class="top-cards">${cards}</div>
+    ${single ? `<p class="muted" style="margin-top:10px;font-size:.86rem">${esc(t('score.na_single.note'))}</p>` : ''}
   </section>`;
 }
 function keywordJumpSection(r) {
@@ -2441,6 +2469,10 @@ function adDrawer(ad, r) {
       <button type="button" class="btn quiet small" data-action="video-inspect" data-value="${esc(ad.library_id)}" ${vi && vi.loading ? 'disabled' : ''}>${esc(t('vid.btn'))}</button>
       </div>${viBody}</section>`;
   }
+  const single = isSingleConcept(r, ad);
+  const drawerHead = single
+    ? `${esc(t('score.na_single'))} · ${esc(verdictLabel(ad, r))}`
+    : `${esc(t('d.score', { score: Math.round(ad.score) }))} · ${esc(verdictLabel(ad, r))}`;
   return `<aside class="drawer" role="dialog" aria-modal="true"><header><h2>${esc(ad.advertiser || '')}</h2><div class="drawer-nav"><button type="button" class="btn quiet small" data-action="ad-step" data-value="-1" aria-label="Previous">&larr;</button><button type="button" class="btn quiet small" data-action="ad-step" data-value="1" aria-label="Next">&rarr;</button></div><button class="x" data-action="close">${esc(t('button.close'))}</button></header><div class="body">
     <section><div class="hero">${ad.thumbnail ? mediaImg(ad.thumbnail, '', '') : ''}<div>
       <p><strong>${esc(ad.status === 'inactive' ? t('d.inactive') : t('d.active', { date: ad.started ? day(ad.started) : '—' }))}</strong></p>
@@ -2448,8 +2480,8 @@ function adDrawer(ad, r) {
       ${ad.impression_rank ? `<p class="muted">${esc(t('d.rank', { n: ad.impression_rank }))}</p>` : ''}
       <p style="margin-top:10px"><a href="${esc(ad.ad_url)}" target="_blank" rel="noopener">${esc(t('link.meta'))}</a></p></div></div></section>
     ${vidHtml}
-    <section><h3>${esc(t('d.score', { score: Math.round(ad.score) }))} · ${esc(t(`verdict.${ad.verdict}`))}${scoreScalePop(true)}</h3>
-      <div class="scorebar three">${['scale', 'staying', 'creative'].map((part) => `<i style="width:${points[part]}%"></i>`).join('')}</div>
+    <section><h3>${drawerHead}${scoreScalePop(true)}</h3>
+      ${single ? `<p class="smallnote">${esc(t('score.na_single.note'))}</p>` : `<div class="scorebar three">${['scale', 'staying', 'creative'].map((part) => `<i style="width:${points[part]}%"></i>`).join('')}</div>`}
       <dl>
         <dt>${esc(t('d.part.scale'))}</dt><dd>${esc(t('d.score.of', { n: num(Math.round(points.scale)), max: weights.scale }))} <span class="muted">· ${esc(scaleWhy)}</span></dd>
         <dt>${esc(t('d.part.staying'))}</dt><dd>${esc(t('d.score.of', { n: num(Math.round(points.staying)), max: weights.staying }))} <span class="muted">· ${esc(t('d.staying.days', { days: days(ad.days_running) }))}</span></dd>
@@ -3033,6 +3065,12 @@ const ACTIONS = {
     const base = (S.notice && S.notice.retryParams) || (S.result && S.result.request);
     if (!base) return;
     S.pending = { ...base, active_status: 'all' };
+    launch();
+  },
+  'retry-active'() {
+    const base = S.result && S.result.request;
+    if (!base) return;
+    S.pending = { ...base, active_status: 'active' };
     launch();
   },
   'cmp-pick'(value, el) {

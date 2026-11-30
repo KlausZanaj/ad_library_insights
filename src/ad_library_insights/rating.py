@@ -437,6 +437,8 @@ def evaluate(ranked: list[dict], use_impressions: bool = True, library_total: in
             verdict=verdict,
             needs_review=verdict == "review",
             too_recent=too_recent(ad.get("days_running")),
+            single_concept=len(ranked) == 1,
+            comparable_sample=comparable,
         )
         if verdict == "review":
             ad["review"] = {"reason": "long_running_low_scale", "basis": basis}

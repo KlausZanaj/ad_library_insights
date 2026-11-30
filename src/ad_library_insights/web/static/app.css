@@ -746,7 +746,7 @@ body.mcp-host .page { padding-bottom: 40px; }
   display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px;
   border-radius: 7px; background: var(--sunken); border: 1px solid var(--line-soft);
 }
-.compact-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.compact-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; max-width: 100%; }
 
 .quick-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: .86rem; color: var(--muted); }
 .quick-chip {

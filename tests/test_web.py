@@ -1973,4 +1973,27 @@ def test_page_zero_active_notice_above_fold_with_retry_all_button(site, page_of)
     assert fields_box["y"] < banner_box["y"] < levels_box["y"]
 
 
+def test_page_single_concept_avoids_contradictory_score_and_unread_reach_label(site, page_of):
+    """A 1-concept result must not show 'Nella media' + '91/100', and unread reach must not say 'Non pubblicata'."""
+    res = _result(site)
+    one_ad = {**res["ads"][0], "verdict": "average", "score": 91.0, "single_concept": True, "reach": None, "card_reach": None}
+    single = {
+        **res,
+        "ads": [one_ad],
+        "distinct_ads": 1,
+        "deep": {"read": 0, "concepts": 0, "requested": 0, "ceiling": 0, "capped": False},
+        "request": {"mode": "company", "country": "IT", "level": "data", "deep": 0, "frames": False, "active_status": "all"},
+        "signals": {**res["signals"], "reach": {"available": False}},
+    }
+    page = page_of("it", single)
+    top_text = page.inner_text(".top-preview")
+    assert "Unico concetto" in top_text and "N/A (1 concetto)" in top_text
+    assert "Nella media" not in top_text and "91/100" not in top_text
+    metrics_text = page.inner_text(".metrics")
+    assert "Annunci nello storico" in metrics_text
+    assert "Non ancora letta" in metrics_text and "Non pubblicata" not in metrics_text
+    assert page.locator("[data-action=retry-active]").count() == 1
+
+
+
 
