@@ -1917,3 +1917,60 @@ def test_ai_report_renders_markdown_tables_safely_with_id_links(site, page_of):
     assert page.evaluate("Boolean(window.__xss)") is False
 
 
+def test_job_active_status_all_and_partial_zero_compare(app):
+    """active_status='all' loads historic ads without polluting history, and 0-vs-N compare still produces a table."""
+    client, studio = app
+    assert client.post("/api/jobs", json={"mode": "company", "page_id": PAGE_ID, "country": "IT",
+                                          "active_status": "bogus"}).status_code == 400
+    hist_job = run_job(client, mode="company", page_id=PAGE_ID, country="IT", level="data",
+                       deep=1, active_status="all", page_name="Historic Brand")
+    assert hist_job["status"] == "done"
+    assert hist_job["result"]["request"]["active_status"] == "all"
+    assert hist_job["result"]["ads"]
+    assert hist_job["result"]["changes"] is None
+    assert client.get("/api/history").json()["subjects"] == []
+
+    # Compare where side A returns 0 active ads and side B returns normal ads
+    orig_renderer = studio.client._renderer
+
+    async def zero_for_empty(url, **kwargs):
+        if "view_all_page_id=999000111" in url and "active_status=active" in url:
+            from ad_library_insights.browser import PageSnapshot
+            return PageSnapshot(url=url, status_code=200, page_text="0 results", cards=[], edges=[], total_count=0)
+        return await orig_renderer(url, **kwargs)
+
+    studio.client._renderer = zero_for_empty
+    cmp_job = run_job(client, mode="compare", page_id="999000111", page_id_b=PAGE_ID,
+                      page_name="Paused Local Club", page_name_b="Active Rival",
+                      country="IT", level="data", deep=1)
+    assert cmp_job["status"] == "done"
+    cmp_res = cmp_job["result"]
+    assert cmp_res["comparison"] is not None
+    assert cmp_res["comparison"]["names"]["a"] == "Paused Local Club"
+    assert len(cmp_res["sides"][0]["ads"]) == 0 and len(cmp_res["sides"][1]["ads"]) > 0
+
+
+def test_page_zero_active_notice_above_fold_with_retry_all_button(site, page_of):
+    """When 0 active ads return, the notice banner sits right below .fields (above .levels) with a 1-click historic retry."""
+    page = page_of("it")
+    page.evaluate("""() => {
+      S.mode = 'company';
+      S.company = 'Local Club';
+      S.notice = {
+        key: 'error.no_results.active',
+        vars: { country: region('IT') },
+        err: false,
+        canRetryAll: true,
+        retryParams: { mode: 'company', page_id: '684710991949277', country: 'IT', level: 'data', deep: 10, frames: false, active_status: 'all' },
+      };
+      render();
+    }""")
+    page.wait_for_selector(".notice-banner [data-action=retry-all]")
+    fields_box = page.locator("#search .fields").bounding_box()
+    banner_box = page.locator("#search .notice-banner").bounding_box()
+    levels_box = page.locator("#search .levels").bounding_box()
+    assert fields_box and banner_box and levels_box
+    assert fields_box["y"] < banner_box["y"] < levels_box["y"]
+
+
+

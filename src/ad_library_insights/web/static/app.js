@@ -369,6 +369,13 @@ function noticeText() {
   if (!S.notice) return '';
   return S.notice.key ? t(S.notice.key, S.notice.vars) : (S.notice.text || '');
 }
+function noticeBannerHtml() {
+  if (!S.notice) return '';
+  const btn = S.notice.canRetryAll
+    ? `<button type="button" class="btn small" data-action="retry-all">${esc(t('button.retry_all'))}</button>`
+    : '';
+  return `<div class="notice-banner${S.notice.err ? ' err' : ''}" role="status"><p class="notice${S.notice.err ? ' err' : ''}">${esc(noticeText())}</p>${btn}</div>`;
+}
 function isSearchCollapsed() {
   return (S.mode === 'keyword' || S.mode === 'company')
     && Boolean(hasModeBusy() || (S.pages && S.mode === 'company') || hasModeJob() || hasModeResult())
@@ -410,11 +417,11 @@ function renderSearch() {
     html += `<div class="fields two">${name('company', 'field.companyA')}${name('companyB', 'field.companyB')}
       <label class="field"><span>${esc(t('field.country'))}</span><select data-bind="country" ${off}>${countryOptions(S.country)}</select></label>
       <button class="btn" data-action="submit" ${off}>${esc(t('button.compare'))}</button></div>
+      ${!(hasModeJob('compare') || hasModeBusy('compare')) ? noticeBannerHtml() : ''}
       <div class="options"><span>${esc(t('deep.before'))}</span>
       <div class="switch" role="group">${toggle('deep', S.deepChoices, S.deep, String)}</div>
       <span>${esc(t('cmp.deep.after'))}</span><span class="gap"></span><span>${esc(t('cmp.level'))}</span></div>`;
     if (hasModeJob('compare') || hasModeBusy('compare')) html += '<div class="progress"><p><span id="ptext"></span><span class="muted num" id="pleft"></span></p><div class="bar" id="pbar"><i></i></div></div>';
-    else if (S.notice) html += `<p class="notice${S.notice.err ? ' err' : ''}">${esc(noticeText())}</p>`;
     $('#search').innerHTML = `${html}</div>`;
     updateProgress();
     return;
@@ -433,6 +440,7 @@ function renderSearch() {
       <select data-bind="country" ${locked ? 'disabled' : ''}>${countryOptions(S.country)}</select></label>
     <button class="btn" data-action="submit" ${locked ? 'disabled' : ''}>${esc(t(company ? 'button.find' : 'button.search'))}</button>
   </div>
+  ${noticeBannerHtml()}
   ${quickChipsHtml()}
   <div class="levels-head"><h2>${esc(t('lv.title'))}</h2><p>${esc(t('lv.sub'))}</p></div>
   <div class="levels">${levelRows(locked)}</div>
@@ -445,7 +453,6 @@ function renderSearch() {
       ? t('project.saved', { product: S.project.product, price: num(S.project.price) }) : t('project.missing'))}</button></span>`}
   </div>`;
   html += IS_MCP_APP ? '' : '<section class="way" id="way"></section>';
-  if (S.notice) html += `<p class="notice${S.notice.err ? ' err' : ''}">${esc(noticeText())}</p>`;
   $('#search').innerHTML = `${html}</div>`;
   if (!IS_MCP_APP) renderWay();
   updateProgress();
@@ -801,8 +808,10 @@ function headSection(r) {
   const title = company ? esc(page.name || r.query) : esc(t('result.keyword', { query: r.query, country: region(r.country) }));
   const facts = { category: page.category, followers: num(page.followers), country: region(r.country) };
   const sub = company ? `${esc(t(page.category ? 'result.sub.company' : 'result.sub.company.nocat', facts))}<br>${esc(loaded)}` : esc(loaded);
+  const histPill = (r.request && r.request.active_status === 'all')
+    ? `<span class="hist-pill">${esc(t('badge.history_all'))}</span>` : '';
   return `<section class="rhead">${company ? avatar(page.logo, page.name, true) : ''}
-    <div class="grow"><h1>${title}</h1><p>${sub}</p></div>
+    <div class="grow"><h1>${title}${histPill}</h1><p>${sub}</p></div>
     <div class="rlinks"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(t('link.meta'))}</a>
     <button class="linklike" data-action="kpi-open">${esc(t('kpi.btn'))}</button>
     <button class="linklike" data-action="guide">${esc(t('link.guide'))}</button></div></section>`;
@@ -2188,12 +2197,22 @@ function compareSheet(r) {
     const numeric = row.kind === 'number' || row.kind === 'percent' ? ' class="num"' : '';
     return `${title}<tr><td>${esc(t(`cmp.row.${row.key}`, { country: region(r.country) }))}</td><td${numeric}>${cmpValue(row, row.a)}</td><td${numeric}>${cmpValue(row, row.b)}</td></tr>`;
   }).join('');
-  const top = (side) => `<div><div class="table-scroll"><table class="ads"><tbody>${(side.ads || []).slice(0, 5).map((ad) => `<tr class="pick" data-action="open-ad" data-value="${esc(ad.library_id)}">
+  const top = (side) => {
+    const list = (side.ads || []).slice(0, 5);
+    if (!list.length) return `<div><p class="muted">${esc(t('cmp.side.empty', { country: region(r.country) }))}</p></div>`;
+    return `<div><div class="table-scroll"><table class="ads"><tbody>${list.map((ad) => `<tr class="pick" data-action="open-ad" data-value="${esc(ad.library_id)}">
     <td><div class="adcell">${ad.thumbnail ? mediaImg(ad.thumbnail, 'thumb', '', true) : '<span class="thumb"></span>'}
       <div class="adtext"><div>${esc(firstLine(ad) || t('t.notext'))}</div><small>${esc(`${t(`verdict.${ad.verdict}`)} · ${days(ad.days_running)} · ${oneOrMore('f.reused.n', ad.creatives)}`)}</small></div></div></td>
     <td class="r">${Math.round(ad.score || 0)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  };
+  const isAll = Boolean(r.request && r.request.active_status === 'all');
+  const oneEmpty = !((a.ads || []).length) || !((b.ads || []).length);
+  const zeroBar = (!isAll && oneEmpty)
+    ? `<section class="ready"><p>${esc(t('cmp.zero.hint'))}</p><button class="btn small" data-action="retry-all">${esc(t('button.retry_all'))}</button></section>`
+    : (isAll ? `<section class="changes"><p class="muted">${esc(t('badge.history_all'))}</p></section>` : '');
   return `<div class="sheet">
     <section class="cmphead">${head(a)}${head(b)}</section>
+    ${zeroBar}
     <section class="ready"><p>${esc(t(S.cmpCopied ? 'cmp.brief.copied' : 'cmp.brief.ready'))}</p>
       <button class="btn quiet small" data-action="copy-cmp-brief">${esc(t('cmp.brief.btn'))}</button></section>
     <section><h2>${esc(t('cmp.highlights'))}</h2>${notes ? `<ul class="notes">${notes}</ul>` : `<p class="muted" style="margin-top:8px">${esc(t('cmp.none'))}</p>`}
@@ -2272,7 +2291,15 @@ function launchCompare() {
   if (!S.cmp || !S.cmp.sides || S.cmp.sides.length < 2) return;
   const [first, second] = S.cmp.sides;
   if (first.picked === second.picked) { S.cmp = null; return note('error.same_page', null, true); }
-  S.pending = { mode: 'compare', page_id: first.picked, page_id_b: second.picked, country: S.country, fresh: false };
+  const pickedName = (side) => {
+    const match = (side.pages || []).find((p) => p.page_id === side.picked);
+    return (match && match.name) || side.name || '';
+  };
+  S.pending = {
+    mode: 'compare', page_id: first.picked, page_id_b: second.picked,
+    page_name: pickedName(first), page_name_b: pickedName(second),
+    country: S.country, fresh: false,
+  };
   S.cmp = null;
   return launch();
 }
@@ -2638,7 +2665,7 @@ async function submit() {
     if (S.searchSeq !== seq) return;
     S.busy = null; S.busyMode = null;
     if (!found.pages.length) return note('pages.none', { country: region(S.country) });
-    if (found.pages.length === 1) { render(); return gate({ mode: 'company', page_id: found.pages[0].page_id }); }
+    if (found.pages.length === 1) { render(); return gate({ mode: 'company', page_id: found.pages[0].page_id, page_name: found.pages[0].name || S.company.trim() }); }
     S.pages = found; render();
     window.scrollTo({ top: 0, behavior: 'instant' });
   } catch (error) { if (S.searchSeq === seq) { S.busy = null; S.busyMode = null; note('error.title', null, true); } }
@@ -2675,12 +2702,26 @@ async function launch() {
   if (S.searchSeq !== seq) return;
   const job = S.job; S.job = null;
   if (!job || job.status !== 'done') return note('error.title', null, true);
-  const found = job.result.sides ? job.result.sides.every((side) => (side.ads || []).length) : (job.result.ads || []).length;
+  const found = job.result.sides
+    ? Boolean(job.result.comparison) && job.result.sides.some((side) => (side.ads || []).length)
+    : Boolean((job.result.ads || []).length);
   if (!found) {
     const blocked = job.result.sides
       ? job.result.sides.some((side) => side.outcome === 'blocked')
       : job.result.outcome === 'blocked';
-    return note(`error.${blocked ? 'blocked' : 'no_results'}`);
+    if (blocked) return note('error.blocked');
+    const wasAll = Boolean(job.params && job.params.active_status === 'all');
+    if (wasAll) return note('error.no_results.all', { country: region(S.country) });
+    S.notice = {
+      key: 'error.no_results.active',
+      vars: { country: region(S.country) },
+      err: false,
+      canRetryAll: true,
+      retryParams: { ...job.params, active_status: 'all' },
+    };
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return;
   }
   S.result = job.result; S.result._live = true; S.resultMode = job.params.mode; S.jobId = job.id;
   S.tab = 'overview';
@@ -2984,7 +3025,16 @@ const ACTIONS = {
   'lv-project'() { openProject(false); },
   'save-project': saveProject, 'confirm-go': launch, brief() { makeBrief(); },
   'brief-ads'(value) { makeBrief({ ads: Number(value) }); },
-  'choose-page'(value) { gate({ mode: 'company', page_id: value }); },
+  'choose-page'(value) {
+    const match = S.pages && (S.pages.pages || []).find((p) => p.page_id === value);
+    gate({ mode: 'company', page_id: value, page_name: (match && match.name) || S.company.trim() });
+  },
+  'retry-all'() {
+    const base = (S.notice && S.notice.retryParams) || (S.result && S.result.request);
+    if (!base) return;
+    S.pending = { ...base, active_status: 'all' };
+    launch();
+  },
   'cmp-pick'(value, el) {
     if (!S.cmp || !S.cmp.sides || !S.cmp.sides[Number(el.dataset.side)]) return;
     S.cmp.sides[Number(el.dataset.side)].picked = value;

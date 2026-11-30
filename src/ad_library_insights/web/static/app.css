@@ -935,6 +935,19 @@ body.mcp-host .page { padding-bottom: 40px; }
 .ai-report-view .md-table th, .ai-report-view .md-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; }
 .ai-report-view .md-table thead th { background: var(--sunken); font-weight: 640; }
 .id-link { font-family: Consolas, "SF Mono", ui-monospace, monospace; font-size: .84em; }
+.notice-banner {
+  margin-top: 14px; padding: 13px 16px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+}
+.notice-banner.err { border-left-color: var(--warn); background: var(--warn-wash); }
+.notice-banner .notice { margin: 0; color: var(--ink); flex: 1 1 320px; }
+.notice-banner .btn { flex-shrink: 0; }
+.hist-pill {
+  display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px;
+  font-size: .76rem; font-weight: 600; background: var(--accent-soft); color: var(--accent);
+  border: 1px solid var(--accent-border); margin-left: 8px; vertical-align: middle;
+}
 
 @media (max-width: 1180px) {
   .topbar-in { height: auto; min-height: 56px; padding: 10px 24px; flex-wrap: wrap; }

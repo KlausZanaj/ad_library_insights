@@ -119,11 +119,20 @@ class Workspace:
         mark = {"side": side} if side else {}
         job.phase, job.detail = "list", dict(mark)
         use_cache = not params.get("fresh")
+        active_status = params.get("active_status") or "active"
         if page_id:
             result = await service.research_company(self.client, params["country"], page_id=page_id,
-                                                    use_cache=use_cache)
+                                                    active_status=active_status, use_cache=use_cache)
+            fallback_name = params.get("page_name_b") if side == 2 else params.get("page_name")
+            if fallback_name:
+                page_meta = result.setdefault("page", {"page_id": str(page_id)})
+                if not page_meta.get("name"):
+                    page_meta["name"] = fallback_name
+                if not result.get("query") or result.get("query") == str(page_id):
+                    result["query"] = fallback_name
         else:
             result = await service.research(self.client, params["query"], params["country"],
+                                            active_status=active_status,
                                             scroll_rounds=KEYWORD_SCROLLS, use_cache=use_cache)
         if result.get("ads"):
             plan = service.estimate_deep(result, params["deep"], params["frames"])
@@ -138,8 +147,11 @@ class Workspace:
             await service.deepen(self.client, result, params["deep"], params["frames"], progress, use_cache)
             job.phase, job.detail = "media", dict(mark)
             await asyncio.to_thread(media.save_ad_media, result["ads"][:TABLE_THUMBNAILS], self.client.media)
-            # every search is remembered, so the next one can tell what changed
-            result["changes"] = history.summary(self.history.record(result))
+            # Only active-only snapshots feed the "What changed" diff; historic ("all") runs keep history clean.
+            if active_status == "active":
+                result["changes"] = history.summary(self.history.record(result))
+            else:
+                result["changes"] = None
             key = history.subject(result)["key"]
             snaps = self.history.snapshots(key)
             if result.get("mode") == "company":
@@ -149,6 +161,7 @@ class Workspace:
                     loaded_share=service._loaded_share(result),
                     snapshots=snaps,
                     durata_report=result.get("durata"),
+                    active_status=active_status,
                 )
             service.refresh_structure(result, snapshots=snaps)
         return result
@@ -161,10 +174,11 @@ class Workspace:
                 if params["mode"] == "compare":
                     first = await self._collect(job, params, params["page_id"], side=1)
                     second = await self._collect(job, params, params["page_id_b"], side=2)
-                    both = bool(first.get("ads") and second.get("ads"))
+                    any_ads = bool(first.get("ads") or second.get("ads"))
+                    not_blocked = first.get("outcome") != "blocked" and second.get("outcome") != "blocked"
                     job.result = {"mode": "compare", "country": params["country"], "request": params,
                                   "sides": [present(first, params), present(second, params)],
-                                  "comparison": compare.compare(first, second) if both else None}
+                                  "comparison": compare.compare(first, second) if (any_ads and not_blocked) else None}
                 elif params["mode"] == "durata":
                     job.phase, job.detail = "list", {}
                     snaps = self.history.snapshots(f"company:{params['country']}:{params['page_id']}")
@@ -328,6 +342,9 @@ class Workspace:
             return JSONResponse({"error": "forbidden_origin"}, status_code=403)
         try:
             body = await _json_object(request)
+            active_status = str(body.get("active_status") or "active").strip().lower()
+            if active_status not in ("active", "all"):
+                raise ValueError("active_status must be active or all")
             params = {
                 "mode": body.get("mode"),
                 "country": normalise_country(body.get("country", "")),
@@ -337,6 +354,9 @@ class Workspace:
                 "query": (body.get("query") or "").strip(),
                 "page_id": str(body.get("page_id") or "").strip(),
                 "page_id_b": str(body.get("page_id_b") or "").strip(),
+                "page_name": str(body.get("page_name") or "").strip()[:160],
+                "page_name_b": str(body.get("page_name_b") or "").strip()[:160],
+                "active_status": active_status,
                 "fresh": bool(body.get("fresh")),      # skip the cache: used to look for changes
             }
             if params["mode"] not in ("keyword", "company", "compare"):
