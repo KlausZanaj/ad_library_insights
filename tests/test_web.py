@@ -1995,5 +1995,95 @@ def test_page_single_concept_avoids_contradictory_score_and_unread_reach_label(s
     assert page.locator("[data-action=retry-active]").count() == 1
 
 
+def test_page_anti_contradiction_partial_sample_single_reach_and_compare_parity(site, page_of):
+    """Cross-metric UI invariants:
+    - Partial sample (44 loaded of 97) never claims '97 annunci riuniti in...' and anchors 30d % to loaded count.
+    - Historic mode never describes video/weekly/30d KPI cards as 'annunci attivi'.
+    - Single-concept reach renders 1 clean pair (no duplicate median == best) and singular grammar.
+    - Compare highlights show total-reach caveat on flip, flag partial samples, and match single-concept '—' score.
+    """
+    res = _result(site)
+    one_ad = {
+        **res["ads"][0],
+        "verdict": "average",
+        "score": 91.0,
+        "single_concept": True,
+        "days_running": 68,
+        "creatives": 6,
+        "reach": {"available": True, "country": "IT", "country_reach": 237552, "eu_total": 237552},
+        "reach_total": 237552,
+        "reach_per_day": 5475,
+    }
+    partial_hist = {
+        **res,
+        "ads": [one_ad],
+        "ads_parsed": 44,
+        "distinct_ads": 1,
+        "request": {"mode": "company", "country": "IT", "level": "data", "deep": 10, "frames": False, "active_status": "all"},
+        "signals": {
+            **res["signals"],
+            "active_ads": 97,
+            "ads_loaded": 44,
+            "new_per_week": 1,
+            "started_last_30_days": 3,
+            "share_started_last_30_days": 0.07,
+            "reach": {
+                "available": True,
+                "ads_with_market_reach": 1,
+                "median_reach_per_day": 5475,
+                "highest_reach_per_day": 5475,
+                "median_reach_total": 237552,
+                "highest_reach_total": 237552,
+            },
+        },
+        "struttura": None,
+    }
+    page = page_of("it", partial_hist)
+    tldr = page.inner_text(".tldr")
+    assert "44 annunci caricati (su 97 nello storico)" in tldr
+    assert "97 annunci (attivi + spenti) riuniti" not in tldr
+    assert "1 annuncio nuovo a settimana" in tldr and "1 annunci nuovi" not in tldr
+    assert "1 concetto accorpato" in tldr and "1 concetto accorpati" not in tldr
+
+    metrics = page.inner_text(".metrics")
+    assert "7% dei 44 caricati" in metrics
+    assert "Quota degli annunci attivi" not in metrics
+    assert "sull'unico concetto letto" in metrics
+
+    facts = page.inner_text(".facts")
+    assert "Su 1 concetto letto" in facts and "Su 1 annunci letti" not in facts
+    assert "valore mediano" not in facts
+
+    # Compare invariants: partial-sample warning, total-reach flip caveat, and single-concept score parity ('—', not 91)
+    cmp_payload = {
+        "mode": "compare",
+        "country": "IT",
+        "request": {"mode": "compare", "country": "IT", "level": "data", "deep": 10, "active_status": "active"},
+        "sides": [
+            {"query": "Club A", "page": {"name": "Club A", "followers": 673}, "ads_parsed": 6,
+             "signals": {"active_ads": 6}, "ads": [one_ad]},
+            {"query": "Chain B", "page": {"name": "Chain B", "followers": 10000}, "ads_parsed": 4,
+             "signals": {"active_ads": 12}, "ads": [{**one_ad, "library_id": "222", "single_concept": False, "score": 67}, {**one_ad, "library_id": "333", "single_concept": False, "score": 58}]},
+        ],
+        "comparison": {
+            "names": {"a": "Club A", "b": "Chain B"},
+            "highlights": [
+                {"key": "median_reach_per_day", "leader": "b", "ratio": 2.0, "lead": 10945, "trail": 5475,
+                 "lead_total": 87562, "trail_total": 237552},
+            ],
+            "rows": [],
+            "audience_overlap": {"measurable": False},
+        },
+    }
+    page.evaluate("""(r) => { S.mode = 'compare'; S.result = r; S.resultMode = 'compare'; S.cmp = null; render(); }""", cmp_payload)
+    sheet_txt = page.inner_text("#results")
+    assert "Campione parziale" in sheet_txt and "4 caricati su 12" in sheet_txt
+    assert "237.552 contro 87.562" in sheet_txt
+    first_cmp_score = page.locator(".tops table.ads").first.locator("td.r").first.inner_text().strip()
+    assert first_cmp_score == "—"
+    assert "Unico concetto" in page.locator(".tops").inner_text()
+
+
+
 
 

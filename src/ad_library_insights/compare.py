@@ -94,8 +94,18 @@ def _highlights(a: dict, b: dict) -> list[dict]:
         ratio = max(first, second) / min(first, second)
         if ratio >= RATIO_WORTH_NOTING:
             leader = "a" if first > second else "b"
-            notes.append({"key": key, "leader": leader, "ratio": round(ratio, 1),
-                          "lead": max(first, second), "trail": min(first, second)})
+            item = {"key": key, "leader": leader, "ratio": round(ratio, 1),
+                    "lead": max(first, second), "trail": min(first, second)}
+            if key == "median_reach_per_day":
+                ta, tb = a.get("median_reach_total"), b.get("median_reach_total")
+                da, db = a.get("longest_running_days"), b.get("longest_running_days")
+                if ta is not None and tb is not None:
+                    item["lead_total"] = ta if leader == "a" else tb
+                    item["trail_total"] = tb if leader == "a" else ta
+                if da is not None and db is not None:
+                    item["lead_days"] = da if leader == "a" else db
+                    item["trail_days"] = db if leader == "a" else da
+            notes.append(item)
     if abs(a["video_share"] - b["video_share"]) >= SHARE_GAP_WORTH_NOTING:
         leader = "a" if a["video_share"] > b["video_share"] else "b"
         notes.append({"key": "video_share", "leader": leader,

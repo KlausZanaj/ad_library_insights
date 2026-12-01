@@ -875,15 +875,22 @@ function metricsSection(r) {
   const reachObj = s.reach || {};
   const reach = reachObj.available ? reachObj.median_reach_per_day : null;
   const isAll = Boolean(r.request && r.request.active_status === 'all');
+  const loaded = r.ads_parsed ?? s.ads_loaded ?? (r.ads || []).length;
+  const partial = Number(s.active_ads || 0) > Number(loaded || 0) && Number(loaded || 0) > 0;
   const activeLbl = isAll ? t('m.active.all') : t('m.active');
   const activeWhy = isAll ? t('m.active.all.x') : t(r.mode === 'company' ? 'm.active.x' : 'm.active.x.keyword');
-  const reachWhy = reach != null ? t('m.reachday.x') : t(reachWasRead(r) ? 'm.reachday.none' : 'm.reachday.unread');
+  const reachWhy = reach != null
+    ? t(reachObj.ads_with_market_reach === 1 ? 'm.reachday.single.x' : 'm.reachday.x')
+    : t(reachWasRead(r) ? 'm.reachday.none' : 'm.reachday.unread');
+  const share30 = partial
+    ? t('m.new30.share.loaded', { share: pct(s.share_started_last_30_days), loaded: num(loaded) })
+    : t('m.new30.share', { share: pct(s.share_started_last_30_days) });
   const cells = [
     [num(s.active_ads), activeLbl, activeWhy, 'help.m.active.body', false],
-    [pct(s.video_share), t('m.video'), t('m.video.x'), 'help.m.video.body', false],
-    [num(s.new_per_week), t('m.weekly'), t('m.weekly.x'), 'help.m.weekly.body', false],
+    [pct(s.video_share), t('m.video'), t(isAll ? 'm.video.all.x' : 'm.video.x'), 'help.m.video.body', false],
+    [num(s.new_per_week), t('m.weekly'), t(isAll ? 'm.weekly.all.x' : 'm.weekly.x'), 'help.m.weekly.body', false],
     [reach == null ? '—' : num(reach), t('m.reachday'), reachWhy, 'help.m.reachday.body', false],
-    [num(s.started_last_30_days), t('m.new30'), `${t('m.new30.x')} ${t('m.new30.share', { share: pct(s.share_started_last_30_days) })}.`, 'help.m.new30.body', true],
+    [num(s.started_last_30_days), t('m.new30'), `${t(isAll ? 'm.new30.all.x' : 'm.new30.x')} ${share30}.`, 'help.m.new30.body', true],
   ];
   return `<section>
     <div style="margin-bottom:14px">
@@ -929,12 +936,17 @@ function factsSection(r) {
     : '<p class="dim">—</p>';
   const coverage = !reach.available ? `<p class="note" style="margin-top:0">${esc(t(reachWasRead(r) ? 'f.reach.none' : 'f.reach.unread'))}</p>`
     : !reach.ads_with_market_reach ? `<p class="note" style="margin-top:0">${esc(t('f.reach.elsewhere', { country: region(r.country) }))}</p>`
-    : `<dl>
-      <dt>${esc(t('f.reach.perday.median'))}</dt><dd class="num">${num(reach.median_reach_per_day)}</dd>
-      <dt>${esc(t('f.reach.perday.best'))}</dt><dd class="num">${num(reach.highest_reach_per_day)}</dd>
-      <dt>${esc(t('f.reach.total.median'))}</dt><dd class="num">${num(reach.median_reach_total)}</dd>
-      <dt>${esc(t('f.reach.total.best'))}</dt><dd class="num">${num(reach.highest_reach_total)}</dd></dl>
-      <p class="note">${esc(t('f.reach.note', { n: reach.ads_with_market_reach, country: region(r.country) }))}</p>`;
+    : reach.ads_with_market_reach === 1
+      ? `<dl>
+        <dt>${esc(t('f.reach.single.perday'))}</dt><dd class="num">${num(reach.median_reach_per_day)}</dd>
+        <dt>${esc(t('f.reach.single.total'))}</dt><dd class="num">${num(reach.median_reach_total)}</dd></dl>
+        <p class="note">${esc(t('f.reach.note.one', { country: region(r.country) }))}</p>`
+      : `<dl>
+        <dt>${esc(t('f.reach.perday.median'))}</dt><dd class="num">${num(reach.median_reach_per_day)}</dd>
+        <dt>${esc(t('f.reach.perday.best'))}</dt><dd class="num">${num(reach.highest_reach_per_day)}</dd>
+        <dt>${esc(t('f.reach.total.median'))}</dt><dd class="num">${num(reach.median_reach_total)}</dd>
+        <dt>${esc(t('f.reach.total.best'))}</dt><dd class="num">${num(reach.highest_reach_total)}</dd></dl>
+        <p class="note">${esc(t('f.reach.note', { n: reach.ads_with_market_reach, country: region(r.country) }))}</p>`;
   const reused = ((s.copy_patterns && s.copy_patterns.reused_texts) || []).slice(0, 4).map((row) => `<li><span>${esc(row.opening)}</span><span>${esc(oneOrMore('f.reused.n', row.creatives))}</span></li>`).join('');
   return `<section class="facts">
     <div style="margin-bottom:16px">
@@ -1128,10 +1140,17 @@ function piankaPop() {
 }
 function tldrSection(r) {
   const s = r.signals || {}, v = s.verdicts || {};
-  const concepts = count(r.distinct_ads ?? (r.ads || []).length, 'n.concepts');
+  const conceptCount = r.distinct_ads ?? (r.ads || []).length;
+  const concepts = count(conceptCount, 'n.concepts');
   const isAll = Boolean(r.request && r.request.active_status === 'all');
+  const loaded = r.ads_parsed ?? s.ads_loaded ?? (r.ads || []).length;
+  const partial = Number(s.active_ads || 0) > Number(loaded || 0) && Number(loaded || 0) > 0;
+  const weeklyStr = Number(s.new_per_week) === 1 ? t('tldr.weekly.one') : t('tldr.weekly.other', { n: num(s.new_per_week) });
+  const companyKey = isAll
+    ? (partial ? 'tldr.company.all.partial' : 'tldr.company.all')
+    : (partial ? 'tldr.company.partial' : 'tldr.company');
   let main = r.mode === 'company'
-    ? t(isAll ? 'tldr.company.all' : 'tldr.company', { active: num(s.active_ads), concepts, video: pct(s.video_share), weekly: num(s.new_per_week) })
+    ? t(companyKey, { active: num(s.active_ads), loaded: num(loaded), concepts, video: pct(s.video_share), weekly_str: weeklyStr })
     : t('tldr.keyword', { loaded: num(r.ads_parsed), concepts, video: pct(s.video_share) });
   const reach = s.reach && s.reach.available ? s.reach.median_reach_per_day : null;
   main += reach != null
@@ -1185,7 +1204,7 @@ function tldrSection(r) {
     const cf = r.struttura && r.struttura.copy_families;
     const anomCount = (r.anomalie && r.anomalie.available && (r.anomalie.items || []).length) || 0;
     const anomStr = anomCount === 1 ? t('tldr.p3.anom.one') : t('tldr.p3.anom.many', { n: num(anomCount) });
-    const p3Val = (cf && cf.measurable) ? t('tldr.p3.v', { fam: num(cf.families_count), anom: anomStr }) : t('tldr.p3.fallback', { concepts, video: pct(s.video_share) });
+    const p3Val = (cf && cf.measurable) ? t('tldr.p3.v', { fam: num(cf.families_count), anom: anomStr }) : t(conceptCount === 1 ? 'tldr.p3.fallback.one' : 'tldr.p3.fallback', { concepts, video: pct(s.video_share) });
     const p3Sub = t('tldr.p3.s');
 
     overviewExtras = `<div class="tldr-pillars">
@@ -2215,9 +2234,14 @@ function compareSheet(r) {
   const head = (side) => { const page = side.page || {}; return `<div>${avatar(page.logo, page.name, true)}<div><h1>${esc(page.name || side.query)}</h1>
     <p>${esc(t('cmp.sub', { category: page.category || '—', followers: num(page.followers), loaded: num(side.ads_parsed) }))}</p></div></div>`; };
   const fmt = (note, value) => (note.key === 'video_share' ? pct(value) : num(value));
-  const notes = (c.highlights || []).map((note) => `<li>${esc(t(`hl.${note.key}`, {
-    leader: c.names[note.leader], other: c.names[note.leader === 'a' ? 'b' : 'a'],
-    ratio: num(note.ratio), lead: fmt(note, note.lead), trail: fmt(note, note.trail) }))}</li>`).join('');
+  const notes = (c.highlights || []).map((note) => {
+    const leader = c.names[note.leader], other = c.names[note.leader === 'a' ? 'b' : 'a'];
+    let text = t(`hl.${note.key}`, { leader, other, ratio: num(note.ratio), lead: fmt(note, note.lead), trail: fmt(note, note.trail) });
+    if (note.key === 'median_reach_per_day' && note.lead_total != null && note.trail_total != null && note.trail_total > note.lead_total) {
+      text += t('hl.reach.total_flip', { other, trail_total: num(note.trail_total), lead_total: num(note.lead_total) });
+    }
+    return `<li>${esc(text)}</li>`;
+  }).join('');
   let group = null;
   const rows = (c.rows || []).map((row) => {
     const title = row.group !== group ? `<tr class="group"><td colspan="3">${esc(t(`cmp.group.${row.group}`))}</td></tr>` : '';
@@ -2230,17 +2254,27 @@ function compareSheet(r) {
     if (!list.length) return `<div><p class="muted">${esc(t('cmp.side.empty', { country: region(r.country) }))}</p></div>`;
     return `<div><div class="table-scroll"><table class="ads"><tbody>${list.map((ad) => `<tr class="pick" data-action="open-ad" data-value="${esc(ad.library_id)}">
     <td><div class="adcell">${ad.thumbnail ? mediaImg(ad.thumbnail, 'thumb', '', true) : '<span class="thumb"></span>'}
-      <div class="adtext"><div>${esc(firstLine(ad) || t('t.notext'))}</div><small>${esc(`${t(`verdict.${ad.verdict}`)} · ${days(ad.days_running)} · ${oneOrMore('f.reused.n', ad.creatives)}`)}</small></div></div></td>
-    <td class="r">${Math.round(ad.score || 0)}</td></tr>`).join('')}</tbody></table></div></div>`;
+      <div class="adtext"><div>${esc(firstLine(ad) || t('t.notext'))}</div><small>${esc(`${verdictLabel(ad, side)} · ${days(ad.days_running)} · ${oneOrMore('f.reused.n', ad.creatives)}`)}</small></div></div></td>
+    <td class="r">${isSingleConcept(side, ad) ? '—' : Math.round(ad.score || 0)}</td></tr>`).join('')}</tbody></table></div></div>`;
   };
   const isAll = Boolean(r.request && r.request.active_status === 'all');
   const oneEmpty = !((a.ads || []).length) || !((b.ads || []).length);
   const zeroBar = (!isAll && oneEmpty)
     ? `<section class="ready"><p>${esc(t('cmp.zero.hint'))}</p><button class="btn small" data-action="retry-all">${esc(t('button.retry_all'))}</button></section>`
     : (isAll ? `<section class="changes"><p class="muted">${esc(t('badge.history_all'))}</p></section>` : '');
+  const partialParts = [
+    [a, c.names.a],
+    [b, c.names.b],
+  ].filter(([side]) => {
+    const loaded = Number(side.ads_parsed || 0);
+    const total = Number((side.signals && side.signals.active_ads) || 0);
+    return loaded > 0 && total > loaded;
+  }).map(([side, nm]) => t('cmp.partial.side', { name: nm, loaded: num(side.ads_parsed), total: num(side.signals.active_ads) }));
+  const partialBar = partialParts.length
+    ? `<section class="changes"><p class="muted">${esc(t('cmp.partial.note', { detail: partialParts.join(' · ') }))}</p></section>` : '';
   return `<div class="sheet">
     <section class="cmphead">${head(a)}${head(b)}</section>
-    ${zeroBar}
+    ${zeroBar}${partialBar}
     <section class="ready"><p>${esc(t(S.cmpCopied ? 'cmp.brief.copied' : 'cmp.brief.ready'))}</p>
       <button class="btn quiet small" data-action="copy-cmp-brief">${esc(t('cmp.brief.btn'))}</button></section>
     <section><h2>${esc(t('cmp.highlights'))}</h2>${notes ? `<ul class="notes">${notes}</ul>` : `<p class="muted" style="margin-top:8px">${esc(t('cmp.none'))}</p>`}
