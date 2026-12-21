@@ -150,24 +150,22 @@ git clone https://github.com/KlausZanaj/ad_library_insights.git
 cd ad_library_insights
 ```
 
-**Windows (PowerShell)** — or simply double-click **`avvia.bat`** on first run:
+**Windows** — double-click **`avvia.bat`** (auto-creates `.venv`, installs dependencies + Chromium, and self-repairs if interrupted or moved), or run manually in PowerShell without needing `ExecutionPolicy` changes:
 
 ```powershell
-py -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -e .
-python -m playwright install chromium
-ad-library-insights app
+py -3 -m venv .venv
+.venv\Scripts\python.exe -m pip install -e .
+.venv\Scripts\python.exe -m playwright install chromium
+.venv\Scripts\python.exe -m ad_library_insights app
 ```
 
-**macOS / Linux:**
+**macOS / Linux** — double-click **`start.command`** (or run `bash start.command`), or run manually:
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
-python -m playwright install chromium
-ad-library-insights app
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m playwright install chromium
+.venv/bin/python -m ad_library_insights app
 ```
 
 *(Optional — experimental local Whisper speech transcription for `inspect_video`: `pip install -e ".[video]"` and `ad-library-insights video-setup --model base`.)*

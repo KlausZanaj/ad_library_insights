@@ -192,8 +192,17 @@ def _request_field(request, name: str) -> str:
         return ""
 
 
+_DETAIL_QUERY_RE = re.compile(r"^AdLibrary(?:V\d+)?AdDetailsQuery$")
+
+
 def _is_query(response, friendly_name: str) -> bool:
     return "graphql" in response.url and _request_field(response.request, "fb_api_req_friendly_name") == friendly_name
+
+
+def _is_detail_query(response) -> bool:
+    return "graphql" in response.url and bool(
+        _DETAIL_QUERY_RE.match(_request_field(response.request, "fb_api_req_friendly_name"))
+    )
 
 
 @asynccontextmanager
@@ -398,7 +407,7 @@ class DetailSession:
         budget = self.open_timeout * 1000
         try:
             async with page.expect_response(
-                    lambda r: _is_query(r, "AdLibraryV3AdDetailsQuery"), timeout=budget) as answer:
+                    _is_detail_query, timeout=budget) as answer:
                 await page.locator("[data-detail-target]").first.click(timeout=budget)
                 if kind == "summary":  # a group of ads: step into its first member
                     inner = page.get_by_role("dialog").last.get_by_role("button", name="See ad details")

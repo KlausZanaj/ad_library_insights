@@ -199,3 +199,20 @@ def test_breakdown_3d_keeps_country_age_gender_cells():
     for key in block:
         block[key] = None
     assert details.parse_details(bare, "BR")["reach"]["breakdown_3d"] == []
+
+
+def test_detail_query_matcher_accepts_versioned_and_unversioned_names():
+    from types import SimpleNamespace
+    from ad_library_insights.browser import _is_detail_query
+
+    def fake_resp(url: str, friendly_name: str):
+        req = SimpleNamespace(post_data=f"fb_api_req_friendly_name={friendly_name}&variables=%7B%7D")
+        return SimpleNamespace(url=url, request=req)
+
+    gql = "https://www.facebook.com/api/graphql/"
+    assert _is_detail_query(fake_resp(gql, "AdLibraryAdDetailsQuery"))
+    assert _is_detail_query(fake_resp(gql, "AdLibraryV3AdDetailsQuery"))
+    assert _is_detail_query(fake_resp(gql, "AdLibraryV4AdDetailsQuery"))
+    assert not _is_detail_query(fake_resp(gql, "AdLibraryFilterContextProviderQuery"))
+    assert not _is_detail_query(fake_resp(gql, "AdLibrarySearchPaginationQuery"))
+    assert not _is_detail_query(fake_resp("https://www.facebook.com/ads/library/", "AdLibraryAdDetailsQuery"))
