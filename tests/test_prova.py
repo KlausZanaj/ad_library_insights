@@ -67,6 +67,7 @@ def test_the_plan_of_the_gym():
     plan = prova.plan(30, 375, 50, 3000)
     assert plan["ads"] == 4 and plan["per_ad"] == 93.75 and plan["stop"] == 75 and plan["at_risk"] == 575
     assert 0.3 < plan["loss"] < 0.45 < plan["loss_low"]
+    assert plan["needs"] == 4 and 0.8 < plan["goes_on"] < 0.9 and plan["worst"] > plan["at_risk"]      # the follow-up can be lost too
     assert plan["stop_error"] == round(math.exp(-2.5), 2)
     assert plan == prova.plan(30, 375, 50, 3000)                       # the same figures at every opening
 
@@ -102,6 +103,21 @@ def test_reading_of_three_ads():
     assert by["Price"]["verdict"] == "wait" and by["Group"]["verdict"] == "stop"
     assert found["leader"] == "Trainer" and sum(ad["best"] for ad in found["ads"]) == pytest.approx(1, abs=0.02)
     assert found["balance"] == 9 * 30 - 255
+
+
+def test_the_plan_and_the_reading_follow_one_rule():
+    """At the planned spend, the best ad goes on in the reading exactly when the plan supposed it would."""
+    for budget in (240, 375, 900):
+        plan = prova.plan(30, budget, 50, 3000)
+        for top in range(12):
+            rows = [{"name": "best", "spend": plan["per_ad"], "results": top}] + [
+                {"name": f"n{i}", "spend": plan["per_ad"], "results": 0} for i in range(plan["ads"] - 1)]
+            found = prova.read(rows, 30, planned=plan["per_ad"])
+            verdicts = {ad["name"]: ad["verdict"] for ad in found["ads"]}
+            assert found["over"] and "wait" not in verdicts.values()
+            assert (verdicts["best"] == "raise") == (top >= plan["needs"]), (budget, top)
+    early = prova.read([{"name": "a", "spend": 40, "results": 2}, {"name": "b", "spend": 40, "results": 1}], 30, planned=93.75)
+    assert not early["over"] and {ad["verdict"] for ad in early["ads"]} == {"wait"}
 
 
 def test_a_lucky_start_is_not_a_winner():

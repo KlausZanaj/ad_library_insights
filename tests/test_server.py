@@ -89,6 +89,14 @@ def test_nothing_is_hardcoded_to_one_industry():
             assert not [word for word in banned if word in text], file
 
 
+def test_the_embedded_code_is_tightened_only_where_nothing_changes():
+    from ad_library_insights.mcp_app import _tighten
+    for code, expected in (("const a = b + +c;", "const a=b+ +c;"), ("x = 'a  =  b' + \"c , d\";", "x='a  =  b'+\"c , d\";"),
+                           ("t = `a ${ b ? `${ c } , ` : '' } = d`;", "t=`a ${b?`${c} , `:''} = d`;"), ("s.replace(/a [/ ] b/g, ' ')", "s.replace(/a [/ ] b/g,' ')"),
+                           ("n = a / b / c", "n=a/b/c"), ("return x in y", "return x in y"), ("if (a) {\n  b()\n}\nc()", "if(a){b()\n}\nc()")):
+        assert _tighten(code) == expected
+
+
 def test_mcp_app_resource_and_open_studio(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "_client", AdLibraryClient(renderer=lambda *_a, **_k: PageSnapshot(url="", status_code=200, page_text="", cards=[])))
     monkeypatch.setattr(server.project, "load", lambda: None)

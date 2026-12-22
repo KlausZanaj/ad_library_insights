@@ -61,6 +61,12 @@ def test_companies_drawn_from_the_same_source_rarely_differ():
     ("Offerta valida fino al 15 novembre", "deadline", True),
     ("Soggiorni in hotel a 5 stelle", "reviews", False),
     ("4,8 su 5 su Trustpilot, oltre 6.000 recensioni", "reviews", True),
+    ("Fai il test nutrizionale gratuito", "offer", False),              # a free quiz is not a deal
+    ("Compila il nostro Test: è gratuito!", "offer", False),
+    ("Book a free consultation today", "offer", False),
+    ("Spedizione gratuita sul primo ordine", "offer", True),
+    ("Alfa ti regala un set di bicchieri", "offer", True),
+    ("Niente sconti, solo fatica in vigna", "offer", False),
     ("Soddisfatti o rimborsati", "guarantee", True),
     ("Money-back guarantee on every order", "guarantee", True),
     ("Hai poco tempo? Vieni da noi", "question", True),
@@ -176,6 +182,18 @@ def test_companies_are_kept_for_a_week(tmp_path):
         store.get("IT", "../../secret")
 
 
+def test_only_the_last_year_counts_unless_too_few_texts_are_left():
+    ads = texts(30, 1)
+    for ad in ads[:12]:
+        ad["ended"] = "2024-01-10"
+    found = D.company(page("Alfa", ads, "11", fetched_at="2026-11-14T10:00:00+00:00"))
+    assert len(found["texts"]) == 18 and found["older"] is False
+    for ad in ads[:25]:
+        ad["ended"] = "2024-01-10"
+    found = D.company(page("Alfa", ads, "11", fetched_at="2026-11-14T10:00:00+00:00"))
+    assert len(found["texts"]) == 30 and found["older"] is True
+
+
 def test_from_comparison_to_promises_on_disk(tmp_path):
     store = confronto.Companies(tmp_path)
     stamp = datetime.now(timezone.utc).isoformat()
@@ -189,6 +207,8 @@ def test_from_comparison_to_promises_on_disk(tmp_path):
     assert not list((tmp_path / "companies").rglob("*key*"))
     done = confronto.add_promises(store, "IT", "11", label_all(store.key("IT-11"), lambda c, n: "ease" if c else "people"))
     assert done["measurable"] and store.report("IT", "11")["promises"]["solid"] == 2
+    again, _ = asyncio.run(confronto.compare(None, store, "IT", "11", ["22"]))
+    assert again["promises"]["solid"] == 2                             # same texts: what was read is kept
     text = confronto.markdown(store.report("IT", "11"))
     assert "| makes an offer or gives something for free | 87% (26 of 30) | 0% (0 of 30) | does it more |" in text
     assert "promise: help from a real person" in text and "No row proves that a trait sells" in text

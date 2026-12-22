@@ -666,7 +666,7 @@ function renderSearchBand() {
       <span class="compact-title">${esc(label || t(`mode.${S.mode}`))}</span>
       <div class="compact-pills">
         <span class="compact-pill">${esc(region(S.country))}</span>
-        <span class="compact-pill">${esc(t(`level.${S.level}`))}</span>
+        <span class="compact-pill">${esc(t(`level.${S.tab === 'strategy' && S.level !== 'data' && S.stratLevel ? S.stratLevel : S.level}`))}</span>
         <span class="compact-pill">${esc(`${num(S.deep)} ${t('deep.after')}`)}</span>
         ${projBtn}
       </div>
@@ -2374,51 +2374,59 @@ async function dfPromises() {
 }
 const per100 = (share) => num(Math.round(share * 100));
 const others = (cells) => { const got = cells.slice(1).filter((c) => c.share != null); return got.reduce((sum, c) => sum + c.share, 0) / got.length; };
-/* One concrete way to test it: a suggestion of method, written in data/prove.json. */
+/* One ad to make for a trait or a promise: a suggestion of method, written in data/prove.json. */
 const dfTest = (key) => (DF().tests[key] || {})[S.lang] || '';
+const dfTry = (key) => { const text = dfTest(key); return t('df.try', { what: text.charAt(0).toLowerCase() + text.slice(1) }); };
+const dfRows = (report) => [...report.rows, ...((report.promises && report.promises.rows) || []).map((x) => ({ ...x, read: true }))];
+const dfIdea = (key) => { const on = S.ideas.some((x) => x.key === key); return `<button type="button" class="linklike" data-action="df-idea" data-value="${esc(key)}" aria-pressed="${on}">${esc(t(on ? 'df.idea.on' : 'df.idea'))}</button>`; };
+const dfShare = (c) => (c.share == null ? esc(t('df.unknown')) : `<b>${per100(c.share)}%</b> ${esc(t('df.count', { n: num(c.count), all: num(c.texts) }))}`);
 /* One line from 0 to 100: a full dot for the company, a ring for each competitor. */
-function dfRow(row, names, texts, ideas) {
+function dfRow(row, names, ideas) {
   const spots = row.cells.map((c, i) => (c.share == null ? '' : `<i class="${i ? 'ring' : 'dot'}" style="left:${c.share * 100}%"></i>`)).reverse().join('');
-  const mine = row.cells[0], id = (row.examples && row.examples[0] && row.examples[0][0]) || null;
-  const study = row.status && DF().studies[row.study];
-  const picked = S.ideas.some((x) => x.key === row.key);
+  const id = (row.examples && row.examples[0] && row.examples[0][0]) || null, study = row.status && DF().studies[row.study], can = row.action === 'try' || row.action === 'not_alone';
   return `<li class="df-row${row.status ? '' : ' plain'}">
-    <div class="df-what"><h4>${esc(t(`df.k.${row.key}`))}</h4>${row.action ? `<p>${esc(['keep', 'weigh'].includes(row.action) ? t(`df.do.${row.action}`) : dfTest(row.key))}</p>` : ''}</div>
-    <div class="df-line"><div class="df-track" aria-hidden="true">${spots}</div>
-      <p><b>${mine.share == null ? esc(t('df.unknown')) : esc(t('df.of100', { n: per100(mine.share) }))}</b>${row.cells.slice(1).map((c, i) => `<span>${esc(names[i + 1])} <em>${c.share == null ? '?' : per100(c.share)}</em></span>`).join('')}</p></div>
-    ${row.status && ideas ? `<div class="df-side">${row.status === 'more' && id ? (findAd(id) ? `<button type="button" class="linklike" data-action="ad" data-value="${esc(id)}">${esc(t('df.see'))}</button>` : `<a href="https://www.facebook.com/ads/library/?id=${esc(id)}" target="_blank" rel="noopener">${esc(t('df.see'))}</a>`) : ''}
-      ${row.action === 'try' || row.action === 'not_alone' ? `<button type="button" class="linklike" data-action="df-idea" data-value="${esc(row.key)}" aria-pressed="${picked}">${esc(t(picked ? 'df.idea.on' : 'df.idea'))}</button>` : ''}</div>` : ''}
+    <div class="df-what"><h4>${esc(t(`df.k.${row.key}`))}</h4>${row.action ? `<p>${esc(can ? dfTry(row.key) : t(`df.do.${row.action}`))}</p>` : ''}</div>
+    <div class="df-line">${row.status === 'free' ? `<p class="me">${esc(t('df.none.of', { n: num(row.cells.reduce((sum, c) => sum + c.count, 0)), all: num(row.cells.reduce((sum, c) => sum + c.texts, 0)) }))}</p>` : `<div class="df-track" aria-hidden="true">${spots}</div>
+      <p>${row.cells.map((c, i) => `<span${i ? '' : ' class="me"'}>${i ? `${esc(names[i])} ` : ''}${dfShare(c)}</span>`).join('')}</p>`}</div>
+    ${row.status && ideas ? `<div class="df-side">${can ? dfIdea(row.key) : ''}${row.status === 'more' && id ? (findAd(id) ? `<button type="button" class="linklike" data-action="open-ad" data-value="${esc(id)}">${esc(t('df.see'))}</button>` : `<a href="https://www.facebook.com/ads/library/?id=${esc(id)}" target="_blank" rel="noopener">${esc(t('df.see'))}</a>`) : ''}</div>` : ''}
     ${study ? `<details class="df-study"><summary>${esc(t('df.study'))}</summary>${studyHtml(study)}</details>` : ''}
   </li>`;
 }
 const studyHtml = (s) => `<p>${esc(s[S.lang])} ${esc(t('study.on', { what: s[`sample_${S.lang}`] }))} ${esc(s[`limit_${S.lang}`])} <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.ref)}</a></p>`;
-function dfGroups(rows, names, ideas) {
-  const part = (keys, title, more) => { const got = rows.filter((x) => keys.includes(x.status)); return got.length ? `<h3>${esc(title)}</h3>${more ? `<p class="muted">${esc(more)}</p>` : ''}<ul class="df-list">${got.map((x) => dfRow(x, names, null, ideas)).join('')}</ul>` : ''; };
+function dfGroups(rows, names) {
+  const part = (keys, title, more) => { const got = rows.filter((x) => keys.includes(x.status)); return got.length ? `<h3>${esc(t(title(got)))}</h3>${more ? `<p class="muted">${esc(t(more))}</p>` : ''}<ul class="df-list">${got.map((x) => dfRow(x, names, true)).join('')}</ul>` : ''; };
   const rest = rows.filter((x) => !x.status);
-  return `${part(['more', 'less'], t('df.g.solid'))}${part(['free'], t('df.g.free'), t('df.g.free.x'))}${part(['common'], t('df.g.common'))}
-    ${rest.length ? `<details class="df-rest"><summary>${esc(t('df.g.rest', { n: num(rest.length) }))}</summary><p class="muted">${esc(t('df.g.rest.x'))}</p><ul class="df-list">${rest.map((x) => dfRow(x, names, null, false)).join('')}</ul></details>` : ''}`;
+  return `${part(['more', 'less'], () => 'df.g.solid')}${part(['free'], (got) => (got.every((x) => x.cells.every((c) => !c.count)) ? 'df.g.nobody' : 'df.g.free'), 'df.g.free.x')}${part(['common'], () => 'df.g.common')}
+    ${rest.length ? `<details class="df-rest"><summary>${esc(t('df.g.rest', { n: num(rest.length) }))}</summary><p class="muted">${esc(t('df.g.rest.x'))}</p><ul class="df-list">${rest.map((x) => dfRow(x, names, false)).join('')}</ul></details>` : ''}`;
 }
 /* The answer in one sentence, from the widest solid gap. */
+const dfTop = (report) => dfRows(report).filter((x) => x.solid).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))[0];
 function dfHead(report) {
-  const rows = [...report.rows, ...((report.promises && report.promises.rows) || [])].filter((x) => x.solid).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
-  if (!rows.length) return t('df.head.none', { name: report.subject });
-  const top = rows[0];
-  return t(`df.head.${top.status}`, { name: report.subject, what: t(`df.v.${top.key}`), a: per100(top.cells[0].share), b: per100(others(top.cells)) });
+  const top = dfTop(report);
+  if (!top) return t('df.head.none', { name: report.subject });
+  const rest = top.cells.slice(1).map((c, i) => [c.share, report.companies[i + 1].name]).filter((c) => c[0] != null);
+  const them = rest.length < 3 ? rest.map(([share, name]) => t('df.head.of', { n: per100(share), name })).join(` ${t('df.and')} `) : t('df.head.mean', { n: per100(others(top.cells)) });
+  return t(`df.head.${top.status}`, { name: report.subject, what: t(`df.v.${top.key}`), a: per100(top.cells[0].share), them });
 }
 function dfReport(report) {
-  const names = report.companies.map((c) => c.name), part = report.companies.filter((c) => c.partial).map((c) => c.name);
-  const read = report.promises, ai = DF().ai, busy = ai && ai.status === 'running';
+  const names = report.companies.map((c) => c.name), list = (keep, say) => report.companies.filter(keep).map(say);
+  const read = report.promises && report.promises.measurable ? report.promises : null, ai = DF().ai, busy = ai && ai.status === 'running', top = dfTop(report), rows = dfRows(report);
   const can = IS_MCP_APP ? canAskMcp() : Boolean(S.link.quick && S.link.quick.claude);
   const again = ai && ai.promises && !ai.promises.measurable ? t(`df.ai.${ai.promises.reason}`) : ai && ai.status === 'error' ? aiError(ai) : '';
-  return `<p class="df-head">${esc(dfHead(report))}</p>
-    <p class="df-key"><span><i class="dot"></i>${esc(names[0])}</span><span><i class="ring"></i>${esc(names.slice(1).join(', '))}</span><span>${esc(t('df.scale'))}</span></p>
-    ${dfGroups(report.rows, names, true)}
-    <section class="df-promises"><h3>${esc(t('df.p.title'))}</h3>
-      ${read && read.measurable ? `<p class="muted">${esc(t('df.p.done', { agree: num(read.agree), pairs: num(read.pairs) }))}</p>${dfGroups(read.rows, read.names, true)}`
-    : `<p>${esc(t('df.p.why'))}</p>${busy ? `<div class="progress"><p>${esc(t('df.p.busy'))}</p><div class="bar open"><i></i></div></div>`
-      : can ? `<button type="button" class="btn quiet" data-action="df-promises">${esc(t(IS_MCP_APP ? 'df.p.ask' : 'df.p.go'))}</button>` : `<p class="muted">${esc(t('df.p.need'))}</p>`}`}
-      ${S.mcpSent && IS_MCP_APP ? `<p class="muted">${esc(t('strat.ai.mcp_sent'))}</p>` : ''}${again ? `<p class="notice err">${esc(again)}</p>` : ''}</section>
-    <p class="df-source">${esc(t('df.source', { list: report.companies.map((c) => `${c.name} ${num(c.texts)}`).join(', ') }))}${part.length ? ` ${esc(t('df.part', { names: part.join(', ') }))}` : ''}${(report.left_out || []).length ? ` ${esc(t('df.left', { names: report.left_out.map((c) => c.name).join(', '), min: num(report.min_texts) }))}` : ''} ${esc(t('df.meta'))} <button type="button" class="linklike" data-action="df-fresh">${esc(t('df.fresh'))}</button></p>`;
+  const idea = top && top.status === 'more' ? top : rows.find((x) => x.status === 'more') || rows.find((x) => x.status === 'free');
+  const note = [t('df.source', { list: report.companies.map((c) => `${c.name} ${num(c.texts)}`).join(', ') }),
+    ...list((c) => c.partial, (c) => (c.listed ? t('df.part', { name: c.name, share: per100(c.loaded_share), all: num(c.listed) }) : t('df.part.some', { name: c.name }))),
+    ...list((c) => c.older, (c) => t('df.older', { name: c.name })),
+    (report.left_out || []).length ? t('df.left', { min: num(report.min_texts), names: report.left_out.map((c) => c.name).join(', ') }) : '',
+    read ? t('df.p.done', { list: read.texts.map(num).join(', ').replace(/, ([^,]+)$/, ` ${t('df.and')} $1`), agree: num(read.agree), pairs: num(read.pairs) }) : '', t('df.meta')].filter(Boolean).join(' ');
+  return `<h2 class="df-head">${esc(dfHead(report))}</h2>
+    ${idea ? `<p class="df-next">${esc(dfTry(idea.key))} ${dfIdea(idea.key)}</p>` : ''}
+    <p class="df-key"><span><i class="dot"></i>${esc(names[0])}</span><span><i class="ring"></i>${esc(names.slice(1).join(', '))}</span><span>${esc(t('df.scale'))}</span><button type="button" class="linklike" data-action="df-choose">${esc(t('df.change'))}</button></p>
+    ${dfGroups(rows, names)}
+    ${read ? '' : `<section class="df-promises"><h3>${esc(t('df.p.title'))}</h3><p>${esc(t('df.p.why'))}</p>${busy ? `<div class="progress"><p>${esc(t('df.p.busy'))}</p><div class="bar open"><i></i></div></div>`
+    : can ? `<button type="button" class="btn quiet" data-action="df-promises">${esc(t(IS_MCP_APP ? 'df.p.ask' : 'df.p.go'))}</button>` : `<p class="muted">${esc(t('df.p.need'))}</p>`}
+      ${S.mcpSent && IS_MCP_APP ? `<p class="muted">${esc(t('strat.ai.mcp_sent'))}</p>` : ''}${again ? `<p class="notice err">${esc(again)}</p>` : ''}</section>`}
+    <p class="df-source">${esc(note)} <button type="button" class="linklike" data-action="df-fresh">${esc(t('df.fresh'))}</button></p>`;
 }
 function diffSection(r) {
   if (!dfKey(r)) return `<section class="lv-part"><h2>${esc(t('df.title', { name: r.query || '' }))}</h2><p class="lead">${esc(t('df.keyword'))}</p></section>`;
@@ -2427,15 +2435,15 @@ function diffSection(r) {
   const known = [...d.picks, ...d.companies.filter((c) => !d.picks.some((p) => p.page_id === c.page_id))];
   const on = (c) => d.picks.some((p) => p.page_id === String(c.page_id));
   const line = (c, extra) => `<label class="df-pick"><input type="checkbox" data-df-pick="${esc(c.page_id)}" data-name="${esc(c.name)}" ${on(c) ? 'checked' : ''} ${d.busy || (!on(c) && d.picks.length >= 4) ? 'disabled' : ''}><span>${esc(c.name)}</span>${extra ? `<small>${esc(extra)}</small>` : ''}</label>`;
+  if (d.report && !d.choose && !d.busy && !d.error) return `<section class="lv-part">${dfReport(d.report)}</section>`;
   return `<section class="lv-part"><h2>${esc(t('df.title', { name: r.page.name || r.query }))}</h2><p class="lead">${esc(t('df.lead'))}</p>
-    ${d.report && !d.choose && !d.busy && !d.error ? `<p class="df-vs">${esc(t('df.vs', { names: d.report.companies.slice(1).map((c) => c.name).join(', ') }))} <button type="button" class="linklike" data-action="df-choose">${esc(t('df.change'))}</button></p>` : `<div class="df-choose"><h3>${esc(t('df.with'))}</h3><p class="muted">${esc(t('df.with.x'))}</p>
+    <div class="df-choose"><h3>${esc(t('df.with'))}</h3><p class="muted">${esc(t('df.with.x'))}</p>
       ${known.length ? `<div class="df-picks">${known.slice(0, 12).map((c) => line(c)).join('')}</div>` : ''}
       <div class="df-add"><input type="text" id="df-name" placeholder="${esc(t('df.add.hint'))}" aria-label="${esc(t('df.add'))}" autocomplete="off" ${d.busy ? 'disabled' : ''}><button type="button" class="btn quiet" data-action="df-find" ${d.busy ? 'disabled' : ''}>${esc(t('df.add'))}</button></div>
       ${d.found && d.found.length ? `<div class="df-picks found">${d.found.map((p) => line({ page_id: String(p.page_id), name: p.name }, p.followers ? `${t('pages.followers')} ${num(p.followers)}` : p.category)).join('')}</div>` : ''}
       ${d.busy ? `<div class="progress"><p id="df-now">${esc(d.busy === 'pages' ? t('df.busy.pages') : dfNow())}</p><div class="bar open"><i></i></div></div>`
     : `<button type="button" class="btn" data-action="df-run" ${d.picks.length ? '' : 'disabled'}>${esc(t(d.report ? 'df.again' : 'df.go'))}</button>`}
-      ${d.error ? `<p class="notice err">${esc(d.error)}</p>` : ''}</div>`}
-    ${d.report ? dfReport(d.report) : ''}</section>`;
+      ${d.error ? `<p class="notice err">${esc(d.error)}</p>` : ''}</div></section>`;
 }
 
 /* ---------- level 3: the next test ---------- */
@@ -2444,15 +2452,15 @@ const TP_FIELDS = { product: ['price', 'product_cost'], contact: ['customer_valu
 const TP_COSTS = ['vat_pct', 'shipping_cost', 'payment_fee_pct', 'payment_fee_fixed', 'return_rate_pct', 'other_costs'];
 const TP_MONEY = ['test_budget', 'make_cost', 'follow'];
 const TP = () => S.tp || (S.tp = { card: { kind: 'product', market: homeMarket(), ...(S.project || {}) }, seen: null, seq: 0, book: null, open: null, rows: [], read: null, error: null, note: null, names: {} });
-const tpMoney = (value) => simMoney(value, _EUR_MARKETS.has(String(TP().card.market || '').toUpperCase()));
+const tpMoney = (value) => { const cents = value % 1 ? 2 : 0, s = Number(value).toLocaleString(S.lang, { minimumFractionDigits: cents, maximumFractionDigits: cents, useGrouping: 'always' }); return !_EUR_MARKETS.has(String(TP().card.market || '').toUpperCase()) ? s : S.lang === 'it' ? `${s}\u00a0€` : `€${s}`; };
 const tpResult = (cost, n) => t(`tp.${cost && cost.result === 'contact' ? 'contact' : 'sale'}.${n}`);
 let tpTimer = null;
 async function tpPreview() {
   const p = TP(), seq = ++p.seq;
-  try { const got = await api('/api/tests/plan', { method: 'POST', body: { card: p.card } }); if (p.seq !== seq) return; p.seen = got; } catch { return; }
+  try { const got = await api('/api/tests/plan', { method: 'POST', body: { card: p.card } }); if (p.seq !== seq) return; p.seen = got.ok || !p.last ? got : { ...p.last, errors: got.errors, old: true }; if (got.ok) p.last = got; } catch { return; }
   const el = $('#tp-sheet');
   if (el) el.innerHTML = tpSheet();
-  document.querySelectorAll('[data-tp-err]').forEach((node) => { const code = (p.seen.errors || {})[node.dataset.tpErr], given = String(p.card[node.dataset.tpErr] ?? '').trim(); node.textContent = code && given ? t(`proj.err.${code}`) : ''; });
+  document.querySelectorAll('[data-tp-err]').forEach((node) => { const code = (p.seen.errors || {})[node.dataset.tpErr], given = String(p.card[node.dataset.tpErr] ?? '').trim(); node.textContent = code && (given || p.seen.old) ? t(`proj.err.${code}`) : ''; });
 }
 async function tpBook() { const p = TP(); try { p.book = await api('/api/tests'); } catch { p.book = { tests: [] }; } tpDraw(); }
 function tpInput(el) { const p = TP(); p.card[el.dataset.tp] = el.value; p.note = null; clearTimeout(tpTimer); tpTimer = setTimeout(tpPreview, 350); }
@@ -2462,7 +2470,7 @@ const tpIdeas = (n) => Array.from({ length: n }, (_, i) => {
   return { name: own.name ?? (from ? t(`df.k.${from.key}`) : ''), changes: own.changes ?? (from ? dfTest(from.key) : '') };
 });
 /* A hundred tests like this one: the filled ones close at a loss. */
-const tpDots = (loss) => `<div class="tp-dots" role="img" aria-label="${esc(t('tp.loss', { n: per100(loss) }))}">${Array.from({ length: 100 }, (_, i) => `<i${i < Math.round(loss * 100) ? ' class="lost"' : ''}></i>`).join('')}</div>`;
+const tpDots = (loss) => `<div class="tp-dots" aria-hidden="true">${Array.from({ length: 100 }, (_, i) => `<i${i < Math.round(loss * 100) ? ' class="lost"' : ''}></i>`).join('')}</div>`;
 function tpSheet() {
   const p = TP(), seen = p.seen;
   if (!seen || !seen.ok) return `<p class="tp-empty">${esc(t('tp.fill'))}</p>`;
@@ -2470,16 +2478,17 @@ function tpSheet() {
   const most = fact(t('tp.max', { one: tpResult(cost, 'one') }), tpMoney(cost.max_cost), t('tp.max.x') + (cost.ad_fee_pct ? ` ${t('tp.fee', { n: num(cost.ad_fee_pct) })}` : ''));
   if (!plan.enough) return `<h3>${esc(t('tp.small'))}</h3><p>${esc(t('tp.small.x', { min: tpMoney(plan.minimum) }))}</p><dl class="tp-facts">${most}</dl>`;
   const own = plan.assumptions.own_data;
-  return `<h3>${esc(t('tp.big', { n: num(plan.ads), each: tpMoney(plan.per_ad) }))}</h3>
-    ${plan.worth ? '' : `<p class="notice err">${esc(t('tp.worthless'))}</p>`}
+  const what = tpResult(cost, plan.needs === 1 ? 'one' : 'many'), needs = plan.needs === 1 ? what : `${num(plan.needs)} ${what}`, big = t('tp.big', { n: num(plan.ads), each: tpMoney(plan.per_ad) });
+  return `${seen.old ? `<p class="notice err">${esc(t('tp.old'))}</p>` : ''}<h3>${esc(plan.worth ? big : t('tp.no'))}</h3>
+    ${plan.worth ? '' : `<p>${esc(t('tp.worthless', { n: num(plan.ads), each: tpMoney(plan.per_ad) }))}</p>`}
     <dl class="tp-facts">${most}${fact(t('tp.stop'), tpMoney(plan.stop), t('tp.stop.x', { none: tpResult(cost, 'none'), n: per100(plan.stop_error) }))}
       ${fact(t('tp.risk'), tpMoney(plan.at_risk), plan.making ? t('tp.risk.x', { ads: tpMoney(plan.budget), make: tpMoney(plan.making) }) : t('tp.risk.only'))}
-      ${fact(t('tp.after'), tpMoney(plan.follow), t('tp.after.x'))}</dl>
-    <div class="tp-odds">${tpDots(plan.loss)}<div><p><b>${esc(t('tp.loss', { n: per100(plan.loss) }))}</b></p><p>${esc(t('tp.loss.low', { n: per100(plan.loss_low) }))}</p></div></div>
+      ${fact(t('tp.after'), tpMoney(plan.follow), t('tp.after.x', { needs, n: per100(plan.goes_on) }))}</dl>
+    <div class="tp-odds">${tpDots(plan.loss)}<div><p><b>${esc(t('tp.loss', { n: per100(plan.loss), follow: tpMoney(plan.follow) }))}</b></p><p>${esc(t('tp.loss.low', { n: per100(plan.loss_low), worst: tpMoney(plan.worst) }))}</p></div></div>
     <details class="df-study"><summary>${esc(t('tp.how'))}</summary><p>${esc(t(own ? 'tp.how.own' : 'tp.how.x', { mean: per100(plan.assumptions.mean), spread: per100(plan.assumptions.spread) }))}</p><p>${esc(t('tp.how.n', { list: plan.options.map((o) => `${num(o.ads)}: ${per100(o.loss)}`).join(', ') }))}</p>${['hard_to_predict', 'small_tests', 'same_creative'].map((k) => (DF().studies[k] ? studyHtml(DF().studies[k]) : '')).join('')}</details>
     <h4>${esc(t('tp.ideas'))}</h4><p class="muted">${esc(t(S.ideas.length ? 'tp.ideas.x' : 'tp.ideas.none'))}</p>
-    <ol class="tp-ideas">${tpIdeas(plan.ads).map((x, i) => `<li><input type="text" data-tp-idea="${i}" data-part="name" value="${esc(x.name)}" placeholder="${esc(t('tp.idea.name'))}" aria-label="${esc(t('tp.idea.name'))} ${i + 1}"><input type="text" data-tp-idea="${i}" data-part="changes" value="${esc(x.changes)}" placeholder="${esc(t('tp.idea.changes'))}" aria-label="${esc(t('tp.idea.changes'))} ${i + 1}"></li>`).join('')}</ol>
-    <button type="button" class="btn" data-action="tp-save">${esc(t('tp.save'))}</button> <span class="muted" role="status">${esc(p.note || '')}</span>`;
+    <ol class="tp-ideas">${tpIdeas(plan.ads).map((x, i) => `<li><input type="text" data-tp-idea="${i}" data-part="name" value="${esc(x.name)}" placeholder="${esc(t(i === S.ideas.length ? 'tp.idea.now' : 'tp.idea.name'))}" aria-label="${esc(t('tp.idea.name'))} ${i + 1}"><input type="text" data-tp-idea="${i}" data-part="changes" value="${esc(x.changes)}" placeholder="${esc(t('tp.idea.changes'))}" aria-label="${esc(t('tp.idea.changes'))} ${i + 1}"></li>`).join('')}</ol>
+    <button type="button" class="btn" data-action="tp-save" ${seen.old ? 'disabled' : ''}>${esc(t('tp.save'))}</button> <span class="muted" role="status">${esc(p.note || '')}</span>`;
 }
 function tpForm() {
   const p = TP(), card = p.card;
@@ -2503,14 +2512,13 @@ function tpResults(test) {
     <div class="ai-actions"><button type="button" class="btn" data-action="tp-read" data-value="${esc(test.id)}">${esc(t('tp.read'))}</button><button type="button" class="linklike" data-action="tp-more">${esc(t('tp.more'))}</button><label class="linklike tp-file">${esc(t('tp.csv'))}<input type="file" accept=".csv,text/csv" data-tp-csv="${esc(test.id)}"></label></div>
     ${p.error ? `<p class="notice err">${esc(p.error)}</p>` : ''}</div>`;
 }
-/* Ad by ad: what to do, and how likely it is that the ad stays under the most a result may cost. */
+/* Ad by ad: what to do, and where the expected cost falls against the most a result may cost. */
 function tpVerdicts(rows, test) {
-  const raise = rows.filter((x) => x.verdict === 'raise'), all = rows.every((x) => x.verdict === 'stop');
-  const next = raise.length ? t('tp.next.raise', { name: raise[0].name }) : all ? t('tp.next.stop') : t('tp.next.wait', { stop: tpMoney(test.stop) });
-  return `<div class="tp-read"><ul>${rows.map((x) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.results ? t('tp.cost', { cost: tpMoney(Math.round(x.spend / x.results * 100) / 100), n: num(x.results) }) : t('tp.nothing', { spend: tpMoney(x.spend) }))}</small></span>
-      <span class="tp-bar" role="img" aria-label="${esc(t('tp.beats', { n: per100(x.beats) }))}"><i style="width:${x.beats * 100}%"></i></span><span class="num">${esc(t('tp.beats', { n: per100(x.beats) }))}</span><strong class="v-${esc(x.verdict)}">${esc(t(`tp.v.${x.verdict}`))}</strong></li>`).join('')}</ul>
-    <p>${rows.length > 1 ? `${esc(t('tp.best', { name: rows[0].name, n: per100(rows[0].best) }))} ` : ''}${esc(next)}</p>
-    <p class="muted">${esc(t('tp.people'))}</p></div>`;
+  const raise = rows.filter((x) => x.verdict === 'raise'), most = tpMoney(test.max_cost), unit = t(test.kind === 'product' ? 'tp.c.sales' : 'tp.c.results').toLowerCase();
+  const next = raise.length ? t(test.over ? 'tp.next.over' : 'tp.next.raise', { name: raise[0].name, follow: tpMoney(test.follow || 0) }) : rows.every((x) => x.verdict === 'stop') ? t('tp.next.stop', { most }) : t('tp.next.wait', { each: tpMoney(test.per_ad) });
+  return `<div class="tp-read"><p class="tp-next">${esc(next)}</p><ul>${rows.map((x) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.results ? t('tp.cost', { cost: tpMoney(Math.round(x.spend / x.results * 100) / 100), n: num(x.results), unit }) : t('tp.nothing', { spend: tpMoney(x.spend), unit }))}</small></span>
+      <span class="df-track tp-track" aria-hidden="true"><i class="dot" style="left:${Math.min(100, x.expected / test.max_cost * 50)}%"></i></span><span>${esc(t('tp.expected', { cost: tpMoney(x.expected) }))}<small>${esc(t('tp.beats', { n: per100(x.beats), most }))}</small></span><strong class="v-${esc(x.verdict)}">${esc(t(`tp.v.${x.verdict}`))}</strong></li>`).join('')}</ul>
+    <p class="muted">${esc(t('tp.tick', { most }))} ${rows.length > 1 ? esc(t('tp.best', { name: rows[0].name, n: per100(rows[0].best) })) : ''} ${esc(t('tp.people'))}</p></div>`;
 }
 /* The card on the sheet is the one the assistant works on: it is saved before asking. */
 async function tpKeep() {
@@ -2522,7 +2530,7 @@ async function tpKeep() {
 }
 async function tpSave() {
   const p = TP(), seen = p.seen;
-  if (!seen || !seen.ok || !seen.plan.enough) return;
+  if (!seen || !seen.ok || seen.old || !seen.plan.enough) return;
   if (!String(p.card.product || '').trim()) { const box = $('[data-tp="product"]'); p.note = t('tp.need.name'); $('#tp-sheet').innerHTML = tpSheet(); if (box) box.focus(); return; }
   try {
     const got = await api('/api/tests', { method: 'POST', body: { card: p.card, ads: tpIdeas(seen.plan.ads) } });
@@ -2570,7 +2578,7 @@ function aiUse(r, lvl) {
     S.aiUse[key] = null;
     api(`/api/estimate?level=${lvl}&ads=${ads}&frames=${frames}`).then((est) => { S.aiUse[key] = est; if (S.tab === 'strategy' && S.result === r) renderResults(); }).catch(() => {});
   }
-  return had ? `<p class="lv-use">${esc(t('strat.use', { n: num(had.tokens), band: t(`band.${had.band}`).toLowerCase() }))}</p>` : '';
+  return had ? `<p class="lv-use">${esc(t('strat.use', { band: t(`band.${had.band}`).toLowerCase() }))}</p>` : '';
 }
 /* What the assistant adds: a written report for level 2, the texts of the ads for level 3. */
 function aiSection(r, lvl) {
@@ -2627,6 +2635,8 @@ function renderResults() {
   else if (S.tab === 'structure') tabBody = `${strutturaSection(r)}${anomalieSection(r)}`;
   else if (S.tab === 'strategy') tabBody = `${strategyTabSection(r)}`;
   el.innerHTML = `<div class="sheet">${headSection(r)}${S.tab === 'strategy' ? '' : tldrSection(r)}${studioTabsHtml(r)}${tabBody}</div>`;
+  const tab = $('.studio-tab[aria-selected="true"]', el);
+  if (tab) tab.parentElement.scrollLeft = tab.offsetLeft - 16;                 // on a phone the open tab may be off to the right
   hydrateMcpImages();
 }
 
@@ -3449,7 +3459,7 @@ const ACTIONS = {
   'news-open': openNews, 'news-refresh': refreshSubject,
   rtab: setTab,
   'ads-view'(value) { S.adsView = value === 'cards' ? 'cards' : 'table'; renderResults(); },
-  'strat-level'(value) { S.stratLevel = value === 'plan' ? 'plan' : 'analysis'; S.stratNeedProject = false; renderResults(); },
+  'strat-level'(value) { S.stratLevel = value === 'plan' ? 'plan' : 'analysis'; S.stratNeedProject = false; renderSearch(); renderResults(); },
   'search-expand'() { S.searchExpandedManual = true; renderSearch(); renderWall(); const inp = $('#search input[type="text"]'); if (inp) inp.focus(); },
   'search-fresh'() {
     const r = S.result;
@@ -3572,6 +3582,8 @@ const ACTIONS = {
     const row = [...report.rows, ...((report.promises && report.promises.rows) || [])].find((x) => x.key === value);
     if (at >= 0) S.ideas.splice(at, 1); else S.ideas.push({ key: value, status: row.status, name: report.subject });
     renderResults();
+    const again = document.activeElement === document.body && $(`[data-action="df-idea"][data-value="${value}"]`);
+    if (again) again.focus({ preventScroll: true });
   },
   'tp-save': tpSave, 'tp-open': tpOpen, 'tp-read'(value) { tpRead(value); }, 'tp-more'() { TP().rows.push({}); tpDraw(); }, brief() { makeBrief(); },
   'brief-ads'(value) { makeBrief({ ads: Number(value) }); },
@@ -3740,7 +3752,7 @@ document.addEventListener('change', (event) => {
   if (el.dataset.change === 'brief-frames') makeBrief({ frames: el.checked });
   if (el.dataset.bind === 'country') setCountry(el.value);
   if (el.dataset.tp === 'market') tpInput(el);
-  if (el.dataset.tpKind) { TP().card.kind = el.dataset.tpKind; TP().seen = { ok: false }; tpDraw(); tpPreview(); const box = $(`[data-tp-kind="${el.dataset.tpKind}"]`); if (box) box.focus(); }
+  if (el.dataset.tpKind) { TP().card.kind = el.dataset.tpKind; TP().seen = { ok: false }; TP().last = null; tpDraw(); tpPreview(); const box = $(`[data-tp-kind="${el.dataset.tpKind}"]`); if (box) box.focus(); }
   if (el.dataset.tpCsv && el.files[0]) el.files[0].text().then((text) => tpRead(el.dataset.tpCsv, text));
   if (el.dataset.dfPick) {
     const d = DF(), id = el.dataset.dfPick;

@@ -603,13 +603,13 @@ def test_page_opens_the_stills_folder_only_when_there_are_stills(site, page_of):
 
 
 def test_page_shows_the_usage_estimate_beside_the_assistant(site, page_of):
-    for lang, words in (("it", ["Consumo stimato", "token", "È una stima"]), ("en", ["Estimated use", "tokens", "It is an estimate"])):
+    for lang, words in (("it", ["Consumo stimato"]), ("en", ["Estimated use"])):
         page = page_of(lang, _result(site), link=(READY, "connected"))
         page.click("[data-action=rtab][data-value=strategy]")
         page.wait_for_selector(".lv-use")
         text = page.inner_text(".lv-use")
         assert all(word in text for word in words), (lang, text)
-        assert "%" not in text                                           # no promise of a share of a limit
+        assert "%" not in text and "token" not in text                    # no promise of a share of a limit, no jargon
 
 
 def test_page_says_concepts_and_explains_the_ceiling(site, page_of):
@@ -1393,8 +1393,8 @@ def test_page_level3_from_the_figures_to_the_reading_of_the_results(site, page_o
     for name, value in {"customer_value": "300", "close_rate_pct": "10", "test_budget": "375", "make_cost": "50", "follow": "3000"}.items():
         page.fill(f"[data-tp={name}]", value)
     page.select_option("[data-tp=market]", "DE")                             # no extra fee: 30 a contact
-    page.wait_for_function("(document.querySelector('.tp-facts') || {}).textContent?.includes('575 €')")
-    sheet = page.inner_text("#tp-sheet")
+    page.wait_for_function("(document.querySelector('.tp-facts') || {}).textContent?.includes('575\u00a0€')")
+    sheet = page.inner_text("#tp-sheet").replace("\u00a0", " ")
     assert "Prova 4 annunci, 93,75 € ciascuno" in sheet and "30 €" in sheet and "75 €" in sheet
     lost = _count(page, ".tp-dots .lost")
     assert f"circa {lost} chiudono in perdita" in sheet and _count(page, ".tp-dots i") == 100
@@ -1409,11 +1409,16 @@ def test_page_level3_from_the_figures_to_the_reading_of_the_results(site, page_o
         page.fill(f"[data-tp-row='{i}'][data-part=results]", results)
     page.click("[data-action=tp-read]")
     page.wait_for_selector(".tp-read")
-    read = page.inner_text(".tp-read")
+    read = page.inner_text(".tp-read").replace("\u00a0", " ")
     assert "Alza il budget" in read and "Spegni" in read and "«Video» è il migliore" in read
+    assert "Aspetta" not in read and "La prova è finita. Metti i 3.000 € su «Video»" in read
 
     page.click(".topbar [data-action=lang][data-value=en]")
     assert "Raise the budget" in page.inner_text(".tp-read") and "Your next test" in page.inner_text(".lv-tab")
+    page.fill("[data-tp=customer_value]", "x")
+    page.wait_for_function("document.querySelector('#tp-sheet').textContent.includes('Correct the marked field')")
+    assert "€575" in page.inner_text("#tp-sheet") and page.is_disabled("[data-action=tp-save]")      # a typo does not empty the sheet
+    page.fill("[data-tp=customer_value]", "300")
     page.fill("[data-tp=test_budget]", "10")
     page.wait_for_function("document.querySelector('#tp-sheet').textContent.includes('too small')")
     assert _count(page, "[data-action=tp-save]") == 0
@@ -1466,11 +1471,15 @@ def test_page_level2_says_the_widest_difference_and_hands_ideas_to_level3(site, 
     page.check("[data-df-pick='22']")
     page.click("[data-action=df-run]")
     page.wait_for_selector(".df-head")
-    assert page.inner_text(".df-head") == "Kingshot fa un'offerta o un omaggio più spesso degli altri: in 87 testi su 100, contro 0."
+    assert page.inner_text(".df-head") == "Kingshot fa un'offerta o un omaggio più spesso degli altri: 87% dei testi, contro 0% di Beta."
     source = page.inner_text(".df-source")
     assert "Libreria inserzioni di Meta" in source and "Google non sono compresi" in source and "Beta 30" in source
-    page.click(".df-row [data-action=df-idea] >> nth=0")
+    assert "26 su 30" in page.inner_text(".df-row >> nth=0") and "Da provare: " in page.inner_text(".df-next")
+    assert page.inner_text("#results").count("Differenze solide") == 1
+    page.focus(".df-row [data-action=df-idea] >> nth=0")
+    page.keyboard.press("Enter")
     assert page.get_attribute(".df-row [data-action=df-idea] >> nth=0", "aria-pressed") == "true"
+    assert page.evaluate("document.activeElement.dataset.action") == "df-idea"          # the keyboard stays where it was
     page.click(".topbar [data-action=lang][data-value=en]")
     assert "makes an offer or gives a gift more often than the others" in page.inner_text(".df-head")
     page.click("[data-action=strat-level][data-value=plan]")
@@ -1479,6 +1488,36 @@ def test_page_level2_says_the_widest_difference_and_hands_ideas_to_level3(site, 
     page.fill("[data-tp=product_cost]", "40")
     page.wait_for_selector("[data-tp-idea='0']")
     assert page.input_value("[data-tp-idea='0'][data-part=name]") == "Makes an offer or gives a gift"
+
+
+def test_page_level2_opens_an_example_and_the_guide_shows_the_plan_of_the_engine(site, page_of):
+    """The example opens the ad; the sample sheet of the guide comes out of the program with the figures it declares."""
+    from ad_library_insights.lab import prova
+    result = _result(site)
+    companies = site.web.state.workspace.companies
+    ads = _texts(30, 1, lambda i: "Free trial" if i < 26 else "")
+    ads[0]["library_id"] = result["ads"][0]["library_id"]
+    _keep(companies, "Kingshot", PAGE_ID, ads)
+    _keep(companies, "Beta", "22", _texts(30, 2))
+    page = page_of("it", result)
+    assert page.locator("a[href^='https://adstransparency.google.com/']").count() == 1
+    assert page.evaluate("googleLink({ country: 'IT', ads: [{ landing: 'https://www.shop.example/a' }], signals: {} })").startswith("https://adstransparency.google.com/")
+    assert "Gli annunci su Google non sono compresi" in page.inner_text("#results")
+    page.click("[data-action=rtab][data-value=strategy]")
+    page.wait_for_selector("[data-df-pick='22'], [data-action=df-choose]")
+    if _count(page, "[data-action=df-choose]"):                            # a comparison kept by an earlier test
+        page.click("[data-action=df-choose]")
+    page.check("[data-df-pick='22']")
+    page.click("[data-action=df-run]")
+    page.click(".df-side [data-action=open-ad]")
+    page.wait_for_selector("#overlay [role=dialog]")
+    page.keyboard.press("Escape")
+    page.evaluate("S.overlay = { type: 'guide' }; S.guideLevel = 'plan'; renderOverlay()")
+    plan = prova.plan(30, 375, 50, 3000)
+    shown = page.evaluate("guideOutput('plan')")
+    for value in (f">{plan['ads']}<", f">{round(plan['per_ad'])} €<", f">{round(plan['stop'])} €<", f">{round(plan['loss'] * 100)}<"):
+        assert value in shown, (value, shown)
+    assert all(word in page.evaluate("t('tut.out.plan')") for word in ("30 €", "375 €", "50 €", "3.000 €"))
 
 
 def test_page_level2_starts_from_a_company_and_level_chosen_is_what_opens(site, page_of):

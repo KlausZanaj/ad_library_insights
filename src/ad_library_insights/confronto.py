@@ -56,8 +56,8 @@ class Companies:
         found = differenze.company(result)
         item = {"subject": {"label": found["name"], "page_id": found["page_id"], "country": result["country"]},
                 "taken_at": result.get("fetched_at") or datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "loaded_share": found["loaded_share"], "category": page.get("category"),
-                "ads": [{key: ad.get(key) for key in ("library_id", "body", "headline", "cta", "media_type")}
+                "loaded_share": found["loaded_share"], "listed": found["listed"], "category": page.get("category"),
+                "ads": [{key: ad.get(key) for key in ("library_id", "body", "headline", "cta", "media_type", "started", "ended")}
                         for ad in result["ads"][:differenze.MAX_TEXTS * 2]]}
         path = self._path(result["country"], found["page_id"])
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -207,6 +207,10 @@ async def compare(client, store: Companies, country: str, page_id: str, rivals: 
         sources.append(await collect(client, store, country, item, use_cache=use_cache))
     found = differenze.analyze(sources[0], sources[1:])
     if found["measurable"]:
+        same = lambda report: [(c["page_id"], c["taken_at"], c["texts"]) for c in report["companies"]]        # noqa: E731
+        before = store.report(normalise_country(country), str(page_id))
+        if before and before.get("promises") and same(before) == same(found):
+            found["promises"] = before["promises"]                 # the texts already read have not changed
         store.keep_report(normalise_country(country), str(page_id), found)
     return found, sources
 

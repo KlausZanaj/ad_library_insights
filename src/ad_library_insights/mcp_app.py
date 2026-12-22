@@ -57,9 +57,63 @@ def _paired_strings(strings: dict) -> dict:
 
 
 def _compact_js(raw: str) -> str:
-    """Trim blank lines, outer spaces and comments, leaving the code as it is."""
+    """Trim comments, blank lines and the spaces that separate nothing, leaving the code as it is."""
     lines = (_JS_ENDINGS.sub(r"\1", line).strip() for line in raw.splitlines() if line.strip())
-    return _JS_COMMENTS.sub("", "\n".join(lines))
+    return _tighten(_JS_COMMENTS.sub("", "\n".join(lines)))
+
+
+_WORD = re.compile(r"[\w$]")
+_REGEX_AFTER = re.compile(r"(?:^|[(,=:\[!&|?{};+\n>]|\breturn)\s*$")
+
+
+def _tighten(code: str) -> str:
+    """Drop the spaces outside strings, templates and regular expressions that no word needs."""
+    out: list[str] = []
+    depth: list[int] = []                                      # open braces inside each ${ } of a template
+    at, end = 0, len(code)
+
+    def quoted(start: int, mark: str) -> int:
+        """Where a string or the text part of a template ends."""
+        spot, group = start, False
+        while spot < end:
+            char = code[spot]
+            if char == "\\":
+                spot += 2
+                continue
+            if mark == "/" and char in "[]":
+                group = char == "["
+            elif char == mark and not group:
+                return spot + 1
+            elif mark == "`" and code.startswith("${", spot):
+                depth.append(0)
+                return spot + 2
+            spot += 1
+        return end
+
+    while at < end:
+        char = code[at]
+        stop = 0
+        if char in "'\"`":
+            stop = quoted(at + 1, char)
+        elif char == "/" and _REGEX_AFTER.search("".join(out[-12:])):
+            stop = quoted(at + 1, "/")
+        elif char == "}" and depth and depth[-1] == 0:
+            depth.pop()
+            stop = quoted(at + 1, "`")
+        if stop:
+            out.append(code[at:stop])
+            at = stop
+            continue
+        if depth and char in "{}":
+            depth[-1] += 1 if char == "{" else -1
+        if char == " ":
+            before, after = (out[-1][-1] if out else "\n"), code[at + 1:at + 2]
+            if (_WORD.match(before) and _WORD.match(after)) or (before in "+-/" and after in "+-/"):
+                out.append(char)
+        elif char != "\n" or not out or out[-1][-1] not in "{;,([":
+            out.append(char)
+        at += 1
+    return "".join(out)
 
 
 def build_studio_html(static_dir: Path | None = None) -> str:

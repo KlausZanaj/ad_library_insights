@@ -36,7 +36,7 @@ mcp = FastMCP(
         "are, never your own. Single video "
         "ads can be inspected on demand with inspect_video (one ad_id per call). Pages are "
         "cached for six hours and requests are spaced out, so a call can take a few minutes. "
-        "Call open_studio to open the interactive 6-tab Ad Library Studio UI."
+        "Call open_studio to open the Ad Library Studio app."
     ),
 )
 
@@ -77,7 +77,7 @@ def _ensure_web_url(preferred_port: int = 8765) -> str:
     meta={"ui": {"prefersBorder": False}},
 )
 def studio_app_html() -> str:
-    """Self-contained interactive 6-tab Studio HTML rendered inside MCP App hosts."""
+    """Self-contained Studio HTML rendered inside MCP App hosts."""
     return mcp_app.build_studio_html()
 
 
@@ -699,11 +699,11 @@ async def open_studio(
     deep_ads: int = 10,
     open_browser: bool = False,
 ) -> dict:
-    """Open the interactive 6-tab Ad Library Studio inside the assistant or local browser.
+    """Open the Ad Library Studio app inside the assistant or local browser.
 
     Called with empty arguments, returns saved subjects, product card and defaults for the
     home screen. With ``page_id``, ``name`` or ``query``, collects data and preloads the
-    6-tab Studio directly. With ``open_browser=True``, opens the local browser Studio URL.
+    Studio directly. With ``open_browser=True``, opens the local browser Studio URL.
     """
     try:
         clean_country = normalise_country(country or "IT")

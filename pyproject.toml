@@ -5,16 +5,19 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ad-library-insights"
 version = "0.7.1"
-description = "Local app, MCP server and CLI that turn the public Meta Ad Library into ranked, structured competitor research."
+description = "See what any company advertises on Facebook and Instagram, what it does differently from its competitors, and how to test your next ads."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [{ name = "Klaus Zanaj" }]
 keywords = [
     "meta-ad-library",
+    "facebook-ads",
+    "instagram-ads",
+    "ab-testing",
     "mcp",
     "mcp-app",
-    "competitive-intelligence",
+    "competitor-analysis",
     "marketing-analytics",
     "kaplan-meier",
     "claude-code",

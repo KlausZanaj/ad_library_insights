@@ -49,7 +49,7 @@ def add(plan: dict, ads: list[dict] | None = None, name: str = "", kind: str = "
         raise ValueError("the budget is too small to compare two ads")
     item = {"id": uuid.uuid4().hex[:10], "created": (today or date.today()).isoformat(),
             "name": " ".join(str(name).split())[:_TEXT], "kind": kind,
-            **{key: plan[key] for key in ("max_cost", "budget", "ads", "per_ad", "stop", "at_risk", "loss")},
+            **{key: plan[key] for key in ("max_cost", "budget", "ads", "per_ad", "stop", "at_risk", "loss", "follow")},
             "ideas": [{"name": str(ad.get("name") or "")[:_TEXT], "changes": str(ad.get("changes") or "")[:_TEXT]}
                       for ad in (ads or [])[:prova.MAX_ADS]], "results": []}
     _store([item, *load(directory)], directory)
@@ -65,9 +65,10 @@ def record(test_id: str, rows: list[dict], directory: Path | None = None, today:
     test["results"] = []                       # read with what the other tests taught, not with itself
     known = prova.calibrate([(row["spend"] / other["max_cost"], row["results"])
                              for other in tests if other is not test for row in other.get("results") or []])
-    found = prova.read(rows, test["max_cost"], known["mean"], known["spread"])
-    test["results"] = [{key: row[key] for key in ("name", "spend", "results", "add_to_cart", "verdict", "beats", "best")}
+    found = prova.read(rows, test["max_cost"], known["mean"], known["spread"], test.get("per_ad"))
+    test["results"] = [{key: row[key] for key in ("name", "spend", "results", "add_to_cart", "verdict", "beats", "best", "expected")}
                        for row in found["ads"]]
+    test["over"] = found["over"]
     test["read_on"] = (today or date.today()).isoformat()
     _store(tests, directory)
     return {**found, "test": test}

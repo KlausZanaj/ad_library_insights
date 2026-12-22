@@ -192,11 +192,11 @@ _T = {
             "cost": "Break-even: one {result} may cost at most {cpa} in ads",
             "roas": "Break-even ROAS: {roas}",
             "round": "Test: {ideas} ads, {per_ad} each, {round_total} in all",
-            "making": "Making the ads costs {making}: the money at risk is {at_risk}",
+            "making": "Making the ads costs {making}: the test costs {at_risk} in all, and what is spent afterwards can be lost too",
             "cut": "Switch an ad off once it has spent {stop} with no result at all. An ad exactly at break-even is "
                    "wrongly switched off this way {stop_error} times in 100",
-            "raise": "Raise the budget of an ad only when it is at least 80% likely to stay under {cpa}: the app works it "
-                     "out from the results",
+            "raise": "When the test is over, go on with the best ad only if its expected cost is under {cpa}. Before the "
+                     "end, raise a budget only at 80 chances in 100 or more. The app works both out from the results",
             "odds": "Chance of closing test and follow-up at a loss: {loss}% if the average ad breaks even, {loss_low}% if it "
                     "yields 30% less. These are estimates, not promises",
             "small": "The budget of {round_total} is too small to compare two ads: {minimum} is the least. Say so first",
@@ -374,11 +374,11 @@ _T = {
             "cost": "Pareggio: {result} può costare al massimo {cpa} in pubblicità",
             "roas": "ROAS di pareggio: {roas}",
             "round": "Prova: {ideas} annunci, {per_ad} l'uno, {round_total} in tutto",
-            "making": "Produrre gli annunci costa {making}: il denaro a rischio è {at_risk}",
+            "making": "Produrre gli annunci costa {making}: la prova costa {at_risk} in tutto, e anche la spesa successiva si può perdere",
             "cut": "Spegni un annuncio quando ha speso {stop} senza nessun risultato. Un annuncio esattamente in pareggio "
                    "viene spento per errore {stop_error} volte su 100",
-            "raise": "Alza il budget di un annuncio solo quando ha almeno l'80% di probabilità di restare sotto {cpa}: lo "
-                     "calcola l'app dai risultati",
+            "raise": "A prova finita vai avanti con il migliore solo se il suo costo atteso è sotto {cpa}. Prima della fine "
+                     "alza un budget solo da 80 probabilità su 100 in su. L'app calcola entrambe dai risultati",
             "odds": "Rischio di chiudere in perdita tra prova e seguito: {loss}% se l'annuncio medio va in pareggio, "
                     "{loss_low}% se rende il 30% in meno. Sono stime, non promesse",
             "small": "Il budget di {round_total} è troppo piccolo per confrontare due annunci: servono almeno {minimum}. "

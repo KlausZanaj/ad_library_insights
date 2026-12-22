@@ -10,6 +10,10 @@ Two assumptions carry the plan and are always shown: the average ad breaks even,
 by about half of their average (the spread measured on 617 ads in 146 experiments, Hewitt,
 Broockman, Coppock et al. 2024, which are political ads). After a few tests of one's own,
 ``calibrate`` replaces both with the figures of the user's account.
+
+One rule decides what happens after the test, in the plan and in the reading alike: go on with the
+best ad when its expected cost is below the most a result may cost. The expected cost is prudent:
+it blends the results of the ad with the average ad, so a lucky start does not pass for a winner.
 """
 from __future__ import annotations
 
@@ -98,7 +102,7 @@ def _outlook(ads: int, units: float, follow: float, mean: float, spread: float, 
         before = now
     gain = ads * units * (mean - 1) + expected - ads * make
     rng = random.Random(seed)
-    losses = goes = 0
+    goes, ends = 0, []
     for _ in range(DRAWS):
         found = [min(bisect.bisect_left(ladder, rng.random()), len(ladder) - 1) for _ in range(ads)]
         best = max(found)
@@ -106,8 +110,10 @@ def _outlook(ads: int, units: float, follow: float, mean: float, spread: float, 
         if after[best] > 1:
             goes += 1
             end += (rng.gammavariate(shape + best, 1 / (rate + units)) - 1) * follow
-        losses += end < 0
-    return {"gain": gain, "loss": losses / DRAWS, "goes_on": goes / DRAWS}
+        ends.append(end)
+    ends.sort()
+    return {"gain": gain, "loss": sum(end < 0 for end in ends) / DRAWS, "goes_on": goes / DRAWS,
+            "worst": max(0.0, -ends[DRAWS // 20])}       # five tests in a hundred lose more than this
 
 
 def plan(cost: float, budget: float, make_cost: float = 0.0, follow: float | None = None,
@@ -135,16 +141,20 @@ def plan(cost: float, budget: float, make_cost: float = 0.0, follow: float | Non
     options = []
     for ads in range(2, limit + 1):
         found = _outlook(ads, units / ads, follow / cost, mean, spread, make_cost / cost)
-        options.append({"ads": ads, "gain": round(found["gain"] * cost), "loss": round(found["loss"], 2)})
+        options.append({"ads": ads, "gain": round(found["gain"] * cost), "loss": round(found["loss"], 2),
+                        "goes_on": round(found["goes_on"], 2), "worst": round(found["worst"] * cost, -1)})
     best = max(option["gain"] for option in options)
     chosen = next(o for o in options if o["gain"] >= best - max(abs(best) * 0.05, cost * 0.1))
     ads = chosen["ads"]
     low = _outlook(ads, units / ads, follow / cost, mean * LOW_MEAN, spread, make_cost / cost)
     per_ad = budget / ads
     stop = min(cost * STOP_AT, per_ad)
+    shape = 1 / spread ** 2
     return {**base, "enough": True, "ads": ads, "per_ad": round(per_ad, 2), "stop": round(stop, 2),
             "stop_error": round(math.exp(-stop / cost), 2), "making": round(make_cost * ads, 2),
             "at_risk": round(budget + make_cost * ads, 2), "loss": chosen["loss"], "loss_low": round(low["loss"], 2),
+            "goes_on": chosen["goes_on"], "worst": chosen["worst"],
+            "needs": max(1, math.floor(shape / mean + per_ad / cost - shape + 1e-9) + 1),     # results that make it go on
             "gain": chosen["gain"], "worth": chosen["gain"] > 0, "options": options}
 
 
@@ -180,12 +190,15 @@ def _above(shape: float, x: float) -> float:
     return max(0.0, min(1.0, math.exp(log_front) * h))
 
 
-def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPREAD) -> dict:
+def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPREAD,
+         planned: float | None = None) -> dict:
     """What the results of a test allow one to say, ad by ad.
 
     Rows are ``{"name", "spend", "results"}`` with an optional ``add_to_cart``. ``beats`` is the
     chance that the ad really brings results below the maximum cost, ``best`` the chance that it
-    is the best of the group. Verdicts: raise, stop, check, wait.
+    is the best of the group, ``expected`` the prudent cost of its next results. ``planned`` is the
+    spend per ad of the plan: once every ad has reached it the test is over and nothing waits.
+    Verdicts: raise, stop, check, wait.
     """
     cost = _positive(cost, "max_cost")
     shape, clean = 1 / spread ** 2, []
@@ -214,6 +227,7 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
         row["cost"] = round(row["spend"] / row["results"], 2) if row["results"] else None
         row["beats"] = round(_above(a, b), 2)
         row["best"] = round(won / rounds, 2) if len(clean) > 1 else None
+        row["expected"] = round(cost * b / a, 2)
         if not row["results"] and units >= STOP_AT - 1e-9:
             row["verdict"] = "check" if row["add_to_cart"] else "stop"
         elif row["beats"] >= RAISE_AT:
@@ -223,9 +237,14 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
         else:
             row["verdict"] = "wait"
         row["to_stop"] = round(max(0.0, STOP_AT * cost - row["spend"]), 2) if not row["results"] else None
-    clean.sort(key=lambda row: (-(row["best"] or 0), -row["beats"], row["spend"]))
+    clean.sort(key=lambda row: (row["expected"], -(row["best"] or 0)))
+    over = bool(planned) and all(row["spend"] >= planned * 0.9 or row["verdict"] in ("stop", "check") for row in clean)
+    if over:                                             # the rule of the plan: the best goes on if it pays
+        for place, row in enumerate(clean):
+            if row["verdict"] in ("raise", "wait"):
+                row["verdict"] = "raise" if row["expected"] < cost and (not place or row["beats"] >= RAISE_AT) else "stop"
     spend, results = sum(r["spend"] for r in clean), sum(r["results"] for r in clean)
-    return {"max_cost": round(cost, 2), "ads": clean, "spend": round(spend, 2), "results": results,
+    return {"max_cost": round(cost, 2), "ads": clean, "over": over, "spend": round(spend, 2), "results": results,
             "balance": round(results * cost - spend, 2), "leader": clean[0]["name"], "sure": clean[0]["best"],
             "assumptions": {"mean": round(mean, 2), "spread": round(spread, 2)}}
 

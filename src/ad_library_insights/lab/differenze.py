@@ -23,6 +23,7 @@ import json
 import math
 import random
 import re
+from datetime import date, timedelta
 from functools import lru_cache
 from importlib import resources
 
@@ -39,6 +40,7 @@ FREE_SHARE = 0.05              # a trait at most this frequent in every company 
 FREE_TEXTS = 40                # texts needed, all together, to say that nobody does it
 MAX_TEXTS = 200                # per company, most shown first
 SHORT_WORDS = 20
+RECENT_DAYS = 365              # an ad off air for longer says little about what a company does
 UNREAD_LANGUAGES = 0.2         # above this share of texts in other languages the words are not counted
 LABEL_TEXTS = 40               # texts per company on the blind sheet
 LABEL_CHARS = 420
@@ -52,7 +54,7 @@ PROMISES = ("save_money", "save_time", "visible_result", "feel_good", "status", 
             "belonging", "range", "novelty", "ease", "none")
 
 # the study that speaks about a trait, when there is one
-STUDY = {"offer": "offer_alone", "deadline": None, "short": "simple_text", "video": "product_moment"}
+STUDY = {"offer": "offer_alone", "deadline": None, "short": "simple_text", "video": "product_moment"}     # about how, never about whether
 
 
 @lru_cache(maxsize=1)
@@ -86,7 +88,9 @@ def company(source: dict) -> dict:
     page = source.get("page") or {}
     found = source.get("signals") or {}
     texts, seen = [], set()
-    for ad in source.get("ads") or []:
+    everything = source.get("ads") or []
+    ads, older = _recent(everything, source.get("taken_at") or source.get("fetched_at"))
+    for ad in ads:
         body = (ad.get("body") or "").strip()
         key = _normalize_copy(body)
         if len(key) < 15 or "{{" in key or key in seen:      # empty, or a catalogue placeholder
@@ -94,15 +98,27 @@ def company(source: dict) -> dict:
         seen.add(key)
         texts.append({"id": str(ad.get("library_id") or ""), "body": body, "headline": ad.get("headline") or "",
                       "cta": ad.get("cta") or "", "media_type": ad.get("media_type") or ""})
-    share = source.get("loaded_share")
+    share, total = source.get("loaded_share"), source.get("listed")
     if share is None and found.get("active_ads"):
-        listed = sum(ad.get("copies_total", 1) for ad in source.get("ads") or [])
-        share = round(min(listed / found["active_ads"], 1.0), 2)
+        loaded = sum(ad.get("copies_total", 1) for ad in everything)
+        share, total = round(min(loaded / found["active_ads"], 1.0), 2), found["active_ads"]
     return {"name": page.get("name") or subject.get("label") or source.get("query") or "?",
             "page_id": str(page.get("page_id") or subject.get("page_id") or ""),
             "country": source.get("country") or subject.get("country"),
             "taken_at": source.get("taken_at") or source.get("fetched_at"),
-            "loaded_share": share, "found": len(texts), "texts": texts[:MAX_TEXTS]}
+            "loaded_share": share, "listed": total, "older": older,
+            "found": len(texts), "texts": texts[:MAX_TEXTS]}
+
+
+def _recent(ads: list[dict], taken_at) -> tuple[list[dict], bool]:
+    """The ads on air in the last year; all of them, and True, when too few texts would be left."""
+    try:
+        since = (date.fromisoformat(str(taken_at)[:10]) - timedelta(days=RECENT_DAYS)).isoformat()
+    except ValueError:
+        return ads, False
+    kept = [ad for ad in ads if not ad.get("ended") or str(ad["ended"]) >= since]
+    enough = len({_normalize_copy(ad.get("body") or "") for ad in kept}) >= MIN_TEXTS
+    return (kept, False) if enough or len(kept) == len(ads) else (ads, True)
 
 
 def families(texts: list[dict]) -> list[int]:
@@ -136,7 +152,7 @@ def traits(item: dict) -> dict[str, bool]:
     percent_off = re.search(r"(?:-\s?|sconto del |fino al )\d{1,2}\s?%|\d{1,2}\s?% (?:off|di sconto|de descuento|de réduction|rabatt)", text, re.I)
     return {
         "price": bool(copy_analysis._CURRENCY.search(text)),
-        "offer": bool(patterns["offer"].search(text) or percent_off),
+        "offer": bool(patterns["offer"].search(patterns["free_info"].sub(" ", text)) or percent_off),     # a free quiz is not a deal
         "deadline": bool(patterns["deadline"].search(text)),
         "reviews": bool(patterns["reviews"].search(text) or re.search("[★⭐]{3,}", text)),
         "guarantee": bool(patterns["guarantee"].search(text)),
@@ -289,6 +305,7 @@ def analyze(subject: dict, rivals: list[dict]) -> dict:
         **head, "measurable": True,
         "companies": [{"name": c["name"], "page_id": c["page_id"], "texts": len(c["texts"]), "found": c["found"],
                        "families": len(set(g)), "partial": c["loaded_share"] is not None and c["loaded_share"] < 0.9,
+                       "loaded_share": c["loaded_share"], "listed": c["listed"], "older": c["older"],
                        "words_read": r, "taken_at": c["taken_at"]}
                       for c, g, r in zip(companies, groups, readable)],
         "rows": rows, "checked": sum(1 for row in rows if row["p"] is not None),
