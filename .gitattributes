@@ -1,0 +1,6 @@
+# The ZIP that GitHub builds follows these rules: Windows needs CRLF in batch files, macOS needs LF in shell scripts.
+*.bat text eol=crlf
+*.command text eol=lf
+*.sh text eol=lf
+*.png binary
+*.gif binary
