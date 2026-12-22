@@ -28,6 +28,7 @@ SPREAD = 0.51
 MEAN = 1.0
 LOW_MEAN = 0.7                 # the second scenario: the average ad yields 30% less than break-even
 STOP_AT = 2.5                  # break-even costs spent with no result at all
+TOO_BIG = 5000                 # a budget this many times the cost of a result is a slip of the keyboard
 MIN_PER_AD = 2.0               # below this an ad cannot even reach the lower stop
 MAX_ADS = 6
 DRAWS = 6000
@@ -78,7 +79,8 @@ def _counts(shape: float, rate: float, units: float) -> list[float]:
     keep = rate / (rate + units)
     out = [keep ** shape]
     total = out[0]
-    while total < 1 - 1e-10 and len(out) < 2000:
+    most = 2000 + int(20 * units / rate * shape)          # far beyond the average, however large the spend
+    while total < 1 - 1e-10 and len(out) < most:
         n = len(out)
         out.append(out[-1] * (shape + n - 1) / n * (1 - keep))
         total += out[-1]
@@ -192,13 +194,14 @@ def _above(shape: float, x: float) -> float:
 
 
 def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPREAD,
-         planned: float | None = None) -> dict:
+         planned: float | None = None, missing: int = 0) -> dict:
     """What the results of a test allow one to say, ad by ad.
 
     Rows are ``{"name", "spend", "results"}`` with an optional ``add_to_cart``. ``beats`` is the
     chance that the ad really brings results below the maximum cost, ``best`` the chance that it
     is the best of the group, ``expected`` the prudent cost of its next results. ``planned`` is the
     spend per ad of the plan: once every ad has reached it the test is over and nothing waits.
+    ``missing`` is how many ads of the plan have no results yet: while there are any it is not over.
     Verdicts: raise, keep, stop, check, wait. After the test the money of the plan goes to the best
     ad, or to those level with it; one that also pays but is not the best is kept on as it is.
     """
@@ -240,7 +243,7 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
             row["verdict"] = "wait"
         row["to_stop"] = round(max(0.0, STOP_AT * cost - row["spend"]), 2) if not row["results"] else None
     clean.sort(key=lambda row: (row["expected"], -(row["best"] or 0)))
-    over = bool(planned) and all(row["spend"] >= planned * 0.9 or row["verdict"] in ("stop", "check") for row in clean)
+    over = bool(planned) and not missing and all(row["spend"] >= planned * 0.9 or row["verdict"] in ("stop", "check") for row in clean)
     if over:                                             # the rule of the plan: the best goes on if it pays
         running = [row for row in clean if row["verdict"] in ("raise", "wait")]
         for row in running:
@@ -249,7 +252,7 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
             else:
                 row["verdict"] = "raise" if row["expected"] <= running[0]["expected"] * LEVEL else "keep"
     spend, results = sum(r["spend"] for r in clean), sum(r["results"] for r in clean)
-    return {"max_cost": round(cost, 2), "ads": clean, "over": over, "spend": round(spend, 2), "results": results,
+    return {"max_cost": round(cost, 2), "ads": clean, "over": over, "missing": missing, "spend": round(spend, 2), "results": results,
             "balance": round(results * cost - spend, 2), "leader": clean[0]["name"], "sure": clean[0]["best"],
             "assumptions": {"mean": round(mean, 2), "spread": round(spread, 2)}}
 

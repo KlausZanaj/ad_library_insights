@@ -1,6 +1,10 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from ad_library_insights import copy_analysis, parser
+from ad_library_insights.lab import differenze
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -102,3 +106,20 @@ def test_summary_aggregates(cards):
 ])
 def test_an_amount_is_a_price_only_when_the_words_beside_it_say_so(text, expected):
     assert copy_analysis.states_price(text) is expected
+
+
+def test_the_price_rule_agrees_with_a_reading_by_hand():
+    read = json.loads((Path(__file__).parent / "fixtures" / "amounts_read_by_hand.json").read_text(encoding="utf-8"))["texts"]
+    right = sum(copy_analysis.states_price(r["text"] + ("\n" + "word " * copy_analysis.STORY_WORDS if r["long"] else "")) is r["price"]
+                for r in read)
+    assert len(read) == 177 and right >= 170
+
+
+def test_price_and_offer_on_sentences_written_without_seeing_the_rules():
+    read = json.loads((Path(__file__).parent / "fixtures" / "sentences_never_seen.json").read_text(encoding="utf-8"))["texts"]
+    found = [differenze.traits({"body": r["text"], "headline": "", "cta": "", "media_type": ""}) for r in read]
+    assert len(read) == 200
+    assert sum(f["price"] is r["price"] for f, r in zip(found, read)) >= 185
+    assert sum(bool(f["offer"]) is r["offer"] for f, r in zip(found, read)) >= 185
+    idiom = differenze.traits({"body": "Una domanda tutt'altro che scontata.", "headline": "", "cta": "", "media_type": ""})
+    assert not idiom["offer"]

@@ -6,7 +6,7 @@ Each section says what is measured, with which rule, and when the app declines t
 
 ### One row per idea
 
-Copies of one ad, versions of a dynamic ad, catalogue ads and translations are joined into one concept. Only different videos or pictures count as creatives. When a concept runs as several ads, up to three are opened and their reach is added up; the row says how many were read. Code: [`rating.py`](../src/ad_library_insights/rating.py).
+Copies of one ad, versions of a dynamic ad, catalogue ads and translations are joined into one concept. Only different videos or pictures count as creatives. When a concept runs as several ads, up to three are opened and their reach is added up; the row says how many were read when there are more. Code: [`rating.py`](../src/ad_library_insights/rating.py).
 
 ### Rating from 0 to 100
 
@@ -60,11 +60,13 @@ The texts of one company are set against those of one to four competitors, on el
 1. Fisher's exact test, with one vote per family of similar texts, so that ten rewrites of one script count once.
 2. Holm's correction for the number of points checked, at 5%.
 3. A gap of at least 15 points between the company and the average of the competitors.
-4. A gap of at least 15 points, in the same direction, against every single competitor.
+4. A gap of at least 15 points, in the same direction, against every single competitor, each confirmed by a Fisher test of its own at 5%.
 
-When the first three hold and one competitor does about the same, the row goes under "Differences from some only". It names the competitors from which the company differs, each with a test of its own at 5%, and the ones it resembles.
+When the first three hold and the fourth fails for some competitors, the row goes under "Differences from some only". It names the competitors from which the company differs and those for which the gap is small or may be chance.
 
-Only ads on air in the last 12 months count, unless that leaves a company with fewer than 10 texts; the report then says that older ads are included. A free quiz, guide or consultation is not counted as an offer. A discount, a gift, a minimum spend or a salary is not counted as a price: the rule was checked by hand on 177 texts with an amount, from 72 other companies, and was right on 172.
+The opening sentence takes the widest solid difference. What code counts comes before what an AI assistant reads, and a sentence that rests on the assistant says so.
+
+Only ads on air in the last 12 months count, unless that leaves a company with fewer than 10 texts; the report then says that older ads are included. A free quiz, guide or consultation is not counted as an offer. A discount, a gift, a minimum spend or a salary is not counted as a price: the rule was checked by hand on 177 texts with an amount, from 72 companies other than the three in the example, and was right on 172. It was adjusted on those same texts, so new ones are the fairer check: on 200 ad sentences written by an AI assistant that had not seen the rules, the price was right on 185 and the offer on 173. The most common mistakes were then corrected, and that check has not been repeated on new sentences. They are invented sentences, kept in [`tests/fixtures/sentences_never_seen.json`](../tests/fixtures/sentences_never_seen.json), not real ads. Nine more texts were left out because the amount could be read either way. Excerpts and answers, without company names: [`tests/fixtures/amounts_read_by_hand.json`](../tests/fixtures/amounts_read_by_hand.json).
 
 A company needs at least 10 different texts. "Almost nobody does it" means at most 5% of the texts of every company, on at least 40 texts in all. Words are recognised in Italian, English, French, German and Spanish; when more than 20% of the texts are in other languages, the points based on words are not counted. Code: [`lab/differenze.py`](../src/ad_library_insights/lab/differenze.py).
 
@@ -88,7 +90,7 @@ Promises such as saving time or feeling safe cannot be read by rules, so an AI a
 
 With a limit of €29.13, an ad that spent €94 and brought 6 contacts cost €15.67 each so far, and €20.92 is the cost to expect. With 3 contacts each has cost €31.33 so far and the expected cost is €30.10, still above the limit: that ad gets no more money.
 
-**While the test is running.** The app is more cautious, because more data is coming. It says raise when an ad is at least 80% likely to stay under your limit, and stop when it is at most 10% likely and has spent at least twice the limit. With no sale but products in the cart, it says to check the page. Otherwise it says wait. The test is over when every ad has spent at least 90% of its share or has been stopped; from then on nothing waits.
+**While the test is running.** The app is more cautious, because more data is coming. It says raise when an ad is at least 80% likely to stay under your limit, and stop when it is at most 10% likely and has spent at least twice the limit. With no sale but products in the cart, it says to check the page. Otherwise it says wait. The test is over when the results of every planned ad are in and each has spent at least 90% of its share or has been stopped (an ad that never ran is entered with a spend of 0); from then on nothing waits. An ad that pays but is not the best stays on with the same budget ("Keep it on, same budget"); one whose expected cost is above the limit is turned off; ads within 2% of the best share the money.
 
 **Two assumptions, always shown.** The average ad breaks even, and ads differ by about half of their average. After five ads and eight results of your own, both are replaced by your figures.
 
@@ -101,11 +103,11 @@ The app reads the Meta Ad Library only. For Google it opens the Ads Transparency
 - **Meta.** Reach and audience are read on the detail page of each ad, where Meta shows them for ads delivered in the EU and in the UK. Reach counts accounts once within one ad. The apps are those named on each ad. Meta's [page about the Library](https://transparency.meta.com/researchtools/ad-library-tools) could not be read directly.
 - **Where the ads appear on Google.** Google's [guide](https://support.google.com/adspolicy/answer/13733850) names Search, Display, Gmail and YouTube. The Center also has filters for Maps, Shopping and Play.
 - **What is counted.** The guide speaks of recipients. The page of each ad explains that one person may have seen it more than once, and its data call the figure impressions. So it counts times shown, and it cannot be set beside the people reached by Meta.
-- **Where that figure exists.** Ads shown in the European Economic Area and in Türkiye. This is the coverage stated for the copy of the archive that Google publishes on BigQuery.
+- **Where that figure exists.** Ads shown in the European Economic Area and in Türkiye. Google's guide says "certain countries or regions" without naming them. The area comes from the description of the copy of the archive on BigQuery, as reported by a [third-party article](https://dev.to/ishemah/google-ads-transparency-has-no-api-and-its-bigquery-dataset-stops-at-the-eu-border-3k51); it was not checked on BigQuery itself.
 - **When.** The figures come out 90 days after the ad is shown, in ranges such as 1,000 to 2,000.
 - **Audience.** The page says whether age, gender, place or other criteria were used, not which ones.
 
-What is counted, when and how the audience is described were read on the pages of the Center in December 2026. The guide only says that the number of recipients is given for certain countries.
+What is counted, when and how the audience is described were read on the pages of the Center in December 2026.
 
 ## The studies behind the advice
 

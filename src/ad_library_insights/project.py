@@ -62,7 +62,7 @@ def clean(data: dict) -> tuple[dict, dict]:
         val = amounts.read(raw)
         if val is None:
             errors[field] = "number"
-        elif val < 0:
+        elif val < 0 or (field == "test_budget" and not val):
             errors[field] = "positive" if field in (*NEEDED[kind], "test_budget") else "negative"
         elif field.endswith("_pct") and field != "close_rate_pct" and val >= 100:
             errors[field] = "below_100"
@@ -72,10 +72,12 @@ def clean(data: dict) -> tuple[dict, dict]:
     if not (len(card["market"]) == 2 and card["market"].isalpha()):
         errors["market"] = "country"
     if card.get("close_rate_pct") is not None and card["close_rate_pct"] > 100:
-        errors["close_rate_pct"] = "below_100"
+        errors["close_rate_pct"] = "above_100"
     if not errors:
         try:
-            result_cost(card)
+            most = result_cost(card)["max_cost"]
+            if most > 0 and (card.get("test_budget") or 0) > most * prova.TOO_BIG:
+                errors["test_budget"] = "too_big"
         except ValueError:
             errors[NEEDED[kind][1]] = "above_price" if kind == "product" else "positive"
     return card, errors

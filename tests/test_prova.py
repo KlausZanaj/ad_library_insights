@@ -165,6 +165,26 @@ def test_the_fee_of_meta_follows_the_country_and_the_date():
     assert fee("TR", today=date(2027, 1, 1)) == 2.5 and fee("IT", 0) == 0
 
 
+def test_a_test_is_not_over_while_results_are_missing(tmp_path):
+    test = prossima.start(GYM, [{"name": f"Idea {i}"} for i in range(1, 5)], home=tmp_path)["test"]
+    half = [{"name": "Idea 1", "spend": "95", "results": "6"}, {"name": "Idea 2", "spend": "95", "results": "2"},
+            {"name": "Idea 3", "spend": "", "results": ""}, {"name": "Renamed", "spend": "", "results": ""}]
+    found = prossima.finish(test["id"], half, home=tmp_path)
+    assert found["over"] is False and found["missing"] == test["ads"] - 2
+    assert [row["name"] for row in found["test"]["left"]][:2] == ["Idea 3", "Renamed"]           # nothing typed is lost
+    few = prossima.finish(test["id"], half[:2], home=tmp_path)                                     # an assistant that sends two rows
+    assert few["over"] is False and few["missing"] == test["ads"] - 2 and few["test"]["left"][0]["name"] == "Idea 3"
+    never = [*half[:2], *({"name": f"Idea {i}", "spend": "0"} for i in range(3, test["ads"] + 1))]   # they never ran
+    assert prossima.finish(test["id"], never, home=tmp_path)["over"] is True
+
+
+def test_the_plan_holds_at_the_limits():
+    assert project.clean({**GYM, "test_budget": 0})[1] == {"test_budget": "positive"}
+    assert project.clean({**GYM, "test_budget": 1_000_000})[1] == {"test_budget": "too_big"}
+    big = prova.plan(29.13, 29.13 * 4900)
+    assert big["enough"] and big["loss"] < 0.6
+
+
 def test_a_lucky_start_is_not_a_winner():
     """Two results out of 30 of spend look cheap, but say little: the reading waits."""
     ad = prova.read([{"name": "a", "spend": 30, "results": 2}], 30)["ads"][0]
@@ -200,7 +220,7 @@ def test_card_asks_only_what_the_kind_needs():
     card, errors = project.clean(GYM)
     assert errors == {} and "price" not in card and card["close_rate_pct"] == 10
     assert set(project.clean({"kind": "contact", "product": "Gym", "market": "IT"})[1]) == {"customer_value", "close_rate_pct"}
-    assert project.clean({**GYM, "close_rate_pct": 140})[1] == {"close_rate_pct": "below_100"}
+    assert project.clean({**GYM, "close_rate_pct": 140})[1] == {"close_rate_pct": "above_100"}
     assert project.clean({**GYM, "kind": "lottery"})[1] == {"kind": "unknown"}
     assert project.clean({**GYM, "test_budget": -5})[1] == {"test_budget": "positive"}
     assert project.clean({**GYM, "follow": -100})[1] == {"follow": "negative"} and not project.clean({**GYM, "follow": 0})[1]

@@ -1,0 +1,890 @@
+{
+ "_about": "Amounts of money in the texts of 72 companies, read by hand in December 2026: does the text say what the product costs? Only the words around the amount are kept, company names are masked. 'long' marks texts of more than 90 words. The rule was adjusted on these texts.",
+ "texts": [
+  {
+   "text": "light. No credit cards. No debit card. Just a driver's license and $400 in cash. Twenty-dollar bills, folded tight, held together\nBut $400 in cash with no cards means this woman doesn't have a bank\nwas alone in a kitchen with one coffee mug on the drying rack and $400 in a wallet for a headstone.\nI didn't give up. Because Gene's widow was counting $400 in cash for a headstone, and I was not going to let my",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Both his bags came out overweight. $75 each. He paid $150 in fees while I walked to the next",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "need to break the budget. Shop commercial-quality options starting at $429, with styles and sizes for nearly any office.\nStanding Desks Starting at $429",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Physical therapy — two different practices, eighteen months combined, $4,000 out of pocket after insurance. My first therapist gave me\nwas that my old mattress was too soft. I bought a [brand]. $3,400. I slept on it every night for three years and woke up in\nthat was my husband's idea, he'd read something online. Added another $280. It made me sleep hotter and didn't touch the pain. It's in",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "I wasted money on two cheap hearing aids and $1,200 at [brand] before I found out why none of them really\nSo when [brand] quoted me $4,995 for two devices the size of coffee beans, the old reporter\nI bought a pair off [brand]. $40. Junk. Whistled like a kettle. I figured I'd bought the\nSo when the clinic slid that $4,995 quote across the desk, I felt cornered. Thousands at the",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "The hospital bill was $63,000. The cardiac rehab was another $8,400.",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "I spent $4,100 at the emergency vet because I thought scrubbing my dog's\nthe problem. Bought a new stainless steel one. The expensive kind. $45.\nThe bill was $4,100.\n\"Wasted $150 on [brand] fountains before finding this. Wish I'd known",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Both his bags came out overweight. $75 each. He paid $150 in fees while I walked to the next\nAbout Mark spending $150 in airline fees and $40 on resort gift-shop sunscreen",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Then NAD+. Then rhodiola. Then ashwagandha. Then lion's mane. Then a $400-a-month adaptogen stack a wellness influencer was selling.\na fatigue management program designed for chronic fatigue patients. $200 a session. My doctor said it was the most evidence-based\na sunrise alarm clock, a standing desk, weekly IV vitamin drips at $145 a session.\nP.S. I gave my [brand] [brand] $200 for a follow-up session last month. She refused to take",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Twelve years of ergonomic setups. My first \"ergonomic\" chair cost $400. My second cost $1,200. My current one, a fully adjustable\nwho did trigger point injections into my traps every eight weeks. $180 out of pocket per session. The injections helped for four\nI saw a functional orthopedist in Boston who charged $2,400 for a full biomechanical workup and put me on a\nFour PTs. A pain management doctor. Weekly deep-tissue massage. $2,800 chair. And nobody had ever asked me about my eyes.",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "🚐 Get $4,000 Off MSRP - Turn your cargo van into the ultimate adventure",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "🔥 Save $30 Today FB30",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "The hospital bill was $63,000. The cardiac rehab was another $8,400.",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "my passport inside, my boarding pass into the sleeve, a folded €100 note into the inner pocket. Emma's first birthday card,\nI'd been in on the tram. I told her the emergency passport would cost €120, take three to five business days, and that her flight home\nin line for an emergency passport. Richard sat with her, paying €120 for the replacement and €340 to rebook her flight home.\nher passport on tram 28. She spent two days at the embassy. She paid €120 for a replacement and €340 to rebook her flight. She",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Shop our Clearance Standing [brand] starting at just $499.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "First visit was $312. A scrape and a swab.\nhim on Apoquel. 16mg, half a tablet twice a day. The first bottle was $94.86.\nThe bottle went from $94.86 to $158.\nWe added Cytopoint. $200 every six weeks.",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "limited ingredient. Not the single protein salmon formula. Not the $90 hydrolyzed prescription diet your vet just recommended.\nDuck. Venison. Grain free. Limited ingredient. Hydrolyzed protein. A $90 prescription formula.\nI spent over $400 on different bags in three months.\n$90 for a bag.",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "If you're ready to invest €37 in a solution that actually works, the [brand] Mobility\nReady to invest in lasting relief? [brand] Mobility Jumpstart - €37.",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "pay for themselves the first time you don't hire a translator at $50 an hour. The first time you don't get overcharged because",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Frontgate, plush at first, flat by month two. [brand], $52 a towel that declines from day one. Brooklinen, so dense",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "arguing with an airline agent. One of her bags is overweight. $150 fee.\nhad zero problems this whole trip. One bag. Meanwhile we've paid $350 in fees and Mom's still missing half her stuff.\"\nChristine's at the counter. Both bags overweight again. Another $150.\nI think about Christine. Her $350 in baggage fees. Her three bags. Her blisters and wrinkled",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "She tried threading. Every two weeks. $40 a session. She kept plucking between appointments.\nShe saved for six months. $3,800 for a package of eight sessions. She was disciplined about\nShe didn't know the term then. She just knew she'd spent $3,800 and her chin was worse.",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Cyber Week: risparmia 536 € sul primo anno di Boost annuale con il codice CYBERWEEK.\nCyber Week: risparmia 536 € su Boost",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Black Friday: risparmia 430 € sul primo anno di Boost annuale con il codice BLACKMONTH.\nBlack Friday: risparmia 430 € su Boost",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Cyber Week: risparmia 536 € sul primo anno di Boost annuale con il codice CYBERWEEK.\nCyber Week: risparmia 536 € su Boost",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Cyber Week: risparmia 536 € sul primo anno di Boost annuale con il codice CYBERWEEK.\nCyber Week: risparmia 536 € su Boost",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Fleece [brand] still freeze. Ski [brand] are too bulky. Even $300 heated pairs only warm the back of your [brand].",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Passa al naturale, a partire da 39 euro le spese di spedizione sono GRATIS.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "👉Per te 𝟭𝟬€ 𝗱𝗶 𝘀𝗰𝗼𝗻𝘁𝗼 sul primo acquisto e 𝗰𝗼𝗻𝘀𝗲𝗴𝗻𝗮 𝗴𝗿𝗮𝘁𝘂𝗶𝘁𝗮 per",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "11 prodotti ecologici per tutta la casa (meno di 5€ l'uno) per pulire bucato, cucina e bagno senza candeggina,\n📚 Guida definitiva al Bio-Bucato (valore €22,90)",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "3 agosto, le spese di spedizione sono GRATIS con una spesa minima di 19 €.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "2 REGALI per te! 🍄Subito tuoi con un ordine di 39€.La promo termina il 31 ottobre!\n1-DeoVero - (formato intero da 100 ml, valore 11,90 €) il nuovo deodorante ipoallergenico con acido ialunorico,",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "👉Per te 𝟭𝟬€ 𝗱𝗶 𝘀𝗰𝗼𝗻𝘁𝗼 sul primo acquisto e 𝗰𝗼𝗻𝘀𝗲𝗴𝗻𝗮 𝗴𝗿𝗮𝘁𝘂𝗶𝘁𝗮 per",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "👉Per te 𝟭𝟬€ 𝗱𝗶 𝘀𝗰𝗼𝗻𝘁𝗼  sul primo acquisto e 𝗰𝗼𝗻𝘀𝗲𝗴𝗻𝗮 𝗴𝗿𝗮𝘁𝘂𝗶𝘁𝗮 per",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Passa al naturale, a partire da 39 euro le spese di spedizione sono GRATIS.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "11 prodotti ecologici per tutta la casa (meno di 5€ l'uno) per pulire bucato, cucina e bagno senza candeggina,\n📚 Guida definitiva al Bio-Bucato (valore €22,90)",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "11 prodotti per bucato, cucina e bagno, scelti da noi, a meno di 5€ l'uno.\n💫 57€ invece di 215€\n🎁 4 monodose floreali + Guida al Bio-Bucato (€22,90) incluse",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "👉Per te 𝟭𝟬€ 𝗱𝗶 𝘀𝗰𝗼𝗻𝘁𝗼  sul primo acquisto e 𝗰𝗼𝗻𝘀𝗲𝗴𝗻𝗮 𝗴𝗿𝗮𝘁𝘂𝗶𝘁𝗮 per",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "🎰 Black Friday [brand] ! Fino al 50% di sconto + fino a 45€ di cashback:\n💚 Spendi 149€ → 15€ di cashback\n💚 Spendi 199€ → 25€ di cashback\n🏆 Spendi 299€ → 45€ di cashback. JACKPOT.",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "🎰 Black Friday [brand] ! Fino al 50% di sconto + fino a 45€ di cashback:\n💚 Spendi 149€ → 15€ di cashback\n💚 Spendi 199€ → 25€ di cashback\n🏆 Spendi 299€ → 45€ di cashback. JACKPOT.",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Passa al naturale, a partire da 39 euro le spese di spedizione sono GRATIS.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "per pochi giorni, te lo diamo gratis se fai un ordine superiore a 54 €!",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Acquista ora e risparmia! Spedizione Gratuita da 49 euro.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "11 prodotti per bucato, cucina e bagno, scelti da noi, a meno di 5€ l'uno.\n💫 57€ invece di 215€\n🎁 4 monodose floreali + Guida al Bio-Bucato (€22,90) incluse",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "💫 57€ invece di 215€ — meno di 5€ a prodotto\n🎁 Nella scatola: 4 monodose floreali + la Guida al Bio-Bucato (valore €22,90)",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "Passa al naturale, a partire da 39 euro le spese di spedizione sono GRATIS.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Passa al naturale, a partire da 49 euro le spese di spedizione sono GRATIS.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Uno studente di 18 anni ha vinto €2 milioni con un gratta e vinci da €10, ma quanto gli rimane",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "ancora percepito la differenza tra il tuo lavoro e i [brand] da 300 euro l’anno.",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "🎁 500€ di sconto sul tuo prossimo Master [brand] e 10 regali",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "profilo. In più, con la Xmas Box valida fino al 7 gennaio, blocchi 500€ di borsa di studio e 10 regali dei nostri partner. Prenota\nXmas Box: -500€ e 10 regali",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "di patatine 3 mesi fa aveva 20 grammi in più, ma la pagavo sempre 2,39€.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "con il mio codice [brand] e vi arriva un bonus di 10 € di benvenuto!",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "👉 Al raggiungimento di 40 Euro cumulati potrai incassarli con un Bonifico Bancario,",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "👉 Al raggiungimento di 40 Euro cumulati potrai incassarli con un Bonifico Bancario,",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "For a limited time only, you can get the checklist for $3.00 (usually $99.00) by clicking on the link!\nAdd Rocketfuel to Your Startup 🚀 ($3)",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "Get the complete 100 [brand] checklist for $3. Follow the proven roadmap from idea to launch to scale.\nThe Ultimate Founders Checklist ($3)",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "For a limited time only, you can get the checklist for $3.00 (usually $99.00) by clicking on the link!\nAdd Rocketfuel to Your Startup 🚀 ($3)",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "Iscriviti al Club e ricevi 10€ in regalo 🎁",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Subito per te un buono da 20€ per i tuoi regali di Natale 🎁✨ da spendere nei nostri\n*valido su una spesa minima di 79€\n🎁 Subito per te un buono da 20€ 🎁",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Con [brand] Club hai un buono speciale di 20€ con una spesa minima di 79€ ✨ Ti aspettiamo in negozio e\n🔥 20€ di buono sui tuoi nuovi preferiti 🔥",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Disponibile in 6 colori per adattarsi a ogni stile, a 29,95€. Ti aspettiamo in negozio e su [brand].com",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Pigiami primaverili a partire da 29,95€. Scopri tutta la collezione",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "disponibile in 6 varianti colore, pensate per ogni stile e momento, a 29,95€. Ti aspettiamo in negozio e su [brand].com",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Con [brand] Club hai un buono speciale di 20€ con una spesa minima di 79€ ✨ Ti aspettiamo in negozio e",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "disponibile in 6 varianti colore, pensate per ogni stile e momento, a 29,95€. Ti aspettiamo in negozio e su [brand].com",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "del modal e il tocco elegante della seta per la tua primavera. Da 29,95€",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "spalline e ganci ultrapiatti. Scopri tutti i modelli di reggiseno, da 19,95€.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "e il tocco elegante della seta, scopri la nuova linea di intimo da 19,95€",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "collezione [brand] Man: intimo rosso e divertente, pigiami e calze da 4,95€!",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "traspirabilità e calore naturale. Lasciati avvolgere! Promo 2x49,95€",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Novità Primavera: reggiseni a partire da 19,95€. Scopri la nuova collezione",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Scopri la nuova Collezione Primavera, reggiseni da 19,95€. Scopri tutti i modelli!",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "jersey di cotone per accompagnarti ogni giorno. Promo maglie 2x19,95€",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "MILANO, CI SIAMO: subito per te 20€ in regalo! ✨\nin City Life! Per l’occasione, abbiamo pensato a un buono speciale: 20€ in regalo per te* 🛍",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Essentials, la linea di costumi in tinta unita a partire da 19,95€. Tanti modelli di top e slip per vestire tutte le forme",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "✨ Aggiungi solo 15€ e completa la tua esperienza con telo, accappatoio,",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Black Friday [brand]! Ingresso in Area [brand] e Saune a soli 45€, valido tutti i giorni dal 16 marzo al 30 giugno 2026.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "del 42% di sconto sull'ingresso giornaliero all'Area [brand] + Drink: 42€ invece di 73€!",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "🍹 2 Premium Drink del valore di 10€ ciascuno\n💙 Solo 44€ a persona anziché 88€ con lo sconto 50%!",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "venerdì fino al 28 agosto, dalle 18:00, tutte le donne entrano a soli 19€.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "di sconto sull’ingresso [brand] e Saune: entri dalle 15:00 e paghi solo 39€ anziché 69€!",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "fino al 25 settembre, dalle 18:00, tutte le donne entrano a soli 19€.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Offerta speciale: solo 300 ingressi a 39€ anziché 54€, disponibili fino al l'11 ottobre o fino ad\n🍹 Drink Premium del valore di 10€ incluso nel biglietto\n👉 Prenota ora il tuo ingresso a soli 39€!\nHalloween Pool Party: 39€ anziché 54€ con drink incluso",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "🍹 2 Premium Drink del valore di 10€ ciascuno\n💙 Solo 44€ a persona invece di 88€!",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "nella provincia di Milano possono entrare ad [brand] a soli €19*! Il biglietto include l'accesso al Parco Termale e",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "del benessere: approfitta dell'ingresso giornaliero [brand] e Saune a 48€ e concediti un momento di puro relax ad [brand], il",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "delle PROMO SUMMER: acquista subito il tuo biglietto a partire da 29€ e vivi la magia della nostra [brand]! Link in",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Offerta di lancio: solo 200 ingressi a 34€ anziché 54€, disponibili fino al 27 settembre o fino ad\n🍹 Drink Premium del valore di 10€ incluso nel biglietto\n👉 Prenota ora il tuo ingresso a soli 34€!\nHalloween Pool Party: 34€ anziché 54€ con drink incluso",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "dalle 18:00, tutte le donne possono entrare ad [brand] a soli €19! Il biglietto include l'accesso al Parco Termale e",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Offerta speciale: solo 700 ingressi a 49€ anziché 54€, disponibili fino al l'29 ottobre o fino ad\n🍹 Drink Premium del valore di 10€ incluso nel biglietto\n👉 Prenota ora il tuo ingresso a soli 49€!\nHalloween Pool Party: 49€ anziché 54€ con drink incluso",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "Approfitta dell'ingresso [brand] e Saune dalle 15:00 a 42€ e regalati un momento di autentico benessere ad [brand],",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "nella provincia di [brand] possono entrare ad [brand] a soli €19*! Il biglietto include l'accesso al Parco Termale e",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "🍹 2 Premium Drink inclusi del valore di 10€ ciascuno\n🔥 Solo 44€ a persona invece di 88€ (-50%)",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "di sconto sull’ingresso [brand] e Saune: entri dalle 15:00 e paghi solo 39€ anziché 69€!",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "nella provincia di Vicenza possono entrare ad [brand] a soli €19*! Il biglietto include l'accesso al Parco Termale e",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "🍹 2 Premium Drink inclusi del valore di 10€ ciascuno\n💙 44€ a persona anziché 88€: il relax raddoppia, il prezzo si",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "nella provincia di Venezia possono entrare ad [brand] a soli €19*! Il biglietto include l'accesso al Parco Termale e",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "nella provincia di Brescia possono entrare ad [brand] a soli €19*! Il biglietto include l'accesso al Parco Termale e",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "nella provincia di Padova possono entrare ad [brand] a soli €19*! Il biglietto include l'accesso al Parco Termale e",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "nella provincia di Modena possono entrare ad [brand] a soli €19*! Il biglietto include l'accesso al Parco Termale e",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "nella provincia di Treviso possono entrare ad [brand] a soli €19*! Il biglietto include l'accesso al Parco Termale e",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "nella provincia di Reggio Emilia possono entrare ad [brand] a soli €19*! Il biglietto include l'accesso al Parco Termale e",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "nella provincia di Mantova possono entrare ad [brand] a soli €19*! Il biglietto include l'accesso al Parco Termale e",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "nella provincia di Trento possono entrare ad [brand] a soli €19*! Il biglietto include l'accesso al Parco Termale e",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "21 giorni a 49€ zero vincoli",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "In più, ricevi un PACCHETTO DI BENVENUTO di 250€ per dare slancio al tuo allenamento.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "21 giorni a 49€ tutto incluso, valido per un tempo limitato. Zero vincoli.\n21 giorni a 49€ zero vincoli",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "7 GIORNI OMAGGIO + PACCHETTO DI BENVENUTO di 250€",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "📍 Disponibili in pronta consegna a chilometro zero a partire da 20.500 €.",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "I already had my phone out, looking at the $15 ones online. She took it right out of my hand.",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Twelve years of ergonomic setups. My first \"ergonomic\" chair cost $400. My second cost $1,200. My current one, a fully adjustable\nwho did trigger point injections into my traps every eight weeks. $180 out of pocket per session. The injections helped for four\nI saw a functional orthopedist in Boston who charged $2,400 for a full biomechanical workup and put me on a\nFour PTs. A pain management doctor. Weekly deep-tissue massage. $2,800 chair. And nobody had ever asked me about my eyes.",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "🚐 Get $4,000 Off MSRP - Turn your cargo van into the ultimate adventure",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "🔥 Save $30 Today FB30",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Shop our Clearance Standing [brand] starting at just $499.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "First visit was $312. A scrape and a swab.\nhim on Apoquel. 16mg, half a tablet twice a day. The first bottle was $94.86.\nThe bottle went from $94.86 to $158.\nWe added Cytopoint. $200 every six weeks.",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "If you're ready to invest €37 in a solution that actually works, the [brand] Mobility\nReady to invest in lasting relief? [brand] Mobility Jumpstart - €37.\nStop Sitting Pain — Mobility Jumpstart (€37)",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "🎁 50€ di Credito Free Bar iscrivendoti al programma fedeltà",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Offerta Limitata! Solo €19.90 (valore €149)\nSolo €19.90 anzichè €149",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "🎁 𝗢𝗙𝗙𝗘𝗥𝗧𝗔 𝗟𝗜𝗠𝗜𝗧𝗔𝗧𝗔: Servizi del valore di €149 a soli €19.90!\n🎁 VALORE €49.00.\n🎁 VALORE €50.00.\nSolo €19.90 anzichè €149",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "170€ — anche a rate.",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "🎟️ 11 € · Prenotazione online obbligatoria",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "completo di epilazione [brand] per tutto il corpo del valore di oltre 1320 €!\ngratuito di 10 trattamenti per tutto il corpo, del valore di oltre 1320 €!",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "🎟️ 11 € · Prenotazione online obbligatoria",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "🔥ISCRIZIONE 1€, PAGHI DA GENNAIO🔥",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "completo di epilazione [brand] per tutto il corpo del valore di oltre 1320 €!\ngratuito di 10 trattamenti per tutto il corpo, del valore di oltre 1320 €!",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "🎟️ 11 € · Prenotazione online obbligatoria",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "novembre torna il Purple Day di [brand] [brand]: puoi iscriverti con 1 euro e pagare l’abbonamento da gennaio.\nIscriviti con 1€ e l'abbonamento lo inizi a pagare a Gennaio.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "🔥ISCRIZIONE 1€ , PAGHI DA DICEMBRE🔥",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Il 20 novembre torna il Purple Day di [brand] [brand]: iscriviti con 1 euro e paghi l’abbonamento da gennaio.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "🚚 Spedizione gratuita sopra i 99€",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "✅ Spedizione gratuita da 49€",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Scarpe da 150 € e calzini presi a caso. È l'errore che fa la maggior parte",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "✔ Spedizione Express Gratuita per ordini superiori a €200",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "rapide sempre e gratuite su scarpe e abbigliamento o sopra i 200€",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "💰 50€ di sconto sulla Running Experience",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "💰 50€ di sconto sulla Running Experience",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "🎁 Scarpa tecnica + Check-Up Avanzato a partire da 89€ (Anziché 170€)",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "✔ Spedizione Express Gratuita per ordini superiori a €200",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "€63, [brand] TRAIN ELITE MID LSZ Tee",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "✨ Zero aghi, zero appuntamenti, zero sedute da 300 euro.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Li ho ordinati entrambi quella sera. €59,95 per due paia. Poi ho comprato i biglietti per lo stesso",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "Le scarpe da 150 € proteggono il piede da terra. Del sangue non si occupa",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Scarpe da 150 € e calzini presi a caso. È l’errore che fa la maggior parte",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "San Giovanni. In tre. La mamma ha 72 anni. La pensione è di circa 780 euro, quasi la metà se ne va in medicine e piccole integrazioni",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "🍽 Buffet Royal illimitato + drink €10",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "Rinnova il tuo look con 2 occhiali monofocali a soli 60€! 👓✨",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Abbiamo già pagato oltre 25.000.000 € ai nostri clienti! Clicca sul link e trasforma i tuoi",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Monofocale a 99€ (anziché 270€)\nProgressivo a 169€ (anziché 460€)",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "€120[brand]",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Con una spesa a partire da 30 €, approfitta del 50% di sconto su montature da vista e",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "🚚 Spedizione express gratuita in Italia sopra i 100 €",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "dell’offerta: occhiale firmato + lenti graduate personalizzate a soli 70€!",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "🎁 UN NUOVO OCCHIALE DA VISTA A Soli 109€ (anziché 227€)\n🎁 Voucher 40€ in OMAGGIO: spendibile per l’acquisto di un secondo\nMonofocale Completo + Visita Optometrica a soli 109€",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "Lenti Progressive GARANTITE a sole 139€, include:",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "RAY BAN - Metal 3732 001/31 Arista 00131 €109",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "(da vista o da sole) con lenti certificate 100% Made in Italy a soli 130€.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "parte prima e continua più a lungo: LONG BLACK FRIDAY, 2 PAIA A 39 €, al prezzo di uno.",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "Quindi sai anche che una borsa da €30 comprata tre volte all'anno costa più di una da €140",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Porta i tuoi vecchi occhiali: fino a 300€ di sconto sul nuovo occhiale da vista o da sole. In più,",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "… abbiamo lanciato la PROMO “[brand]” a soli 97€, con OCCHIALE INCLUSO, che comprende:\nrealizzazione degli Occhiali Progressivi verrà addebitata la cifra di €49,00\nCheck Up Vista + Occhiale INCLUSO [97€]",
+   "long": true,
+   "price": true
+  },
+  {
+   "text": "€35.99 - Black Advantage",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "il benessere quotidiano. Da [brand] & [brand] puoi ottenere fino a 100€ di sconto sui tuoi nuovi occhiali da vista o da sole",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "In più, con il codice CHEFREDDINO hai diritto a 25€ di sconto sulla prima spesa o 10€ sulle successive, su un",
+   "long": true,
+   "price": false
+  },
+  {
+   "text": "Un dipendente metalmeccanico con RAL da 30.000€ ti costa più di 42.000€.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Lexroom ha recuperato €210.000 che aveva già versato, grazie a Jet HR.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Un dipendente con RAL da 30.000€ può costarti oltre 40.000€ l'anno. Con l'agevolazione",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "In media troviamo 1.500 € all'anno per ogni dipendente, in sgravi che le aziende non",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Bellini Nautica ha recuperato 25.000€ che aveva già versato.",
+   "long": false,
+   "price": false
+  },
+  {
+   "text": "Pilates, Yoga, Lift Club, Sala pesi, Area Relax e molto altro a solo 99€. Disponibile solo in [brand] [brand] Bolzano.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Pilates, Yoga, Lift Club, Sala pesi, Area Relax e molto altro a solo 85€.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Pilates, Yoga, Lift Club, Sala pesi, Area Relax e molto altro a solo 85€.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Club, Fitnessstudio, Entspannungsbereich und vieles mehr – für nur 99 €.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Attivazione 0€, paghi da gennaio",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Pilates, Yoga, Lift Club, Sala pesi, Area Relax e molto altro a solo 99€.",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "🔹  Scegli Open 12 o [brand] 12 mesi: attivazione a 0€ nei Club aderenti, solo fino al 30 novembre\nAttivazione 0€, paghi da gennaio",
+   "long": false,
+   "price": true
+  },
+  {
+   "text": "Club, Fitnessstudio, Entspannungsbereich und vieles mehr – für nur 99 €.",
+   "long": false,
+   "price": true
+  }
+ ]
+}

@@ -400,6 +400,7 @@
     "cmp.row.median_reach_total": "Persone raggiunte in {country} per annuncio, valore mediano",
     "cmp.row.highest_reach_total": "Persone raggiunte in {country}, annuncio migliore",
     "verdict.ended": "Spento",
+    "t.part": "letti {k} annunci su {n}",
     "d.reach.cards": "Somma di {k} annunci letti su {n} di questo concetto. La stessa persona può comparire in più di uno.",
     "d.reach.cards.one": "Letto 1 annuncio su {n} di questo concetto: gli altri non sono contati.",
     "d.concept.age": "Il concetto è acceso da {days}; l'annuncio più mostrato da {ad}.",
@@ -513,8 +514,8 @@
     "kpi.8.f": "Annunci video ÷ Totale attivi (%) · Aperture su più creatività",
     "kpi.8.d": "La prima dice quanto si usano i video rispetto alle immagini. I secondi sono le frasi di apertura che compaiono sul maggior numero di annunci.",
     "kpi.9.t": "Differenza solida",
-    "kpi.9.f": "Test esatto di Fisher con correzione di Holm, p < 0,05 · almeno 15 punti di distanza · almeno 10 testi per azienda",
-    "kpi.9.d": "Una differenza tra aziende che difficilmente dipende dal caso. I testi quasi uguali contano una volta sola e la distanza deve esserci con ogni concorrente. Se uno fa quasi lo stesso, l'app dice chi.",
+    "kpi.9.f": "Test esatto di Fisher con correzione di Holm, p < 0,05 · almeno 15 punti da ogni concorrente, ciascuno con la sua prova al 5% · almeno 10 testi per azienda",
+    "kpi.9.d": "Una differenza tra aziende che difficilmente dipende dal caso. I testi quasi uguali contano una volta sola e la distanza deve reggere con ogni concorrente. Se con uno non è chiara, l'app dice quale.",
     "kpi.10.t": "Quanto può costare un risultato",
     "kpi.10.f": "Vendita: margine netto ÷ (1 + maggiorazione Meta) · Contatto: valore cliente × quota che diventa cliente",
     "kpi.10.d": "La spesa massima in pubblicità per una vendita o un contatto senza rimetterci. Se un nuovo cliente ti lascia 300 € e un contatto su dieci diventa cliente, un contatto può costare al massimo 30 €.",
@@ -1404,7 +1405,13 @@
     "tp.beats.one": "1 probabilità su 100 che resti sotto {most}",
     "tp.best.one": "«{name}» è il migliore con 1 probabilità su 100.",
     "tp.n.results.one": "1 risultato",
-    "tp.n.results.other": "{n} risultati"
+    "tp.n.results.other": "{n} risultati",
+    "proj.err.above_100": "Non può superare 100.",
+    "proj.err.too_big": "È più di 5.000 volte il costo massimo di un risultato: controlla la cifra.",
+    "tp.worthless.0": "Questa prova costa più di quanto può rendere, perché dopo non spendi altro sul migliore. Scrivi quanto metteresti poi su quell'annuncio.",
+    "tp.missing.one": "Manca il risultato di 1 annuncio.",
+    "tp.missing.other": "Mancano i risultati di {n} annunci.",
+    "tp.missing.x": "La prova si chiude quando ci sono tutti. Se un annuncio non è mai partito, scrivi 0 nella spesa."
   },
   "en": {
     "mode.keyword": "Search by keyword",
@@ -1807,6 +1814,7 @@
     "cmp.row.median_reach_total": "People reached in {country} per ad, median",
     "cmp.row.highest_reach_total": "People reached in {country}, best ad",
     "verdict.ended": "Ended",
+    "t.part": "{k} of {n} ads read",
     "d.reach.cards": "Sum of {k} ads read out of {n} in this concept. One person can appear in more than one.",
     "d.reach.cards.one": "1 ad read out of {n} in this concept: the others are not counted.",
     "d.concept.age": "The concept has run for {days}; its most shown ad for {ad}.",
@@ -1920,8 +1928,8 @@
     "kpi.8.f": "Video ads ÷ Total active ads (%) · Openings used across creatives",
     "kpi.8.d": "The first says how much video is used compared with pictures. The second lists the opening lines that appear on the most ads.",
     "kpi.9.t": "Solid difference",
-    "kpi.9.f": "Fisher exact test with Holm correction, p < 0.05 · at least 15 points apart · at least 10 texts per company",
-    "kpi.9.d": "A difference between companies that is unlikely to be chance. Near-identical texts count once, and the gap must hold against every competitor. If one does about the same, the app says which.",
+    "kpi.9.f": "Fisher exact test with Holm correction, p < 0.05 · at least 15 points from every competitor, each with its own test at 5% · at least 10 texts per company",
+    "kpi.9.d": "A difference between companies that is unlikely to be chance. Near-identical texts count once, and the gap must hold against every competitor. If it is unclear for one, the app says which.",
     "kpi.10.t": "What a result may cost",
     "kpi.10.f": "Sale: net margin ÷ (1 + Meta fee) · Contact: customer value × share that becomes a customer",
     "kpi.10.d": "The most you can spend in ads for a sale or a contact without losing money. If a new customer leaves you €300 and one contact in ten becomes a customer, a contact may cost €30 at most.",
@@ -2811,6 +2819,12 @@
     "tp.beats.one": "1 chance in 100 to stay under {most}",
     "tp.best.one": "“{name}” is the best with 1 chance in 100.",
     "tp.n.results.one": "1 result",
-    "tp.n.results.other": "{n} results"
+    "tp.n.results.other": "{n} results",
+    "proj.err.above_100": "Cannot be above 100.",
+    "proj.err.too_big": "It is more than 5,000 times the most a result may cost: check the figure.",
+    "tp.worthless.0": "This test costs more than it can bring back, because nothing more is spent on the best ad afterwards. Enter what you would spend on it later.",
+    "tp.missing.one": "The results of 1 ad are missing.",
+    "tp.missing.other": "The results of {n} ads are missing.",
+    "tp.missing.x": "The test closes when all are in. If an ad never ran, write 0 as its spend."
   }
 }

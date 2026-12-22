@@ -766,7 +766,7 @@ def test_page_table_shows_reach_when_only_a_later_ad_of_the_concept_was_read(sit
     row = page.locator("table.ads tbody tr").filter(has_text=f"{123456:,}").first
     cells = row.locator("td.r")
     texts = cells.all_inner_texts()
-    assert "123,456" in texts and "789" in texts
+    assert any(x.startswith("123,456") and "2 of 3 ads read" in x for x in texts) and "789" in texts
     assert "2 ads read out of 3" in (cells.filter(has_text="123,456").first.get_attribute("title") or "")
 
 

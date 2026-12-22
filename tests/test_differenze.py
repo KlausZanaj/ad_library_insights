@@ -117,6 +117,8 @@ def test_one_rival_that_does_the_same_cancels_the_difference():
     assert not offer["solid"] and offer["status"] == "some" and offer["apart"] == [1]       # it differs from Beta only
     close = D.analyze(page("Alfa", texts(40, 1, many)), [page("Beta", texts(90, 2)), page("Gamma", texts(40, 3, lambda i: "Free trial" if i % 10 < 7 else ""))])
     assert row(close, "offer")["apart"] == [1] and not close["solid"]                       # 80% against 70% is not a difference
+    small = D.analyze(page("Alfa", texts(20, 1, many)), [page("Beta", texts(90, 2)), page("Gamma", texts(12, 3, lambda i: "Free trial" if i % 10 < 6 else ""))])
+    assert row(small, "offer")["status"] == "some"                                          # a gap that may be chance against one of them
 
 
 def test_rewrites_of_one_script_count_as_one_choice():

@@ -66,7 +66,15 @@ def record(test_id: str, rows: list[dict], directory: Path | None = None, today:
     test["results"] = []                       # read with what the other tests taught, not with itself
     known = prova.calibrate([(row["spend"] / other["max_cost"], row["results"])
                              for other in tests if other is not test for row in other.get("results") or []])
-    found = prova.read(rows, test["max_cost"], known["mean"], known["spread"], test.get("per_ad"))
+    given = [row for row in rows if row.get("spend") not in (None, "")]           # a spend of 0 is an answer: the ad never ran
+    missing = max(0, int(test.get("ads") or 0) - len(given))
+    found = prova.read(rows, test["max_cost"], known["mean"], known["spread"], test.get("per_ad"), missing)
+    read = {row["name"] for row in found["ads"]}
+    names = [str(row.get("name") or "")[:_TEXT] for row in rows if not row.get("spend")]
+    names += [idea["name"] for idea in test.get("ideas") or [] if idea["name"] not in read and idea["name"] not in names]
+    zero = {str(row.get("name") or "")[:_TEXT] for row in given if not row["spend"]}
+    test["left"] = [{"name": name, **({"spend": 0} if name in zero else {})} for name in names][:max(missing, len(rows) - len(read))]
+    test["missing"] = missing
     test["results"] = [{key: row[key] for key in ("name", "spend", "results", "add_to_cart", "verdict", "beats", "best", "expected")}
                        for row in found["ads"]]
     test["over"] = found["over"]

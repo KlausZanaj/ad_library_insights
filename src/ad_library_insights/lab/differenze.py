@@ -7,7 +7,8 @@ difference is reported only when it is solid:
 * one vote per family of texts, not per text: ten rewrites of one script are one choice;
 * Fisher's exact test on the families, corrected (Holm) for the number of traits checked;
 * a gap of at least fifteen points between the shares of texts;
-* at least fifteen points, in the same direction, against every single competitor.
+* at least fifteen points, in the same direction, against every single competitor, each with
+  a Fisher test of its own at five percent.
 
 When the group as a whole is different but one competitor does about the same, the row is kept
 apart as "some": it names the competitors the company differs from and the ones it resembles.
@@ -226,8 +227,8 @@ def _rows(keys, companies: list[dict], flags: list[list[dict]], groups: list[lis
             row["_same"] = (yes / n > sum(o[0] for o in others) / sum(o[1] for o in others)) == up
             far = [(i, o) for i, o in zip(rivals, others) if sign * (cells[0]["share"] - cells[i]["share"]) >= MIN_GAP
                    and sign * (yes / n - o[0] / o[1]) > 0]
-            row["_all"] = len(far) == len(rivals)
-            row["apart"] = [i for i, o in far if row["_all"] or fisher(yes, n, *o) < ALPHA]
+            row["apart"] = [i for i, o in far if fisher(yes, n, *o) < ALPHA]
+            row["_all"] = len(row["apart"]) == len(rivals)
             row["_against"] = any(sign * (cells[0]["share"] - cells[i]["share"]) <= -MIN_GAP for i in rivals)
         row["_used"] = used
         rows.append(row)

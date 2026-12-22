@@ -531,6 +531,9 @@ def read_test(test_id: str = "", ads: list[dict] | None = None, csv_path: str = 
 
     When the test is over, "raise" goes to the best ad and "keep" to one that also pays but is not the best.
 
+    While "missing" is above 0 some planned ads have no results and the test is not over; send an ad
+    that never ran with a spend of 0.
+
     Called without arguments it lists the saved tests. "beats" is the chance that an ad really
     stays under the most a result may cost, "best" the chance that it is the best of the group.
     The figures are stored and, after enough results, replace the general assumptions of

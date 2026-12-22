@@ -13,7 +13,7 @@ Free and open source. It runs on your computer and needs no API key.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/opening-dark.gif">
-  <img src="docs/images/opening-light.gif" width="900" alt="First the answer for one company: it uses video more often than the others, for 68% of its texts against 37% and 24%. Then the opening screen: a search field for a company name, with drawings made of dots below it.">
+  <img src="docs/images/opening-light.gif" width="900" alt="First the answer for one company: it makes an offer less often than the others, in 26% of its texts against 68% and 76%. Then the opening screen: a search field for a company name, with drawings made of dots below it.">
 </picture>
 
 [Install](#install) · [Three questions](#three-questions) · [How it decides](#how-it-decides) · [Meta and Google](#meta-and-google) · [AI assistants](#use-it-with-an-ai-assistant) · [Limits](#what-it-cannot-tell-you)
@@ -24,7 +24,7 @@ The Meta Ad Library shows every ad a company is running in one long list: the sa
 
 ## Install
 
-1. Install [Python 3.10 or newer](https://www.python.org/downloads/). On Windows choose the standalone installer and tick **Add python.exe to PATH**.
+1. Install [Python 3.13](https://www.python.org/downloads/latest/python3.13/), the version the app is tested with on Windows; 3.10 is the oldest that works. In the Windows installer tick **Add python.exe to PATH**.
 2. [Download the ZIP](https://github.com/KlausZanaj/ad_library_insights/archive/refs/heads/main.zip) and extract it.
 3. Open the folder and double-click **`avvia.bat`** on Windows or **`start.command`** on macOS.
 
@@ -48,18 +48,18 @@ On Windows use `py -3 -m venv .venv` and `.venv\Scripts\python.exe` in the other
 
 ## Three questions
 
-Type a company name and choose how far to go. The interface is in English and Italian. The pictures of questions 1 and 2 show real ads read in November and December 2026, with names and creatives hidden. The one of question 3 is an example with invented figures.
+Type a company name and choose how far to go. In the app the three questions are called levels 1, 2 and 3. The interface is in English and Italian. The pictures of questions 1 and 2 show real ads read in November and December 2026, with names and creatives hidden. The one of question 3 is an example with invented figures.
 
 ### 1. What does this company do?
 
-One row per idea instead of one per copy, with a rating from 0 to 100, days on air and people reached. Reach is read for the 10, 20 or 50 most shown ideas, as you choose; the others are placed by an estimate and marked as less reliable. Reading 50 takes about five minutes.
+One row per idea instead of one per copy, with a rating from 0 to 100, days on air and people reached. Reach is read for the 10, 20 or 50 most shown ideas, as you choose; the others are placed by an estimate and marked as less reliable. Reading 10 takes about one minute, 50 about five.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-1-ranking-dark.png">
   <img src="docs/images/level-1-ranking-light.png" alt="Ranking of six ads on air with verdict, rating, days, creatives, people reached in Italy and people per day. The first is five days old and still testing: rating 76, 34 creatives, 7,838,703 people reached. The second is scaling: rating 65, 22 days on air, 147,976 people per day.">
 </picture>
 
-When an idea runs as several ads, their reach is added up, so one person can count more than once. How rating, daily reach and verdict are worked out: [docs/methods.md](docs/methods.md#rating-from-0-to-100).
+**Scaling** means 14 to 89 days on air and in the top third by people per day; **testing** means too recent to tell. When an idea runs as several ads, up to three are read and added up: the real total can be higher, and one person can count more than once. In the first row 3 ads of 39 were read. Reach is never divided by fewer than 7 days. How rating, daily reach and verdict are worked out: [docs/methods.md](docs/methods.md#rating-from-0-to-100).
 
 For ads shown in the EU and the UK you also see who the company asked Meta to reach and who was reached: age, gender and places.
 
@@ -70,11 +70,11 @@ For ads shown in the EU and the UK you also see who the company asked Meta to re
 
 ### 2. What does it do differently?
 
-A discount means little if every competitor offers one. Choose up to four competitors: the app compares the texts and formats of their ads and calls a difference solid only when it holds against every one of them. If one competitor does about the same, the app says which. It opens with one sentence, the widest difference among those counted by code, then lists the others. It also shows what almost nobody does, and one way to try each idea in your own ads. The rows about promises need an [AI assistant](#use-it-with-an-ai-assistant); the others do not.
+A discount means little if every competitor offers one. Choose up to four competitors: the app compares the texts and formats of their ads and calls a difference solid only when it holds against every one of them. If it cannot be told from one competitor, the app says which. It opens with one sentence on the widest solid difference, then lists the others. It also shows what almost nobody does, and one way to try each idea in your own ads. The rows about promises need an [AI assistant](#use-it-with-an-ai-assistant); the others do not.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-2-dark.png">
-  <img src="docs/images/level-2-light.png" alt="Comparison with two competitors. The company uses video for 68% of its texts, 19 of 28, the competitors for 37% and 24%. It also promises to save time, which they never do. Nobody quotes reviews or gives a guarantee.">
+  <img src="docs/images/level-2-light.png" alt="Comparison with two competitors. The company makes an offer in 26% of its texts, 37 of 140, the competitors in 68% and 76%. It uses pictures to swipe in 37%, the competitors in 0% and 5%. It uses video less than one competitor, with no clear difference from the other. Nobody quotes reviews or gives a guarantee.">
 </picture>
 
 ### 3. What should I test?
@@ -96,7 +96,7 @@ Every figure is computed by Python code you can read. No AI model counts, ranks 
 |---|---|---|
 | Which ads are the same idea? | Copies, translations and catalogue variants are joined into one row | [`rating.py`](src/ad_library_insights/rating.py) |
 | Which ad is pushed hardest? | Up to 60 points for people reached per day, 25 for time on air, 15 for number of creatives | [`rating.py`](src/ad_library_insights/rating.py) |
-| Is a difference real? | Exact test on families of similar texts, corrected for the number of points checked, a gap of at least 15 points against every competitor | [`lab/differenze.py`](src/ad_library_insights/lab/differenze.py) |
+| Is a difference real? | Exact test on families of similar texts, corrected for the number of points checked, then repeated against every single competitor with a gap of at least 15 points | [`lab/differenze.py`](src/ad_library_insights/lab/differenze.py) |
 | How many ads should I test? | The smallest number whose expected gain is within 5% of the best | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 | When do I turn an ad off? | After 2.5 times the most a result may cost, with no result | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 | Does the best ad deserve more money? | Only if its expected cost is below the most a result may cost. With few results the estimate stays close to the average ad, so a lucky start does not pass for a winner | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
