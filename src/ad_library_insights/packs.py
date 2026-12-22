@@ -26,7 +26,7 @@ from datetime import date
 from pathlib import Path
 
 from . import consumption, copy_analysis, history, rating
-from .lab import anomalie, durata, ritmo, struttura
+from .lab import anomalie, durata, pubblico, ritmo, struttura
 from .report import slugify
 from .storage import home_dir
 
@@ -448,6 +448,8 @@ def reach(result: dict, ads: list[dict]) -> str:
         lines += ["", "## Account structure (Su cosa si regge)", *struttura.format_reach_summary(result["struttura"])]
     if result.get("anomalie"):
         lines += ["", "## Out-of-pattern ads (Annunci fuori schema)", *anomalie.format_summary(result["anomalie"], lens="reach")]
+    if result.get("pubblico"):
+        lines += ["", "## Chosen and reached audience (Pubblico scelto e raggiunto)", *pubblico.format_summary(result["pubblico"])]
     return "\n".join(lines) + "\n"
 
 

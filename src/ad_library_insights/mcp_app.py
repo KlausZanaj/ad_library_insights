@@ -27,16 +27,31 @@ _SAFE_NAME = re.compile(r"^[\w.-]+$")
 _SCRIPT_CLOSE = re.compile(r"</(script)", re.IGNORECASE)
 _STYLE_CLOSE = re.compile(r"</(style)", re.IGNORECASE)
 _CSS_COMMENTS = re.compile(r"/\*.*?\*/", re.S)
+_CSS_SPACES = re.compile(r" ?([{};]) ?|([:,]) ")
+_JS_COMMENTS = re.compile(r"^(?:/\*.*?\*/|//[^\n]*)\n", re.S | re.M)      # only comments that fill whole lines
+# Both languages under each key once; the page rebuilds one table per language.
+_STRINGS_JS = ("(a=>{const r={it:{},en:{}};for(const k in a){[r.it[k],r.en[k]]=a[k].split('^')}return r})")
 
 
 def _compact_css(raw: str) -> str:
     stripped = _CSS_COMMENTS.sub("", raw)
-    return "\n".join(line.strip() for line in stripped.splitlines() if line.strip())
+    lines = (line.strip() for line in stripped.splitlines() if line.strip())
+    # spaces that separate nothing; lines with quoted text are left as they are
+    joined = "\n".join(line if '"' in line or "'" in line else _CSS_SPACES.sub(r"\1\2", line) for line in lines)
+    return re.sub(r";?\n}", "}", re.sub(r"([{},;])\n(?!})", r"\1", joined))
+
+
+def _paired_strings(strings: dict) -> dict:
+    """``{key: "it^en"}``: the same texts without writing every key twice."""
+    paired = {key: f"{text}^{strings['en'][key]}" for key, text in strings["it"].items()}
+    if any(value.count("^") != 1 for value in paired.values()):
+        raise ValueError("a text contains ^, which separates the two languages")
+    return paired
 
 
 def _compact_js(raw: str) -> str:
-    """Safely trim blank lines and leading/trailing spaces without altering literals."""
-    return "\n".join(line.strip() for line in raw.splitlines() if line.strip())
+    """Trim blank lines, outer spaces and comments on lines of their own, leaving the code as it is."""
+    return _JS_COMMENTS.sub("", "\n".join(line.strip() for line in raw.splitlines() if line.strip()))
 
 
 def build_studio_html(static_dir: Path | None = None) -> str:
@@ -44,7 +59,7 @@ def build_studio_html(static_dir: Path | None = None) -> str:
     root = Path(static_dir) if static_dir else STATIC_DIR
     css = _STYLE_CLOSE.sub(r"<\\/\1", _compact_css((root / "app.css").read_text(encoding="utf-8")))
     strings_raw = json.loads((root / "strings.json").read_text(encoding="utf-8"))
-    strings_json = json.dumps(strings_raw, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    strings_json = json.dumps(_paired_strings(strings_raw), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     sdk_js = _SCRIPT_CLOSE.sub(r"<\\/\1", (root / "mcp_ext_apps.min.js").read_text(encoding="utf-8"))
     app_js = _SCRIPT_CLOSE.sub(r"<\\/\1", _compact_js((root / "app.js").read_text(encoding="utf-8")))
 
@@ -74,7 +89,7 @@ def build_studio_html(static_dir: Path | None = None) -> str:
         '<section class="search" id="search"></section>\n'
         '<main class="page" id="results"></main>\n'
         '<div id="overlay"></div>\n'
-        f'<script>window.__MCP_APP_MODE__=true;window.__STRINGS__={strings_json};</script>\n'
+        f'<script>window.__MCP_APP_MODE__=true;window.__STRINGS__={_STRINGS_JS}({strings_json});</script>\n'
         f'<script>{sdk_js}</script>\n'
         f'<script>{app_js}</script>\n'
         '</body>\n'
@@ -153,7 +168,7 @@ def compact_result(result: dict, params: dict | None = None, url_prefix: str = "
         row = {
             k: v
             for k, v in ad.items()
-            if k not in ("image_url", "logo_url", "video_url", "thumbnail_path", "logo_path")
+            if k not in ("image_url", "logo_url", "video_url", "thumbnail_path", "logo_path", "card_details")
         }
         row["thumbnail"] = _media_ref(ad.get("thumbnail_path"), url_prefix)
         row["logo"] = _media_ref(ad.get("logo_path"), url_prefix)

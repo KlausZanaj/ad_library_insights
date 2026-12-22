@@ -9,7 +9,7 @@ const PLATFORMS = { facebook: 'Facebook', instagram: 'Instagram', audience_netwo
   messenger: 'Messenger', threads: 'Threads', whatsapp: 'WhatsApp' };
 const MODES = ['keyword', 'company', 'compare', 'news'];
 const LEVELS = ['data', 'analysis', 'plan'];
-const STUDIO_TABS = ['overview', 'ads', 'seismo', 'durata', 'structure', 'strategy'];
+const STUDIO_TABS = ['overview', 'ads', 'audience', 'seismo', 'durata', 'structure', 'strategy'];
 const IS_MCP_APP = Boolean(window.__MCP_APP_MODE__ && window.McpExtApps && window.McpExtApps.App);
 let mcpApp = null;
 const mcpMediaCache = new Map();
@@ -40,7 +40,7 @@ const S = {
   project: null, overlay: null, estimate: null, pending: null,
   history: null, news: null, sort: 'score', filter: 'all', tableQuery: '',
   tab: 'overview', adsView: 'table', stratLevel: 'analysis', stratNeedProject: false,
-  seismoWeek: null, archFocus: 'copy',
+  seismoWeek: null, archFocus: 'copy', aud: null,
   searchExpandedManual: false, wayHint: false, mcpSent: false,
   aiJob: null, aiElapsed: 0, aiCopied: false, videoInspect: {},
   durataWindow: 90, durataBusy: false, durataError: false, durataCancelSeq: 0, durataElapsed: 0,
@@ -199,7 +199,7 @@ function _normalizeIncomingResult(raw) {
   return r;
 }
 function _resetViewFilters() {
-  S.sort = 'score'; S.filter = 'all'; S.tableQuery = ''; S.seismoWeek = null;
+  S.sort = 'score'; S.filter = 'all'; S.tableQuery = ''; S.seismoWeek = null; S.aud = null;
   S.aiJob = null; S.aiCopied = false; S.mcpSent = false; S.stratNeedProject = false;
   S.cmpCopied = false; S.durataCancelSeq++; S.durataBusy = false; S.durataError = false;
 }
@@ -1874,6 +1874,190 @@ function studioTabsHtml(r) {
   }).join('');
   return `<nav class="studio-tabs" role="tablist">${btns}<span class="tab-hint">${esc(t('tab.hint'))}</span></nav>`;
 }
+/* ---------- chosen and reached audience ---------- */
+const AUD_AGES = [18, 25, 35, 45, 55, 65];
+const AUD_FIRST = 6;                         // comparisons shown before "show the others"
+const audPct = (v) => (v > 0 && v < 1 ? '<1%' : v > 99 && v < 100 ? '>99%' : `${Math.round(v)}%`);
+const audRange = (low, high) => (audPct(low) === audPct(high) ? audPct(low) : `${audPct(low).replace('%', '')}–${audPct(high)}`);
+const audGroups = (r) => ((r.pubblico && r.pubblico.groups) || []).filter((g) => g.ads.length);
+const audGender = (code) => t(`aud.gender.${code}`);
+const audAges = (g) => (g.age_max >= 65 ? t('aud.ages.open', { from: g.age_min }) : t('aud.ages', { from: g.age_min, to: g.age_max }));
+function audPlaces(g) {
+  if (!g.places.length) return '';
+  return g.places.length <= 2 ? g.places.map((place) => placeLabel(place).split(',')[0]).join(', ') : count(g.places.length, 'n.places');
+}
+const audChosen = (g) => audGender(g.gender);
+const audSetting = (g) => [audAges(g), audPlaces(g)].filter(Boolean).join(', ');
+/* Gender to point out: the one that was not chosen; men when both were. */
+const audOther = (g) => (g.gender === 'Men' ? 'Women' : 'Men');
+const audMen = (ad) => 100 * ad.male / (ad.male + ad.female);
+function audState(r) {
+  const groups = audGroups(r);
+  const a = S.aud || (S.aud = { group: 0, more: null });
+  if (!groups[a.group]) a.group = 0;
+  const g = groups[a.group];
+  if (g && a.view == null) Object.assign(a, { view: g.view, age: g.age, who: 'all' });
+  return { groups, g, a };
+}
+/* Share shown for one ad: the other gender, or people from the chosen age up (all, men or women). */
+function audValue(ad, g, a, age = a.age) {
+  if (a.view === 'gender') return audOther(g) === 'Men' ? audMen(ad) : 100 - audMen(ad);
+  const bands = a.who === 'all' ? ad.bands : ad[`${a.who}_bands`];
+  const base = (a.who === 'all' ? ad.bands : ad.male_bands.concat(ad.female_bands)).reduce((x, y) => x + y, 0);
+  return 100 * bands.slice(AUD_AGES.indexOf(age)).reduce((x, y) => x + y, 0) / base;
+}
+const audWho = (a) => (a.age === 18 ? t(`aud.who.${a.who}`) : t(`aud.who.${a.who}.from`, { age: a.age }));
+/* Was the chosen gender kept, fully or almost? Then that gender is the one to show. */
+const audKept = (g) => g.state === 'respected' || g.state === 'mostly';
+/* One line for the chooser: what was reached, in as few words as possible. */
+function audShort(g) {
+  if (g.state === 'respected') return t('aud.short.respected', { who: audGender(g.gender).toLowerCase() });
+  const show = audKept(g) ? g.gender : audOther(g);
+  if (g.view === 'gender') return t(`aud.short.${show}`, { share: show === 'Men' ? audRange(g.men.low, g.men.high) : audRange(100 - g.men.high, 100 - g.men.low) });
+  const row = g.ages[String(g.age)];
+  return t('aud.short.age', { share: audRange(row.low, row.high), age: g.age });
+}
+function audCard(g, i, on, logo) {
+  const title = logo == null ? `${audChosen(g)}, ${audAges(g)}` : g.page;
+  const under = logo == null ? audPlaces(g) : `${audChosen(g)}, ${audAges(g)}`;
+  const small = [count(g.ads.length, 'aud.n'), g.ads[0].started ? day(g.ads[0].started) : ''].filter(Boolean).join(', ');
+  return `<button type="button" class="aud-pick" data-action="aud-group" data-value="${i}" aria-pressed="${on}">${logo == null ? '' : avatar(logo, g.page)}
+    <span class="aud-pick-t"><strong>${esc(title)}</strong><small>${esc(small)}</small></span>
+    <span class="aud-pick-l">${esc(t(logo == null ? 'aud.pick.where' : 'aud.pick.chosen'))}</span><span class="aud-pick-v">${esc(under || '—')}</span>
+    <span class="aud-pick-l">${esc(t('aud.pick.reached'))}</span><span class="aud-pick-v${g.state === 'beyond' || g.state === 'differs' ? ' hit' : ''}">${esc(audShort(g))}</span></button>`;
+}
+/* Companies first, one card each; then the groups of ads of the chosen one, when it has several. */
+function audChooser(r, groups, a) {
+  const pageOf = (g) => g.page_id || g.page, mine = pageOf(groups[a.group]);
+  const first = window.innerWidth <= 640 ? 3 : AUD_FIRST;
+  const block = (kind, title, cards, at) => {
+    const all = a.more === kind, shown = all ? cards : cards.slice(0, Math.max(first, at + 1)), rest = cards.length - shown.length;
+    return `<div class="aud-choose"><h3>${esc(title)}</h3><div class="aud-picks">${shown.join('')}</div>
+      ${rest > 0 ? `<button type="button" class="linklike" data-action="aud-more" data-value="${kind}">${esc(count(rest, `aud.more.${kind}`))}</button>` : ''}</div>`;
+  };
+  const heads = groups.map((g, i) => ({ g, i })).filter(({ g }, i) => groups.findIndex((other) => pageOf(other) === pageOf(g)) === i);
+  const own = groups.map((g, i) => ({ g, i })).filter(({ g }) => pageOf(g) === mine);
+  let out = '';
+  if (heads.length > 1) {
+    out += block('page', t('aud.choose.page'), heads.map(({ g, i }) => audCard(g, i, pageOf(g) === mine, (findAd(g.ads[0].concept_id) || {}).logo || '')),
+      heads.findIndex(({ g }) => pageOf(g) === mine));
+  }
+  if (own.length > 1) {
+    out += block('setting', heads.length > 1 ? t('aud.choose.setting.of', { page: groups[a.group].page }) : t('aud.choose.setting'),
+      own.map(({ g, i }) => audCard(g, i, i === a.group, null)), own.findIndex(({ i }) => i === a.group));
+  }
+  return out;
+}
+function audExplain(g, a, low, high) {
+  const lines = [];
+  if (a.view === 'gender' && g.gender !== 'All') {
+    lines.push(high < 1 ? t('aud.x.respected') : g.state === 'mostly' ? t('aud.x.mostly', { share: audRange(low, high) }) : g.suggestion ? t('aud.x.suggestion') : t('aud.x.beyond'));
+  } else if (g.ads.length < 2) {
+    lines.push(t('aud.x.single'));
+  } else if (a.view === 'age' && a.age === 18 && a.who === 'all') {
+    lines.push(t('aud.x.everyone'));
+  } else {
+    const points = a.view === 'gender' ? g.men.points : a.who === 'all' ? (g.ages[String(a.age)] || {}).points : null;
+    const gap = count(Math.round(high) - Math.round(low), 'aud.points');
+    lines.push(points == null ? t('aud.x.nolimit', { gap }) : t(high - low > points ? 'aud.x.wide' : 'aud.x.usual', { gap, limit: points }));
+  }
+  if (g.ads.length > 1 && high - low >= 1) lines.push(t('aud.x.why'));
+  return lines.join(' ');
+}
+function audCurveSvg(g, a, sorted) {
+  const W = 720, H = 340, L = 46, R = 20, TOP = 26, B = 34;
+  const top = a.who === 'all' ? 100 : Math.max(20, Math.ceil(Math.max(...g.ads.map((ad) => audValue(ad, g, a, 18))) / 20) * 20);
+  const px = (i) => +(L + (W - L - R) * i / 5).toFixed(1);
+  const py = (v) => +(TOP + (H - TOP - B) * (1 - v / top)).toFixed(1);
+  const k = AUD_AGES.indexOf(a.age), x = px(k), first = sorted[0], last = sorted[sorted.length - 1];
+  const line = (ad, cls) => `<polyline class="aud-line ${cls}" data-id="${esc(ad.library_id)}" points="${AUD_AGES.map((age, i) => `${px(i)},${py(audValue(ad, g, a, age))}`).join(' ')}"/>`;
+  const grid = [0, .25, .5, .75, 1].map((f) => `<line class="aud-grid" x1="${L}" x2="${W - R}" y1="${py(top * f)}" y2="${py(top * f)}"/><text x="${L - 9}" y="${py(top * f) + 4}" text-anchor="end">${Math.round(top * f)}%</text>`).join('');
+  const ticks = AUD_AGES.map((age, i) => `<text x="${px(i)}" y="${H - 10}" text-anchor="${i === 5 ? 'end' : 'middle'}"${i === k ? ' class="on"' : ''}>${age}${i === 5 ? '+' : ''}</text>`).join('');
+  const high = audValue(first, g, a), low = audValue(last, g, a), many = sorted.length > 1 && audPct(high) !== audPct(low);
+  const right = k < 4;
+  const mark = k === 0 && a.who === 'all' ? '' : `<text class="aud-num" x="${right ? x + 13 : x - 13}" y="${Math.max(TOP + 24, py(high) - 13)}" text-anchor="${right ? 'start' : 'end'}">${audPct(high)}</text>
+    ${many && k > 0 && k < 5 ? `<text class="aud-num" x="${x - 13}" y="${Math.min(H - B - 8, py(low) + 30)}" text-anchor="end">${audPct(low)}</text>` : ''}`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('aud.chart.alt', { who: audWho(a), share: audRange(low, high) }))}">
+    <rect class="aud-band" x="${x}" y="${TOP}" width="${W - R - x}" height="${H - TOP - B}"/>${grid}${ticks}
+    ${sorted.slice(1, -1).map((ad) => line(ad, '')).join('')}${sorted.length > 1 ? line(last, 'low') : ''}${line(first, 'high')}
+    <line class="aud-mark" x1="${x}" x2="${x}" y1="${TOP - 9}" y2="${H - B}"/><circle class="aud-knob" cx="${x}" cy="${TOP - 11}" r="8"/>
+    ${sorted.length > 1 ? `<circle class="aud-dot low" cx="${x}" cy="${py(low)}" r="5.5"/>` : ''}<circle class="aud-dot high" cx="${x}" cy="${py(high)}" r="5.5"/>${mark}</svg>`;
+}
+function audBody(r) {
+  const { groups, g, a } = audState(r);
+  const sorted = [...g.ads].sort((x, y) => audValue(y, g, a) - audValue(x, g, a));
+  const high = audValue(sorted[0], g, a), low = audValue(sorted[sorted.length - 1], g, a);
+  const split = g.ads.every((ad) => ad.male_bands);
+  const ofGender = a.view === 'gender', kept = ofGender && audKept(g);
+  const big = kept ? `${audRange(100 - high, 100 - low)}` : audRange(low, high);
+  const what = ofGender ? audGender(kept ? g.gender : audOther(g)).toLowerCase() : audWho(a);
+  const wide = kept ? false : ofGender && g.gender !== 'All' ? true
+    : ofGender ? g.men.notable : a.who === 'all' && Boolean((g.ages[String(a.age)] || {}).notable);
+  const rows = sorted.map((ad, i) => {
+    const lead = findAd(ad.concept_id) || {}, value = audValue(ad, g, a), share = kept ? 100 - value : value;
+    const cls = i === 0 ? ' high' : i === sorted.length - 1 ? ' low' : '';
+    return `<button type="button" class="aud-ad" data-action="open-ad" data-id="${esc(ad.library_id)}" data-value="${esc(ad.concept_id)}">${ofGender ? '' : `<i class="${cls}"></i>`}
+      ${lead.thumbnail ? mediaImg(lead.thumbnail, 'thumb', '', true) : ''}<span><strong>${esc(firstLine(lead) || t('t.notext'))}</strong><small>${esc(t('aud.ad.meta', { day: day(ad.started), people: num(ad.male + ad.female) }))}</small></span>${ofGender ? `<em class="aud-bar"><i style="width:${share.toFixed(2)}%"></i></em>` : ''}<b>${audPct(share)}</b></button>`;
+  }).join('');
+  const tab = (value, on, label, act) => `<button type="button" data-action="${act}" data-value="${value}" aria-pressed="${on}">${esc(label)}</button>`;
+  return `${audChooser(r, groups, a)}
+    <div class="aud-pair">
+      <div><span>${esc(r.mode === 'company' ? t('aud.chosen') : t('aud.chosen.by', { page: g.page }))}</span><strong>${esc(audChosen(g))}</strong><small>${esc(audSetting(g))}</small></div>
+      <div class="${wide ? 'hit' : ''}"><span>${esc(t('aud.reached'))}</span><strong>${esc(big)}</strong><small>${esc(what)}</small></div>
+    </div>
+    <p class="aud-x">${esc(audExplain(g, a, low, high))}</p>
+    <div class="aud-ctl"><div class="switch" role="group" aria-label="${esc(t('aud.view'))}">${tab('age', !ofGender, t('aud.view.age'), 'aud-view')}${tab('gender', ofGender, t('aud.view.gender'), 'aud-view')}</div>
+      ${!ofGender && split ? `<div class="switch" role="group" aria-label="${esc(t('aud.people'))}">${tab('all', a.who === 'all', t('aud.p.all'), 'aud-who')}${tab('female', a.who === 'female', t('aud.p.female'), 'aud-who')}${tab('male', a.who === 'male', t('aud.p.male'), 'aud-who')}</div>` : ''}
+      ${ofGender ? '' : `<span>${esc(t('aud.drag'))}</span>`}</div>
+    ${ofGender ? `<div class="aud-list wide"><h3>${esc(t('aud.list'))}<span class="aud-key"><i class="hit"></i>${esc(audGender(kept ? g.gender : audOther(g)))}<i></i>${esc(audGender(kept ? audOther(g) : audOther(g) === 'Men' ? 'Women' : 'Men'))}</span></h3>${rows}</div>` : `<div class="aud-cols"><div><div class="aud-chart" id="aud-chart">${audCurveSvg(g, a, sorted)}<input type="range" min="0" max="5" step="1" value="${AUD_AGES.indexOf(a.age)}" data-aud-age aria-label="${esc(t('aud.slider'))}" aria-valuetext="${esc(audWho(a))}"></div><p class="aud-axis">${esc(t('aud.axis'))}</p></div>
+      <div class="aud-list"><h3>${esc(t('aud.list'))}<span>${esc(what)}</span></h3>${rows}</div></div>`}
+    <p class="tablenote">${esc(t(g.scope === 'country' ? 'aud.note.country' : 'aud.note.published', { country: region(r.country) }))}${g.too_few_people ? ` ${esc(count(g.too_few_people, 'aud.few'))}` : ''}</p>`;
+}
+function audienceSection(r) {
+  const p = r.pubblico, ready = p && audGroups(r).length;
+  const why = !p || p.reason === 'not_read' ? 'aud.none.unread' : p.reason === 'too_few' ? 'aud.none.few' : 'aud.none.reach';
+  return `<section class="aud"><h2 class="sec-title-line">${esc(t('aud.title'))}${simplePop('aud.title', 'aud.title', 'help.aud.body', 'help.aud.how')}</h2>
+    <p class="aud-sub">${esc(t('aud.sub'))}</p>${ready ? `<div id="aud-body">${audBody(r)}</div>` : `<p class="notice" style="margin-top:14px">${esc(t(why))}</p>`}</section>`;
+}
+/* Redraw the section only, and give the focus back to the control that was used. */
+function renderAudience(focus) {
+  const box = $('#aud-body');
+  if (!box || !S.result) return;
+  box.innerHTML = audBody(S.result);
+  hydrateMcpImages();
+  const again = focus && $(focus, box);
+  if (again) again.focus({ preventScroll: true });
+}
+function audTeaser(r) {
+  const g = audGroups(r).find((row) => row.state === 'beyond' || row.state === 'differs');
+  if (!g) return '';
+  const vars = { page: g.page, chosen: audChosen(g).toLowerCase(), reached: audShort(g) };
+  return `<section class="changes"><p>${esc(t('aud.teaser', vars))}</p><button type="button" class="btn quiet small" data-action="rtab" data-value="audience">${esc(t('aud.teaser.btn'))}</button></section>`;
+}
+function audDragTo(clientX) {
+  const svg = $('#aud-chart svg');
+  if (!svg || !S.aud) return;
+  const box = svg.getBoundingClientRect();
+  const at = ((clientX - box.left) / box.width * 720 - 46) / (720 - 46 - 20) * 5;
+  const age = AUD_AGES[Math.max(0, Math.min(5, Math.round(at)))];
+  if (age !== S.aud.age) { S.aud.age = age; renderAudience(); }
+}
+let audDragging = false;
+document.addEventListener('pointerdown', (event) => {
+  if (event.button || !event.target.closest || !event.target.closest('#aud-chart')) return;
+  audDragging = true;
+  if (event.pointerType !== 'touch') event.preventDefault();
+  audDragTo(event.clientX);
+});
+document.addEventListener('pointermove', (event) => { if (audDragging) audDragTo(event.clientX); });
+for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, () => { audDragging = false; });
+/* Pointing at an ad, in the list or in the bars, lights its line. */
+document.addEventListener('pointerover', (event) => {
+  const row = event.target.closest && event.target.closest('.aud-ad');
+  if (S.tab !== 'audience') return;
+  document.querySelectorAll('#aud-body .lit').forEach((el) => el.classList.remove('lit'));
+  if (row) document.querySelectorAll(`#aud-chart [data-id="${CSS.escape(row.dataset.id)}"]`).forEach((el) => el.classList.add('lit'));
+});
 function topPreviewSection(r) {
   const allAds = r.ads || [];
   const top = allAds.slice(0, 3);
@@ -2157,8 +2341,9 @@ function renderResults() {
   const r = S.result;
   if (!STUDIO_TABS.includes(S.tab)) S.tab = 'overview';
   let tabBody = '';
-  if (S.tab === 'overview') tabBody = `${cappedSection(r)}${changesSection(r)}${metricsSection(r)}${topPreviewSection(r)}${factsSection(r)}`;
+  if (S.tab === 'overview') tabBody = `${cappedSection(r)}${changesSection(r)}${audTeaser(r)}${metricsSection(r)}${topPreviewSection(r)}${factsSection(r)}`;
   else if (S.tab === 'ads') tabBody = `${tableSection(r)}`;
+  else if (S.tab === 'audience') tabBody = audienceSection(r);
   else if (S.tab === 'seismo') tabBody = `${ritmoSection(r)}${keywordJumpSection(r)}`;
   else if (S.tab === 'durata') tabBody = `${durataSection(r)}${keywordJumpSection(r)}`;
   else if (S.tab === 'structure') tabBody = `${strutturaSection(r)}${anomalieSection(r)}`;
@@ -3034,6 +3219,11 @@ const ACTIONS = {
   'durata-window'(value) { S.durataWindow = Number(value); S.durataError = false; renderResults(); },
   'durata-run'() { runDurata(false); },
   'durata-cancel'() { S.durataCancelSeq++; S.durataBusy = false; renderResults(); },
+  'aud-group'(value) { S.aud = { group: Number(value), more: S.aud && S.aud.more }; renderAudience(`[data-action="aud-group"][data-value="${value}"]`);
+    if (window.innerWidth <= 640) $('.aud-pair').scrollIntoView({ block: 'center' }); },
+  'aud-more'(value) { S.aud.more = value; renderAudience(); },
+  'aud-view'(value) { S.aud.view = value; renderAudience(`[data-action="aud-view"][data-value="${value}"]`); },
+  'aud-who'(value) { S.aud.who = value; renderAudience(`[data-action="aud-who"][data-value="${value}"]`); },
   'seismo-week'(value) { S.seismoWeek = Number(value); renderResults(); },
   'arch-focus'(value) { if (value) { S.archFocus = value; renderResults(); } },
   'ritmo-refresh'() {
@@ -3238,6 +3428,7 @@ document.addEventListener('input', (event) => {
       if (grid) { grid.innerHTML = cardsGridHtml(S.result); hydrateMcpImages(); }
     }
   }
+  if ('audAge' in el.dataset) { S.aud.age = AUD_AGES[Number(el.value)]; renderAudience('[data-aud-age]'); }
   if (el.dataset.sim) {
     const n = Number(el.value || 0);
     const safe = Number.isFinite(n) ? n : 0;
@@ -3293,7 +3484,7 @@ document.addEventListener('keydown', (event) => {
     const idx = STUDIO_TABS.indexOf(S.tab);
     if (event.key === 'ArrowRight') { event.preventDefault(); setTab(STUDIO_TABS[(idx + 1) % STUDIO_TABS.length]); return; }
     if (event.key === 'ArrowLeft') { event.preventDefault(); setTab(STUDIO_TABS[(idx - 1 + STUDIO_TABS.length) % STUDIO_TABS.length]); return; }
-    if (/^[1-6]$/.test(event.key)) { event.preventDefault(); setTab(STUDIO_TABS[Number(event.key) - 1]); return; }
+    if (/^[1-7]$/.test(event.key)) { event.preventDefault(); setTab(STUDIO_TABS[Number(event.key) - 1]); return; }
     if (event.key === '/') { event.preventDefault(); ACTIONS['search-expand'](); }
   }
 });

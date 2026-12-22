@@ -1574,7 +1574,8 @@ def test_studio_five_tabs_keyboard_collapse_and_grid_view(site, page_of):
     assert page.is_visible(".search-compact")
     assert _count(page, ".top-card") >= 1
 
-    for key, expected_tab in (("2", "ads"), ("3", "seismo"), ("4", "durata"), ("5", "structure"), ("6", "strategy"), ("1", "overview")):
+    for key, expected_tab in (("2", "ads"), ("3", "audience"), ("4", "seismo"), ("5", "durata"), ("6", "structure"),
+                              ("7", "strategy"), ("1", "overview")):
         page.keyboard.press(key)
         assert page.get_attribute(f"[data-action=rtab][data-value={expected_tab}]", "aria-selected") == "true"
 

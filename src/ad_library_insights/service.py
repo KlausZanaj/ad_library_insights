@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 from . import consumption, copy_analysis, details, media, rating, signals
 from .client import (AdLibraryClient, FetchResult, build_page_url, build_search_url,
                      normalise_country)
-from .lab import anomalie, durata, ritmo, struttura
+from .lab import anomalie, durata, pubblico, ritmo, struttura
 
 DEEP_CHOICES = (10, 20, 50)      # how many top ads to read reach for
 
@@ -82,6 +82,7 @@ def refresh_structure(result: dict, snapshots: list[dict] | None = None) -> None
         snapshots=snapshots,
     )
     result["anomalie"] = anomalie.select(ads, mode=mode)
+    result["pubblico"] = pubblico.analyze(ads, result.get("country"))
 
 
 async def research(client: AdLibraryClient, query: str, country: str, advertiser: str = "",
@@ -333,10 +334,11 @@ async def deepen(client: AdLibraryClient, result: dict, top_n: int = 10, frames:
             if outcome.get("video_meta"):
                 ad["video_meta"] = outcome["video_meta"]
         else:
-            # another ad of the same concept: only its reach figures are kept
+            # another ad of the same concept: its reach figures, and who it chose and reached
             ad.setdefault("card_reach", {})[card_id] = {
                 key: found["reach"].get(key) for key in ("available", "country", "country_reach", "eu_total",
                                                          "uk_total", "countries_reached")}
+            ad.setdefault("card_details", {})[card_id] = {"audience": found["audience"], "reach": found["reach"]}
     await asyncio.to_thread(media.save_ad_media, leads, client.media)
     if result.get("page", {}).get("logo_url") and result["page"].get("page_id"):
         result["page"]["logo_path"] = await asyncio.to_thread(
