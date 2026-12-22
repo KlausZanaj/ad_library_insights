@@ -43,7 +43,7 @@ def _compact_css(raw: str) -> str:
 
 
 # Texts of the screen that connects Claude Code, which the embedded page never draws.
-CONNECTION_TEXTS = re.compile(r"way\.|link\.(?!meta$|guide$)|how\.(?!next$|prev$)")
+CONNECTION_TEXTS = re.compile(r"way\.|link\.(?!meta$|guide$)|how\.|tut\.6\.|tut\.link$|look\.|wall\.note\.float")
 
 
 def _paired_strings(strings: dict) -> dict:
@@ -63,7 +63,7 @@ def _compact_js(raw: str) -> str:
 def build_studio_html(static_dir: Path | None = None) -> str:
     """Assemble the self-contained MCP App HTML document from web static assets."""
     root = Path(static_dir) if static_dir else STATIC_DIR
-    css = _STYLE_CLOSE.sub(r"<\\/\1", _compact_css((root / "app.css").read_text(encoding="utf-8")))
+    css = _STYLE_CLOSE.sub(r"<\\/\1", _compact_css(_WEB_ONLY.sub("", (root / "app.css").read_text(encoding="utf-8"))))
     strings_raw = json.loads((root / "strings.json").read_text(encoding="utf-8"))
     strings_json = json.dumps(_paired_strings(strings_raw), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     sdk_js = _SCRIPT_CLOSE.sub(r"<\\/\1", (root / "mcp_ext_apps.min.js").read_text(encoding="utf-8"))
@@ -93,6 +93,7 @@ def build_studio_html(static_dir: Path | None = None) -> str:
         '  </div>\n'
         '</header>\n'
         '<div id="wall" aria-hidden="true"></div>\n'
+        '<figure id="peek" aria-hidden="true"></figure>\n'
         '<section class="search" id="search"></section>\n'
         '<main class="page" id="results"></main>\n'
         '<div id="overlay"></div>\n'

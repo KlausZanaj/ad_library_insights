@@ -850,7 +850,8 @@ def _serve_link(page, status, mcp, hold=False):
 
 
 def _open_options(page):
-    page.click("[data-action=opts]")
+    page.click("[data-action=level-menu]")
+    page.click(".lmenu [data-action=opts]")
     page.wait_for_selector(".opts .lvl")
 
 
@@ -1009,32 +1010,128 @@ def _saved_ad(i, name, days):
     return {"name": name, "days": days, "active": True, "taken_at": "2026-11-16T10:00:00+00:00", "src": f"/media/{i}.jpg"}
 
 
-def test_page_opening_screen_hangs_saved_ads_larger_the_longer_they_ran(site, page_of):
-    page = page_of("it")
+def _hang(page, ads, look="lines"):
     page.wait_for_function("wallAds !== null")
-    page.evaluate("(ads) => { wallAds = ads; document.querySelector('#wall').dataset.plan = ''; renderWall(); }",
-                  [_saved_ad(i, f"Shop {i}", 500 - i) for i in range(80)])
-    sizes = page.evaluate("[...document.querySelectorAll('#wall button')].map((el) => Math.round(el.offsetWidth))")
-    assert len(sizes) > 20 and sizes == sorted(sizes, reverse=True) and len(set(sizes)) == 3
-    overlap = page.evaluate("""() => { const p = document.querySelector('.home').getBoundingClientRect();
-        return [...document.querySelectorAll('#wall button')].filter((el) => { const r = el.getBoundingClientRect();
-          return r.left < p.right - 1 && r.right > p.left + 1 && r.top < p.bottom - 1 && r.bottom > p.top + 1; }).length; }""")
-    assert overlap == 0                                                   # no picture under the question
+    page.evaluate("""([ads, look]) => { wallAds = ads; if (!ads.length) S.history = []; S.look = look;
+        document.querySelector('#wall').dataset.plan = ''; render(); }""", [ads, look])
+
+
+OVERLAP = """(shown) => { const parts = [...document.querySelectorAll('.kinds button, .home h1, .home .fields, .ask-get, .stage-row button, .stage-note')].map((el) => {
+      const range = document.createRange(); range.selectNodeContents(el); return el.matches('.fields') ? el.getBoundingClientRect() : range.getBoundingClientRect(); });
+    return [...document.querySelectorAll(shown)].filter((el) => { const r = el.getBoundingClientRect();
+      return parts.some((p) => p.width && r.left < p.right - 1 && r.right > p.left + 1 && r.top < p.bottom - 1 && r.bottom > p.top + 1); }).length; }"""
+
+
+def test_page_opening_lines_are_as_tall_as_the_days_an_ad_ran(site, page_of):
+    page = page_of("it")
+    _hang(page, [_saved_ad(i, f"Shop {i}", 500 - i * 5) for i in range(80)])
+    tall = page.evaluate("[...document.querySelectorAll('#wall button i')].map((el) => el.offsetHeight)")
+    assert len(tall) == 80 and tall == sorted(tall, reverse=True)
+    assert abs(tall[40] / tall[0] - 300 / 500) < .02                       # half as long on air, half as tall
+    assert page.evaluate(OVERLAP, "#wall button i") == 0
     page.fill("#search input[data-bind=company]", "shop 7")
     lit = page.evaluate("[...document.querySelectorAll('#wall .lit')].map((el) => wallAds[el.dataset.value].name)")
     assert lit and all(name.startswith("Shop 7") for name in lit)
-    assert "Shop 7: annuncio attivo da 493 giorni" in page.inner_text(".stage-note")
+    assert "Shop 7: annuncio attivo da 465 giorni" in page.inner_text(".stage-note")
+    assert page.get_attribute("#peek", "class") == "on"
     page.fill("#search input[data-bind=company]", "")
-    page.locator("#wall button").first.click()
+    assert page.get_attribute("#peek", "class") == ""
+    page.evaluate("document.querySelector('#wall button').click()")
     assert page.input_value("#search input[data-bind=company]") == "Shop 0"
 
 
-def test_page_opening_screen_without_saved_ads_shows_drawings_that_say_so(site, page_of):
+def test_page_opening_gallery_is_larger_the_longer_an_ad_ran_and_leaves_the_field_clear(site, page_of):
+    page = page_of("it")
+    _hang(page, [_saved_ad(i, f"Shop {i}", 500 - i) for i in range(80)], "float")
+    for width, height in ((1920, 1080), (1280, 720), (1024, 768), (390, 844), (1440, 900)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("(w) => document.querySelector('#wall').dataset.plan.startsWith(`float,${w},`)", arg=width)
+        page.wait_for_function("document.getAnimations().every((a) => a.playState !== 'running')")
+        assert page.evaluate(OVERLAP, "#wall button") == 0, (width, height)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, height)
+    sizes = page.evaluate("[...document.querySelectorAll('#wall button')].map((el) => el.offsetWidth)")
+    assert 8 <= len(sizes) <= 14 and sizes == sorted(sizes, reverse=True)
+    page.click("#look [data-value=lines]")
+    assert page.evaluate("localStorage.getItem('look')") == "lines" and _count(page, "#wall button i") == 80
+
+
+def test_page_opening_screen_without_saved_ads_never_passes_drawings_off_as_data(site, page_of):
+    page = page_of("it")
+    _hang(page, [])
+    assert _count(page, "#wall i") > 20 and _count(page, "#wall button") == 0
+    assert "Dopo la prima ricerca" in page.inner_text(".stage-note")
+    _hang(page, [], "float")
+    assert _count(page, "#wall svg") > 8 and "Disegni di esempio" in page.inner_text(".stage-note")
+
+
+def test_page_search_opens_the_lines_into_pictures_and_shows_progress(site, page_of):
+    page = page_of("it")
+    _hang(page, [_saved_ad(i, f"Shop {i}", 500 - i) for i in range(80)])
+    page.evaluate("""() => { S.company = 'Shop'; S.job = { status: 'running', phase: 'details', detail: { done: 5, total: 50 }, params: { mode: 'company' } }; render(); }""")
+    few = page.evaluate("[document.querySelectorAll('#wall img').length, document.querySelectorAll('#wall .lit').length]")
+    page.evaluate("S.job.detail.done = 45; updateProgress()")
+    assert few[0] > 20 and 0 < few[1] < _count(page, "#wall .lit") < few[0]
+    assert page.inner_text(".live-stepper h2") == "Shop" and _count(page, "#search .home") == 0
+
+
+def test_page_level_menu_sits_beside_the_country_and_explains_each_level(site, page_of):
+    page = page_of("it")
+    page.wait_for_selector(".ask-level")
+    before = page.locator("#search .fields").bounding_box()["y"]
+    page.click(".ask-level")
+    assert _count(page, ".lmenu [role=menuitemradio]") == 3
+    assert page.locator("#search .fields").bounding_box()["y"] == before      # opening the menu moves nothing
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    assert "Livello 2" in page.inner_text(".ask-level") and "rapporto" in page.inner_text(".ask-get")
+    assert _count(page, ".lmenu") == 0
+    page.click(".ask-level")
+    page.click(".pick-help[data-value=plan]")
+    assert page.get_attribute(".g-pick [data-value=plan]", "aria-pressed") == "true"
+    page.click(".g-level [data-action=guide-use]")
+    assert _count(page, ".dialog") == 0 and "Livello 3" in page.inner_text(".ask-level")
+    assert _count(page, ".ask-get [data-action=project]") == 1                # what level 3 still needs
+    page.click(".kinds [data-value=compare]")
+    assert _count(page, ".ask-level") == 0 and _count(page, ".ask-names input") == 2
+    groups = page.evaluate("[...document.querySelectorAll('#search optgroup')].map((el) => [el.children.length, Boolean(el.querySelector('[value=IT]'))])")
+    assert groups[0] == [28, True] and groups[1][0] > 180 and not groups[1][1]
+
+
+def test_page_several_pages_with_one_name_are_chosen_on_the_opening_screen(site, page_of):
     page = page_of("it")
     page.wait_for_function("wallAds !== null")
-    page.evaluate("() => { wallAds = []; S.history = []; document.querySelector('#wall').dataset.plan = ''; render(); }")
-    assert _count(page, "#wall svg") > 20 and _count(page, "#wall button") == 0
-    assert "Disegni di esempio" in page.inner_text(".stage-note")
+    found = {"pages": [{"page_id": "1", "name": "Shop <b>", "category": "Retail", "followers": 1200, "instagram": "shop"},
+                       {"page_id": "2", "name": "Shop B", "category": "Retail", "followers": 10}], "suggested_page_id": "1"}
+    page.evaluate("(found) => { S.company = 'Shop'; S.pages = found; render(); }", found)
+    assert page.inner_text("#search h1") == "Quale Shop?" and _count(page, ".choose button") == 2
+    assert "Shop <b>" in page.inner_text(".choose") and _count(page, ".choose em") == 1
+    page.click("[data-action=choose-back]")
+    assert page.input_value("#search input[data-bind=company]") == "Shop"
+
+
+def test_page_guide_covers_every_step_in_both_languages_and_fits_a_phone(site, page_of):
+    for lang in ("it", "en"):
+        page = page_of(lang)
+        page.wait_for_selector("#tut-btn")
+        page.click("#tut-btn")
+        assert _count(page, ".guide section[id^=g-]") == 7 and _count(page, ".g-nav a") == 7
+        assert "tut." not in page.inner_text(".guide")
+        page.click("[data-action=guide-join]")
+        page.set_viewport_size({"width": 390, "height": 800})
+        assert page.evaluate("document.querySelector('.guide').scrollWidth <= 390")
+        page.click(".g-bar [data-value='2']")
+        assert _count(page, ".g-words > div") == 12
+        page.click(".g-bar [data-value='3']")
+        assert _count(page, ".g-words > div") == 4
+        page.keyboard.press("Escape")
+        assert _count(page, ".guide") == 0 and page.evaluate("document.body.classList.contains('reading')") is False
+
+
+def test_guide_promises_no_proof_from_how_long_an_ad_ran():
+    strings = json.loads((STATIC / "strings.json").read_text(encoding="utf-8"))
+    for lang, words in (("it", ("indizio", "prova")), ("en", ("sign", "proof"))):
+        for key in ("kpi.3.d", "tut.limit.works.d"):
+            assert all(word in strings[lang][key] for word in words), (lang, key)
 
 
 def test_page_start_is_one_click_away_from_a_result(site, page_of):
@@ -1244,7 +1341,7 @@ def test_page_level3_prova_prima_di_spendere_updates_live_and_saves_optional_cos
     assert "1.06" in en_text and "Skeptical jury" in en_text
 
     # Save project card with optional real costs and verify persistence
-    page.click("[data-action=project]")
+    page.click(".opts [data-action=project]")
     page.wait_for_selector(".proj-extra")
     page.fill("[data-pf=product]", "Test Item")
     page.fill("[data-pf=price]", "100")
@@ -1257,7 +1354,7 @@ def test_page_level3_prova_prima_di_spendere_updates_live_and_saves_optional_cos
     page.click("[data-action=save-project]")
     page.wait_for_function("S.project && S.project.shipping_cost === 5")
 
-    page.click("[data-action=project]")
+    page.click(".opts [data-action=project]")
     page.wait_for_selector(".proj-extra[open]")
     assert page.input_value("[data-pf=shipping_cost]") == "5"
     assert page.input_value("[data-pf=return_rate_pct]") == "10"
@@ -1851,7 +1948,7 @@ def test_mode_switch_from_compare_never_blanks_company_or_keyword_and_guard_regr
     assert page.locator("#results").inner_text().strip() == ""
 
     # 4. Switch back -> Compare: comparison sheet restores cleanly
-    page.click("[data-action=mode][data-value=compare]")
+    page.click(".kinds [data-value=compare]")
     assert page.locator(".cmphead").is_visible()
 
     # 5. Load a Company result and test #tbl-q Enter, .help-pop click, unknown ad ID scrim, and Tab 6 simulator sync

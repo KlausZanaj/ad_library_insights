@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ad Library Insights — Studio</title>
 <script>try{const t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;}catch(e){}</script>
-<link rel="stylesheet" href="/static/app.css?v=23">
+<link rel="stylesheet" href="/static/app.css?v=24">
 </head>
 <body>
 <header class="topbar">
@@ -14,14 +14,16 @@
     <nav class="modes" id="modes" aria-label="Mode"></nav>
     <span id="conn-pill"></span>
     <button class="btn quiet small top-tut" id="tut-btn" data-action="tutorial"></button>
+    <div class="switch" id="look" role="group"></div>
     <div class="switch" id="lang" role="group"></div>
     <div class="switch" id="theme" role="group"></div>
   </div>
 </header>
 <div id="wall" aria-hidden="true"></div>
+<figure id="peek" aria-hidden="true"></figure>
 <section class="search" id="search"></section>
 <main class="page" id="results"></main>
 <div id="overlay"></div>
-<script src="/static/app.js?v=23"></script>
+<script src="/static/app.js?v=24"></script>
 </body>
 </html>
