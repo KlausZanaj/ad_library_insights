@@ -1,14 +1,15 @@
 ---
 name: competitor-analysis
 metadata:
-  version: "1.3.0"
+  version: "2.0.0"
   category: AdvertisingResearch
 description: >-
-  Explains why a competitor gets the reach it gets on Meta, from its own ads:
-  copy, creative, reach and audience, testing and destinations. Use when
-  someone asks why a company's ads work, what its ads have in common, or wants
-  the Analysis level of Ad Library Insights. Needs the Ad Library Insights MCP
-  server (estimate_consumption, prepare_analysis, find_advertiser_pages,
+  Finds what a competitor does differently from the others in its Meta ads,
+  counted and tested by code, then reads its copy, creative, reach and testing.
+  Use when someone asks what sets a company's ads apart, what its ads have in
+  common, what to take from them, or wants the Analysis level of Ad Library
+  Insights. Needs the Ad Library Insights MCP server (find_advertiser_pages,
+  find_differences, count_promises, estimate_consumption, prepare_analysis,
   check_report). Runs four specialist sub-agents where the client supports them
   and a single pass otherwise. Skip for a plain list of ads (use
   ad-library-research) and for a plan for the user's own product (use
@@ -17,9 +18,10 @@ description: >-
 
 # Competitor Analysis
 
-The program collects the data with plain code. This skill is the reading: four
-specialists look at one slice each, then you join their findings into one
-answer backed by evidence. A summary that would fit any advertiser is a failed
+The program collects the data and counts the differences with plain code. This
+skill is the reading: what sets the company apart first, then four specialists
+look at one slice each, and you join their findings into one answer backed by
+evidence. A summary that would fit any advertiser is a failed
 analysis.
 
 ## Workflow
@@ -28,7 +30,18 @@ analysis.
     country. For a company, call `find_advertiser_pages`; if several pages
     share the name, show them and let the user pick. Do not guess the page.
 
-2.  **Show what it will use and get a yes.** Call `estimate_consumption` with
+2.  **Compare it with its competitors** (companies only). A fact such as "it
+    offers discounts" says little when everyone does. Ask the user for one to
+    four competitors; propose names when you know the market, but let them
+    choose. Call `find_differences`. Then read the promises blind: classify
+    every text of the returned sheet, without trying to guess who wrote it,
+    and pass the labels to `count_promises`. If it answers `inconsistent` or
+    `incomplete`, read the sheet again; never adjust labels to get a result.
+    Report only rows with a status. If nothing is solid, say so: "in what can
+    be counted, it does what the others do" is an answer. The comparison is
+    added to the pack of the next steps by itself.
+
+3.  **Show what it will use and get a yes.** Call `estimate_consumption` with
     level `analysis`, the number of ads (10, 20 or 50) and whether video
     stills are wanted. That number is how many of the most shown concepts
     are read (a concept is one text with every ad that carries it). The
@@ -43,14 +56,14 @@ analysis.
     credits, so promise no percentage. Offer the cheaper setting (fewer ads,
     no stills). Continue only when they confirm.
 
-3.  **Collect.** Call `prepare_analysis` with level `analysis`. It writes a
+4.  **Collect.** Call `prepare_analysis` with level `analysis`. It writes a
     pack and returns its folder. Inside: `brief.md`, `overview.md`, one data
     file per specialist, `manifest.json` and, when stills were asked for, the
     pictures in the folder `frames`. Do not paste the files into the
     conversation; pass the folder path on. If the call returns no pack, tell
     the user what it says and stop.
 
-4.  **Read `overview.md` yourself.** It is short. It says how the rating
+5.  **Read `overview.md` yourself.** It is short. It says how the rating
     works, what each verdict means, the list of ad types, and what limits this
     pack. Three lines change how everything else is read:
 
@@ -61,7 +74,7 @@ analysis.
     -   `do not show the words searched`: a keyword search brought back ads
         that may be off topic.
 
-5.  **Read through four lenses.**
+6.  **Read through four lenses.**
 
     | Lens | Sub-agent | File | Returns |
     |---|---|---|---|
@@ -78,19 +91,22 @@ analysis.
     -   **Without sub-agents:** read `brief.md` and follow it. It holds the
         same four passes and the data in one text.
 
-6.  **Join the findings.** Follow the
+7.  **Join the findings.** Follow the
     [template](references/analysis-template.md).
 
-    -   Lead with the answer, then the causes ordered by weight.
+    -   Lead with what the company does differently, with the two shares, then
+        what goes with its most pushed ads, ordered by weight.
+    -   What goes together with a wide reach is not its cause. Write "goes
+        with", never "because of": the program cannot see budgets or sales.
     -   A fact two specialists confirm (the same hook in the copy that holds
         and in the start still of the most reached video) weighs more than
-        one seen through a single lens. Next to each cause write which
+        one seen through a single lens. Next to each finding write which
         lenses confirm it. A fact seen through one lens stays, marked as such.
     -   Give every ad one type. When copy and creative disagree, the picture
         decides if it was looked at; otherwise keep the type from the text
         and mark it "to confirm".
-    -   **Strict grounding:** every cause must cite an ad id returned by a
-        specialist or written in the pack; never invent a cause or fill a gap
+    -   **Strict grounding:** every finding must cite an ad id returned by a
+        specialist or written in the pack; never invent a finding or fill a gap
         without pack evidence. Keep the template's single Strength (high,
         medium, low) and Confirmed by label system—do not add extra scoring
         layers.
@@ -106,7 +122,7 @@ analysis.
         reach), and put the open contradiction under "To test or verify, in
         order".
 
-7.  **Check the answer against the pack before delivering.**
+8.  **Check the answer against the pack before delivering.**
 
     -   Every number in the answer is written in a file of the pack, with
         the same meaning: people reached in the country searched are not the
@@ -126,7 +142,7 @@ analysis.
     -   A figure that is the same for every ad (a share of 0% or 100% over
         all the texts, one audience on every ad) describes the advertiser.
         It does not tell strong ads from weak ones, so it never makes a
-        cause High: write it as a description and say so.
+        finding High: write it as a description and say so.
     -   "No text in a language" is said among the texts whose language was
         recognised, with the number of ads `not recognised` next to it.
     -   "Recent" and "old" are named with their age band and its figures; a
@@ -139,7 +155,7 @@ analysis.
         non-blocking, so fix any real unknown ad id, too-recent winner slip,
         unmeasured survival percentage or competitor spend claim it flags.
 
-8.  **State the limits** as the template asks, then stop. Offer the plan
+9.  **State the limits** as the template asks, then stop. Offer the plan
     (`competitor-plan`) only if the user has a product of their own to apply
     this to.
 

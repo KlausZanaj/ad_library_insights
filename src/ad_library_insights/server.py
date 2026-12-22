@@ -9,7 +9,8 @@ from pathlib import Path
 
 from fastmcp import FastMCP
 
-from . import breakeven, briefs, compare, consumption, history, mcp_app, media, project, report, service, video
+from . import (breakeven, briefs, compare, confronto, consumption, history, mcp_app, media, project, prossima, quaderno,
+               report, service, video)
 from .client import AdLibraryClient, default_client, normalise_country
 from .lab import audit, precheck, ritmo
 
@@ -29,7 +30,10 @@ mcp = FastMCP(
         "exists for commercial ads: longevity is a proxy, say so when reporting. Searches are "
         "saved locally and what_changed compares the last two of the same keyword or page. For an "
         "Analysis or Plan, show estimate_consumption first, then prepare_analysis writes the data as "
-        "files, one per specialist; a Plan needs the project card (get_project, save_project). Single video "
+        "files, one per specialist; a Plan needs the project card (get_project, save_project). "
+        "find_differences says what a page does that its competitors do not, counted and tested by code; "
+        "plan_test and read_test size the user's next test and read its results: use their figures as they "
+        "are, never your own. Single video "
         "ads can be inspected on demand with inspect_video (one ad_id per call). Pages are "
         "cached for six hours and requests are spaced out, so a call can take a few minutes. "
         "Call open_studio to open the interactive 6-tab Ad Library Studio UI."
@@ -312,17 +316,21 @@ def estimate_consumption(level: str, ads: int = 10, frames: bool = False) -> dic
 
 @mcp.tool(meta=mcp_app.MODEL_AND_APP_META)
 def get_project() -> dict:
-    """The user's saved project card (product, price, cost, market, goal, main problem).
+    """The user's saved project card (what they sell, what a sale leaves, market, test budget).
 
     The Plan level is written for this project. If "project" is null, ask the user
-    for the six fields once and store them with save_project before preparing a plan.
+    for what save_project needs once and store it with save_project before preparing a plan.
     """
     return {"ok": True, "project": project.load()}
 
 
 @mcp.tool(meta=mcp_app.MODEL_AND_APP_META)
-def save_project(product: str, price: float, product_cost: float, market: str, goal: str,
-                 main_problem: str, vat_pct: float | None = None,
+def save_project(product: str, market: str, price: float | None = None, product_cost: float | None = None,
+                 goal: str = "", main_problem: str = "", kind: str = "product",
+                 customer_value: float | None = None, close_rate_pct: float | None = None,
+                 monthly_margin: float | None = None, months: float | None = None,
+                 test_budget: float | None = None, make_cost: float | None = None, follow: float | None = None,
+                 vat_pct: float | None = None,
                  shipping_cost: float | None = None, payment_fee_pct: float | None = None,
                  payment_fee_fixed: float | None = None, return_rate_pct: float | None = None,
                  other_costs: float | None = None, ad_fee_pct: float | None = None) -> dict:
@@ -330,11 +338,17 @@ def save_project(product: str, price: float, product_cost: float, market: str, g
 
     Args:
         product: what the user sells.
-        price: selling price.
-        product_cost: cost of the product per order.
         market: two-letter ISO code of the country they sell in.
-        goal: what they want to reach.
-        main_problem: e.g. high cost per purchase, too few creatives, low reach.
+        kind: product (sold online) | contact (contacts that become customers) | subscription.
+        price, product_cost: for a product, selling price and cost per order.
+        customer_value, close_rate_pct: for contacts, what a new customer leaves and the share of
+            contacts that become customers.
+        monthly_margin, months: for a subscription, what a subscriber leaves each month and how long
+            they stay; add close_rate_pct when the ads collect contacts.
+        test_budget, make_cost, follow: money for the next test, cost of making one ad, and what will
+            be spent afterwards on the best ad.
+        goal: optional, what they want to reach.
+        main_problem: optional, e.g. high cost per purchase, too few creatives, low reach.
         vat_pct: optional VAT percentage included in price.
         shipping_cost: optional per-order shipping cost.
         payment_fee_pct: optional payment gateway percentage fee.
@@ -345,14 +359,22 @@ def save_project(product: str, price: float, product_cost: float, market: str, g
     """
     existing = project.load() or {}
     payload: dict = {
+        "kind": kind,
         "product": product,
-        "price": price,
-        "product_cost": product_cost,
         "market": market,
         "goal": goal,
         "main_problem": main_problem,
     }
     optional = {
+        "price": price,
+        "product_cost": product_cost,
+        "customer_value": customer_value,
+        "close_rate_pct": close_rate_pct,
+        "monthly_margin": monthly_margin,
+        "months": months,
+        "test_budget": test_budget,
+        "make_cost": make_cost,
+        "follow": follow,
         "vat_pct": vat_pct,
         "shipping_cost": shipping_cost,
         "payment_fee_pct": payment_fee_pct,
@@ -369,7 +391,7 @@ def save_project(product: str, price: float, product_cost: float, market: str, g
     card, errors = project.save(payload)
     if errors:
         return {"ok": False, "errors": errors}
-    return {"ok": True, "project": card, "numbers": briefs.test_numbers(card)}
+    return {"ok": True, "project": card, "numbers": briefs.test_numbers(card, known=quaderno.learned())}
 
 
 @mcp.tool
@@ -382,7 +404,8 @@ async def prepare_analysis(country: str, level: str = "analysis", page_id: str =
     (query), reach and audience of the top `ads`, thumbnails, and with `frames` three
     stills per video. The result is a folder with brief.md (everything in one text,
     for a single pass) and one data file per specialist: overview, copy, creative,
-    reach, testing, plus project for a plan. Read only the files a task needs.
+    reach, testing, plus project for a plan and differences when find_differences was
+    called for the page before. Read only the files a task needs.
 
     A plan needs the project card (see get_project): without it this returns
     outcome "project_required" and writes nothing.
@@ -403,8 +426,8 @@ async def prepare_analysis(country: str, level: str = "analysis", page_id: str =
     card = project.load()
     if level == "plan" and not card:
         return {"ok": False, "outcome": "project_required",
-                "note": "Ask the user for product, price, product cost, market, goal and main problem, "
-                        "store them with save_project, then call this again."}
+                "note": "Ask the user what they sell, what one sale or customer leaves them, the market and "
+                        "the money for the test, store them with save_project, then call this again."}
     try:
         if page_id:
             if active_status not in ("active", "inactive", "all"):
@@ -417,13 +440,111 @@ async def prepare_analysis(country: str, level: str = "analysis", page_id: str =
         if not result.get("ads"):
             return {k: v for k, v in result.items() if k != "ads"}
         await _deepen(result, ads, frames, use_cache)
-        made = briefs.prepare(level, result, ads, frames, card, language)
+        compared = confronto.Companies().report(result["country"], page_id) if page_id.isdigit() else None
+        made = briefs.prepare(level, result, ads, frames, card, language, differences=compared,
+                              known=quaderno.learned())
     except ValueError as exc:
         return {"ok": False, "error": str(exc)}
     made.pop("text")
     return {"ok": True, "subject": result.get("page", {}).get("name") or result.get("query"),
             "country": result["country"], **made,
             "reach_read": result.get("deep", {}).get("with_reach", 0)}
+
+
+@mcp.tool
+async def find_differences(country: str, page_id: str, rival_page_ids: list[str], blind_sheet: bool = True,
+                           use_cache: bool = True) -> dict:
+    """What a page does in its ads that its competitors do not, counted and tested by code.
+
+    Loads the recent ads (active and ended) of the page and of one to four competitors, one
+    page load each, and compares eleven traits of the texts and formats. `rows` with status
+    "more" or "less" are solid differences (exact test on families of texts, corrected for
+    all the traits checked, same direction against every competitor); "common" is what
+    everyone does, "free" what nobody does. A row with no status is not a difference: do not
+    report it as one. Nothing here proves that a trait sells.
+
+    With `blind_sheet` the result also carries `sheet`: the texts shuffled and without names,
+    to classify by promise. Classify them without trying to guess who wrote them, then pass
+    the labels to count_promises.
+
+    Args:
+        rival_page_ids: numeric ids of one to four competitors, from find_advertiser_pages. The
+            user chooses them: propose names, do not decide alone.
+    """
+    try:
+        asked = confronto.request({"country": country, "page_id": page_id, "rivals": rival_page_ids})
+        store = confronto.Companies()
+        found, _ = await confronto.compare(_get_client(), store, asked["country"], asked["page_id"], asked["rivals"],
+                                           use_cache=use_cache)
+        if not found["measurable"]:
+            return {"ok": False, **found}
+        sheet = confronto.blind_sheet(store, asked["country"], asked["page_id"])[1] if blind_sheet else None
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, **found, "table": confronto.markdown(found), "sheet": sheet}
+
+
+@mcp.tool
+def count_promises(country: str, page_id: str, labels: dict) -> dict:
+    """Count the promises read on the blind sheet of find_differences and test the differences.
+
+    Refused when more than a tenth of the texts is missing, or when the texts that appear twice
+    got different answers too often: read them again with more care, do not adjust the labels.
+
+    Args:
+        labels: every code of the sheet with one promise, or two of equal weight, for example
+            {"T001": ["save_money"], "T002": ["none"]}.
+    """
+    try:
+        found = confronto.add_promises(confronto.Companies(), country, page_id, labels)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": found["measurable"], **found}
+
+
+@mcp.tool
+def plan_test(budget: float | None = None, make_cost: float | None = None, follow: float | None = None,
+              ads: list[dict] | None = None, name: str = "", save: bool = False) -> dict:
+    """The user's next test: how many ads, how much each, when to stop, the money at risk.
+
+    Works on the saved project card (save_project). The number of ads is the smallest whose
+    expected gain is within five percent of the best. Report the figures as they are, with their
+    two assumptions, and say that they are estimates. "enough": false means that the budget
+    cannot compare two ads: give the minimum.
+
+    Args:
+        budget, make_cost, follow: replace the figures of the card for this call.
+        ads: with save, what each ad tries: {"name": str, "changes": str}.
+        save: write the test in the user's notebook, so that read_test can read its results.
+    """
+    card = project.load()
+    if not card:
+        return {"ok": False, "outcome": "project_required", "note": "Call save_project first."}
+    given = {"test_budget": budget, "make_cost": make_cost, "follow": follow}
+    card = {**card, **{key: value for key, value in given.items() if value is not None}}
+    return prossima.start(card, ads, name) if save else prossima.preview(card)
+
+
+@mcp.tool
+def read_test(test_id: str = "", ads: list[dict] | None = None, csv_path: str = "") -> dict:
+    """Read the results of a planned test: raise, wait or stop, ad by ad, with the odds.
+
+    Called without arguments it lists the saved tests. "beats" is the chance that an ad really
+    stays under the most a result may cost, "best" the chance that it is the best of the group.
+    The figures are stored and, after enough results, replace the general assumptions of
+    plan_test with the user's own.
+
+    Args:
+        ads: rows like {"name": str, "spend": number, "results": number, "add_to_cart": number}.
+        csv_path: alternatively, an Ads Manager CSV export to read the rows from.
+    """
+    try:
+        if not test_id:
+            return prossima.notebook()
+        text = Path(csv_path).read_text(encoding="utf-8-sig") if csv_path else ""
+        return prossima.finish(test_id, ads, text)
+    except (ValueError, TypeError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 @mcp.tool(meta=mcp_app.MODEL_AND_APP_META)
@@ -703,6 +824,22 @@ async def app_studio_action(action: str, payload: dict | None = None) -> dict:
         if action == "save_project":
             card, errors = project.save(data)
             return {"ok": not errors, "errors": errors, "project": card}
+        if action == "rivals":
+            return confronto.choices(confronto.Companies(), history.History(), normalise_country(data.get("country") or ""),
+                                     str(data.get("page_id") or ""))
+        if action == "differences":
+            asked = confronto.request(data)
+            found, _ = await confronto.compare(client, confronto.Companies(), asked["country"], asked["page_id"],
+                                               asked["rivals"], use_cache=not asked["fresh"])
+            return {"ok": True, **found}
+        if action == "test_plan":
+            return prossima.preview(data.get("card") or {})
+        if action == "tests":
+            return prossima.notebook()
+        if action == "add_test":
+            return prossima.start(data.get("card") or {}, data.get("ads") or [], str(data.get("name") or ""))
+        if action == "test_results":
+            return prossima.finish(str(data.get("id") or ""), data.get("rows") or [], str(data.get("csv") or ""))
         if action == "changes":
             key = str(data.get("key") or "")
             found = history.History().changes(key)

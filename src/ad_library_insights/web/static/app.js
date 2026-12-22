@@ -37,12 +37,12 @@ const S = {
   project: null, overlay: null, estimate: null, pending: null,
   history: null, news: null, sort: 'score', filter: 'all', tableQuery: '',
   tab: 'overview', adsView: 'table', stratLevel: 'analysis', stratNeedProject: false,
-  seismoWeek: null, archFocus: 'copy', aud: null,
+  seismoWeek: null, aud: null,
   searchExpandedManual: false, home: false, opts: false, pick: false, deepTimes: {}, still: false, wayOpen: null, wayHint: false, mcpSent: false,
   aiJob: null, aiElapsed: 0, aiCopied: false, videoInspect: {},
   durataWindow: 90, durataBusy: false, durataError: false, durataCancelSeq: 0, durataElapsed: 0,
   searchSeq: 0, aiSeq: 0, newsSeq: 0, estSeq: 0,
-  simPrice: null, simCost: null, simVat: null, simShip: null, simFeePct: null, simRetPct: null, simItFee: null,
+  df: null, tp: null, ideas: [], aiUse: {},
   cmpCopied: false,
   link: { quick: null, mcp: 'checking', running: false, result: null, error: null, test: null, copy: null, hint: false },
 };
@@ -294,7 +294,11 @@ async function _mcpRoute(path, options = {}) {
     return { level: lvl, uses_assistant: true, ads, images: fr ? Math.min(ads, 10) * 3 : 0, tokens, band, concepts: ads, ceiling: ads * 2, seconds: ads * 4 + (fr ? 15 : 0) };
   }
   if (url.pathname === '/api/project' && options.method === 'PUT') return mcpCall('save_project', body);
-  if (url.pathname === '/api/precheck') return mcpCall('precheck', body);
+  if (url.pathname === '/api/rivals') return mcpCall('rivals', Object.fromEntries(url.searchParams));
+  if (url.pathname === '/api/differences') return { status: 'done', result: await mcpCall('differences', body) };
+  if (url.pathname === '/api/tests/plan') return mcpCall('test_plan', body);
+  if (url.pathname === '/api/tests') return mcpCall(options.method === 'POST' ? 'add_test' : 'tests', body);
+  if (url.pathname.startsWith('/api/tests/')) return mcpCall('test_results', { ...body, id: url.pathname.split('/')[3] });
   if (url.pathname === '/api/durata') return { id: 'mcp-durata', status: 'done', result: await mcpCall('durata', body) };
   if (url.pathname === '/api/video/inspect') return mcpCall('video_inspect', body);
   if (url.pathname === '/api/history') return { subjects: (await mcpCall('state')).subjects || [] };
@@ -357,10 +361,6 @@ const WITH_REACH = 'AT BE BG CY CZ DE DK EE ES FI FR GB GR HR HU IE IT LT LU LV 
 const NO_ONE = 'AQ BV GS HM IO TF UM'.split(' ');
 function setCountry(value) {
   S.country = value;
-  if (S.simItFee !== null) return;
-  const italian = ((S.project && S.project.market) || homeMarket()) === 'IT', checks = document.querySelectorAll('[data-sim-check="itFee"]');
-  checks.forEach((el) => { el.checked = italian; });
-  if (checks.length) updateSimDom();
 }
 function countryOptions(selected) {
   const rows = (codes) => codes.map((code) => [region(code), code]).sort((a, b) => a[0].localeCompare(b[0], S.lang))
@@ -587,21 +587,16 @@ function optionsHtml(locked) {
     <span>${esc(t('deep.before'))}</span>
     <div class="switch" role="group">${toggle('deep', S.deepChoices, S.deep, String)}</div>
     <span>${esc(t('deep.after'))}${S.estimate && S.estimate.seconds ? ` · ${esc(t('deep.time', { time: dur(S.estimate.seconds) }))}` : ''}</span>
-    <span class="gap"></span>
-    ${S.level === 'analysis' ? '' : `<span class="proj-pill${S.level === 'plan' ? ' active' : ''}"><span>${esc(t('project.label'))}:</span> <button class="linklike" data-action="project">${esc(S.project
-      ? t('project.saved', { product: S.project.product, price: num(S.project.price) }) : t('project.missing'))}</button></span>`}
   </div>
   <div class="levels-head"><h2>${esc(t('lv.title'))}</h2><p>${esc(t('lv.sub'))}</p></div>
-  <div class="levels">${levelRows(locked)}</div>
+  <div class="levels">${levelRows()}</div>
   ${IS_MCP_APP ? '' : `<details class="way" ${S.wayOpen ?? S.level !== 'data' ? 'open' : ''}><summary><h2 class="way-title">${esc(t('way.title'))}</h2><p class="way-lead">${esc(t('way.lead'))}</p></summary><section id="way"></section></details>`}</aside>`;
 }
 /* What the chosen level gives back, in one sentence, with the one thing it still needs. */
 function askGetHtml() {
   if (S.mode === 'compare') return esc(t('ask.get.compare'));
   const time = S.estimate && S.estimate.seconds ? ` ${esc(t('ask.time', { time: about(S.estimate.seconds) }))}` : '';
-  const ready = linkReady();
-  const need = S.level === 'plan' && !S.project ? `<button type="button" class="linklike" data-action="project">${esc(t('ask.need.project'))}</button>`
-    : S.level !== 'data' && !IS_MCP_APP && !ready ? `<button type="button" class="linklike" data-action="conn-open">${esc(t('ask.need.link'))}</button>` : '';
+  const need = S.level === 'plan' ? `<button type="button" class="linklike" data-action="project">${esc(t(S.project ? 'ask.see.project' : 'ask.need.project'))}</button>` : '';
   return `${esc(t(`ask.get.${S.level}`))}${time} ${need}`;
 }
 const about = (seconds) => t(seconds < 90 ? 'time.one' : 'time.some', { n: num(Math.round(seconds / 60)) });
@@ -614,8 +609,8 @@ function deepMenu() {
 /* Three questions side by side: what a level answers, a drawing of what comes back, when it is the right one, what it needs. */
 function levelArt(level) {
   const inside = level === 'data' ? [[5, 132, 96], [7, 104, 81], [4, 74, 66], [1, 44, 48]].map(([art, w, score], i) => `${wallDrawing(art, `x="0" y="${i * 26}" width="22" height="22"`)}<rect class="t" x="32" y="${i * 26 + 7}" width="140" height="8" rx="2"/><rect class="${i ? 'm' : 'a'} grow" style="--i:${i}" x="32" y="${i * 26 + 7}" width="${w}" height="8" rx="2"/><text x="182" y="${i * 26 + 15}">${score}</text>`).join('')
-    : level === 'analysis' ? `${wallDrawing(5, 'x="0" y="6" width="88" height="88"')}${['copy', 'image', 'people', 'test'].map((k, i) => `<g class="show" style="--i:${i}"><path d="M${[60, 78, 78, 60][i]} ${[24, 42, 62, 80][i]}L112 ${13 + i * 25}"/><circle cx="${[60, 78, 78, 60][i]}" cy="${[24, 42, 62, 80][i]}" r="3.5"/><text x="118" y="${17 + i * 25}">${esc(t(`lv.see.${k}`))}</text></g>`).join('')}`
-      : `${[0, 7, 4, 6, 1].map((art, i) => `<g class="show" style="--i:${i}">${wallDrawing(art, `x="${i * 42}" y="${i % 2 ? 0 : 8}" width="34" height="34"`)}</g>`).join('')}<rect class="t" x="0" y="70" width="202" height="8" rx="2"/><rect class="a grow" style="--i:3" x="0" y="70" width="138" height="8" rx="2"/><path class="stop" d="M138 60v28"/><text x="0" y="98">${esc(t('lv.see.spend'))}</text><text x="144" y="98">${esc(t('lv.see.stop'))}</text>`;
+    : level === 'analysis' ? [[86, 30], [22, 58], [68, 34]].map(([mine, other], i) => `<rect class="t" x="0" y="${16 + i * 34}" width="202" height="2"/><circle class="ring show" style="--i:${i}" cx="${other * 2}" cy="${17 + i * 34}" r="6"/><circle class="show" style="--i:${i + 1}" cx="${mine * 2}" cy="${17 + i * 34}" r="8"/>`).join('')
+      : `${Array.from({ length: 100 }, (_, i) => `<rect class="${i < 38 ? 'm' : 't'}" x="${i % 20 * 10.2}" y="${Math.floor(i / 20) * 10.2}" width="7.500" height="7.500" rx="1.500"/>`).join('')}<rect class="t" x="0" y="72" width="202" height="8" rx="2"/><rect class="a grow" style="--i:3" x="0" y="72" width="138" height="8" rx="2"/><path class="stop" d="M138 62v28"/>`;
   return `<svg class="lv-art" viewBox="0 0 206 104" aria-hidden="true">${inside}</svg>`;
 }
 /* end web only */
@@ -623,10 +618,9 @@ function levelArt(level) {
 const countryField = (locked) => (IS_MCP_APP ? `<label class="field"><span>${esc(t('field.country'))}</span><select data-bind="country" ${locked ? 'disabled' : ''}><option value="EU">${esc(t('country.eu'))}</option>${countryOptions(S.country)}</select></label>`
   : `<div class="pick-wrap wide"><button type="button" class="ask-country" data-action="country-menu" aria-label="${esc(`${t('field.country')}: ${region(S.country)}`)}" aria-haspopup="dialog" aria-expanded="${S.pick === 'country'}" ${locked ? 'disabled' : ''}>${S.country === 'EU' ? FLAGS : ''}${esc(region(S.country))}</button>${S.pick === 'country' ? countryMenu() : ''}</div>`);
 function levelMenu() {
-  const ready = !IS_MCP_APP && linkReady();
   return `<div class="lmenu levels3" role="menu" aria-label="${esc(t('lv.ask'))}"><p class="lmenu-lead"><strong>${esc(t('lv.ask'))}</strong>${esc(t('lv.why'))}</p><div class="lv3">${LEVELS.map((level) => `<div class="pick-row"><button type="button" role="menuitemradio" aria-checked="${S.level === level}" data-action="level-pick" data-value="${level}">
       <small>${esc(t(`level.${level}`))}, ${esc(t(`ask.level.${level}`).toLowerCase())}</small>${IS_MCP_APP ? '' : levelArt(level)}<strong>${esc(t(`lv.q.${level}`))}</strong><span>${esc(t(`lv.get.${level}`))}</span>
-      <span><b>${esc(t('lv.when'))}</b> ${esc(t(`lv.when.${level}`))}</span><span><b>${esc(t('lv.need'))}</b> ${esc(t(level === 'data' ? 'lv.need.data' : `lv.need.${level}${ready ? '.ready' : ''}`))}</span></button>
+      <span><b>${esc(t('lv.when'))}</b> ${esc(t(`lv.when.${level}`))}</span><span><b>${esc(t('lv.need'))}</b> ${esc(t(`lv.need.${level}`))}</span></button>
       <button type="button" class="pick-help" data-action="level-help" data-value="${level}" aria-label="${esc(t('ask.help', { level: t(`level.${level}`).toLowerCase() }))}">?</button></div>`).join('')}</div>
     <button type="button" class="pick-more" data-action="opts">${esc(t('ask.more'))}</button></div>`;
 }
@@ -664,8 +658,7 @@ function renderSearchBand() {
     const label = (S.result && S.resultMode === S.mode)
       ? ((S.result.page && S.result.page.name) || S.result.query || S.company || S.query)
       : (S.mode === 'company' ? (S.company || t('mode.company')) : (S.query || t('mode.keyword')));
-    const projBtn = `<button class="linklike compact-pill" data-action="project">${esc(S.project
-      ? t('project.saved', { product: S.project.product, price: num(S.project.price) }) : t('project.missing'))}</button>`;
+    const projBtn = S.level === 'plan' ? `<button class="linklike compact-pill" data-action="project">${esc(t('ask.see.project'))}</button>` : '';
     const freshBtn = S.result && S.resultMode === S.mode && !S.job && !S.busy
       ? `<button class="btn quiet small" data-action="search-fresh">${esc(t('search.fresh'))}</button>` : '';
     const isAllHist = Boolean(S.result && S.result.request && S.result.request.active_status === 'all');
@@ -713,127 +706,15 @@ function renderSearchBand() {
   ${onStage() && !IS_MCP_APP ? `<p class="stage-note"><span>${esc(wallNote())}</span>${CALM.matches ? '' : `<button type="button" data-action="still" aria-label="${esc(t(S.still ? 'scene.go' : 'scene.stop'))}" title="${esc(t(S.still ? 'scene.go' : 'scene.stop'))}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="${S.still ? 'M3 1.500l7.500 4.500L3 10.500z' : 'M2.500 1.500h2.500v9H2.500zM7 1.500h2.500v9H7z'}"/></svg></button>`}</p>` : ''}</div>${S.opts ? optionsHtml(locked) : ''}`;
   if (S.opts) { $('.opts').scrollTop = scroll; if (!IS_MCP_APP) renderWay(); }
 }
-function simNumbers() {
-  const pr = S.project;
-  const p = Number(S.simPrice ?? (pr && pr.price) ?? 180);
-  const c = Number(S.simCost ?? (pr && pr.product_cost) ?? 62);
-  const vat = Math.min(99.9, Math.max(0, Number(S.simVat ?? (pr && pr.vat_pct) ?? 0)));
-  const ship = Math.max(0, Number(S.simShip ?? (pr && pr.shipping_cost) ?? 0));
-  const feePctPay = Math.min(99.9, Math.max(0, Number(S.simFeePct ?? (pr && pr.payment_fee_pct) ?? 0)));
-  const retPct = Math.min(99.9, Math.max(0, Number(S.simRetPct ?? (pr && pr.return_rate_pct) ?? 0)));
-  const fixedPay = Math.max(0, Number((pr && pr.payment_fee_fixed) ?? 0));
-  const otherCost = Math.max(0, Number((pr && pr.other_costs) ?? 0));
-  const market = (pr && pr.market) || homeMarket();
-  const itFee = S.simItFee !== null ? S.simItFee : (pr && pr.ad_fee_pct != null ? pr.ad_fee_pct > 0 : market === 'IT');
-  const adFeePct = itFee ? (pr && pr.ad_fee_pct > 0 ? Number(pr.ad_fee_pct) : 3) : 0;
-
-  const netPrice = vat > 0 ? p / (1 + vat / 100) : p;
-  const payFee = p * (feePctPay / 100) + fixedPay;
-  const rawMargin = Math.max(0, (netPrice - c) * (1 - retPct / 100) - ship - payFee - otherCost);
-  const cpaRaw = rawMargin / (1 + adFeePct / 100);
-  const cpa = Math.round(cpaRaw * 10) / 10;
-  const lowCut = Math.round(cpaRaw * 2 * 10) / 10;
-  const highCut = Math.round(cpaRaw * 3 * 10) / 10;
-  const perAd = Math.round(cpaRaw * 2.5 * 10) / 10;
-  const round1 = Math.round(perAd * 5 * 10) / 10;
-  const billed = Math.round(round1 * (1 + adFeePct / 100) * 10) / 10;
-  const roas = cpaRaw > 0 ? (p / cpaRaw).toFixed(2) : '—';
-  const cpcs = [1, 2, 3].map((cvr) => {
-    const cpc = Math.round(cpaRaw * (cvr / 100) * 100) / 100;
-    const zone = cpc < 0.82 ? 'below_iqr' : cpc < 1.06 ? 'below_median' : cpc <= 1.28 ? 'within_iqr' : 'above_iqr';
-    return { cvr, cpc, zone };
-  });
-  const zeroProb = cpaRaw > 0 ? Math.exp(-round1 / cpaRaw) : 1;
-  const oneIn = zeroProb > 1e-12 && zeroProb < 1 ? Math.round(1 / zeroProb) : null;
-  const isEur = !market || _EUR_MARKETS.has(String(market).toUpperCase());
-  return {
-    p, c, vat, ship, feePctPay, retPct, itFee, adFeePct, isEur,
-    margin: Math.round(rawMargin * 10) / 10, cpa, lowCut, highCut, round1, billed, roas, cpcs, oneIn,
-  };
-}
 const _EUR_MARKETS = new Set(['EU','AT','BE','BG','CY','DE','EE','ES','FI','FR','GR','HR','IE','IT','LT','LU','LV','MT','NL','PT','SI','SK']);
 function simMoney(val, isEur) {
   const s = num(val);
   if (!isEur) return s;
   return S.lang === 'it' ? `${s} €` : `€${s}`;
 }
-function precheckCpcRowsHtml(cpcs, isEur = true) {
-  return cpcs.map((row) => {
-    const cls = row.zone === 'below_iqr' || row.zone === 'below_median' ? ' hard' : row.zone === 'above_iqr' ? ' ok' : '';
-    return `<div class="cpc-row${cls}"><span>${esc(t('pre.cpc.cvr', { n: row.cvr }))}</span><strong>${esc(simMoney(row.cpc, isEur))}</strong><small>${esc(t(`pre.zone.${row.zone}`))}</small></div>`;
-  }).join('');
-}
-function updateSimDom() {
-  const { cpa, lowCut, highCut, round1, billed, roas, cpcs, oneIn, isEur } = simNumbers();
-  const cpcHtml = precheckCpcRowsHtml(cpcs, isEur);
-  const riskText = t('pre.risk.line', {
-    spend: simMoney(round1, isEur),
-    billed: simMoney(billed, isEur),
-    onein: oneIn != null ? num(oneIn) : '—',
-  });
-  document.querySelectorAll('[data-sim-out="cpa"]').forEach((el) => { el.textContent = num(cpa); });
-  document.querySelectorAll('[data-sim-out="roas"]').forEach((el) => { el.textContent = t('lv.v3.sim.roas', { roas }); });
-  document.querySelectorAll('[data-sim-out="stop"]').forEach((el) => { el.textContent = `${num(lowCut)} - ${num(highCut)}`; });
-  document.querySelectorAll('[data-sim-out="budget"]').forEach((el) => { el.textContent = num(round1); });
-  document.querySelectorAll('[data-sim-out="cpc-rows"]').forEach((el) => { el.innerHTML = cpcHtml; });
-  document.querySelectorAll('[data-sim-out="risk-line"]').forEach((el) => { el.textContent = riskText; });
-}
-function levelVisual(level, withIds = true) {
-  if (level === 'data') {
-    return `<div class="lvl-vis">
-      <div class="vis-top"><span class="vis-title">${esc(t('lv.v1.badge'))}</span><span class="vis-pill ok">${esc(t('lv.v1.status'))}</span></div>
-      <div class="vis-score"><strong>97 <small>/ 100</small></strong><span class="muted num">${esc(t('lv.v1.meta'))}</span></div>
-      <div class="scorebar three"><i style="width:57%"></i><i style="width:25%"></i><i style="width:15%"></i></div>
-      <div class="vis-parts num"><span>${esc(t('lv.v1.p1'))}</span><span>${esc(t('lv.v1.p2'))}</span><span>${esc(t('lv.v1.p3'))}</span></div>
-    </div>`;
-  }
-  if (level === 'analysis') {
-    return `<div class="lvl-vis">
-      <div class="vis-top"><span class="vis-title">${esc(t('lv.v2.badge'))}</span></div>
-      <div class="vis-lenses">
-        ${[1, 2, 3, 4].map((n) => `<div class="vis-lens"><strong>${esc(t(`lv.v2.c${n}.t`))}</strong><span>${esc(t(`lv.v2.c${n}.d`))}</span></div>`).join('')}
-      </div>
-    </div>`;
-  }
-  const { p, c, vat, ship, feePctPay, retPct, itFee, cpa, lowCut, highCut, round1, billed, roas, cpcs, oneIn, isEur } = simNumbers();
-  const cpcHelp = `<span class="help-wrap"><button type="button" class="help-btn" data-action="help-toggle" aria-label="${esc(t('help.aria', { topic: t('pre.cpc.title') }))}" aria-expanded="false">?</button><div class="help-pop right" role="tooltip"><h4>${esc(t('pre.cpc.title'))}</h4><p>${esc(t('pre.cpc.help'))}</p></div></span>`;
-  return `<div class="lvl-vis">
-    <div class="vis-top"><span class="vis-title">${esc(t('lv.v3.badge'))}${simplePop('strat.calc.title', 'help.strat.calc.title', 'help.strat.calc.body')}</span><button class="linklike" data-action="lv-project" style="font-size:.78rem">${esc(t('lv.v3.sim.edit'))}</button></div>
-    <div class="sim-inputs">
-      <label class="sim-field"><span>${esc(t('lv.v3.sim.price'))}${simplePop('lv.v3.sim.price', 'help.sim.price.title', 'help.sim.price.body')}</span><input type="number" min="1" step="1" data-sim="price" value="${esc(p)}"></label>
-      <label class="sim-field"><span>${esc(t('lv.v3.sim.cost'))}${simplePop('lv.v3.sim.cost', 'help.sim.cost.title', 'help.sim.cost.body', null, true)}</span><input type="number" min="0" step="1" data-sim="cost" value="${esc(c)}"></label>
-    </div>
-    <details class="sim-extra">
-      <summary>${esc(t('lv.v3.sim.extra'))}</summary>
-      <div class="sim-extra-grid">
-        <label class="sim-field"><span>${esc(t('lv.v3.sim.vat'))}</span><input type="number" min="0" max="99" step="1" data-sim="vat" value="${esc(vat)}"></label>
-        <label class="sim-field"><span>${esc(t('lv.v3.sim.ship'))}</span><input type="number" min="0" step="0.5" data-sim="ship" value="${esc(ship)}"></label>
-        <label class="sim-field"><span>${esc(t('lv.v3.sim.fee'))}</span><input type="number" min="0" max="99" step="0.1" data-sim="feePct" value="${esc(feePctPay)}"></label>
-        <label class="sim-field"><span>${esc(t('lv.v3.sim.ret'))}</span><input type="number" min="0" max="99" step="1" data-sim="retPct" value="${esc(retPct)}"></label>
-      </div>
-      <label class="sim-check"><input type="checkbox" data-sim-check="itFee" ${itFee ? 'checked' : ''}><span>${esc(t('lv.v3.sim.itfee'))}</span></label>
-    </details>
-    <div class="vis-econ num">
-      <div class="vis-kpi"><span>${esc(t('lv.v3.cpa'))}${simplePop('lv.v3.cpa', 'help.sim.cpa.title', 'help.sim.cpa.body')}</span><strong${withIds ? ' id="sim-cpa"' : ''} data-sim-out="cpa">${num(cpa)}</strong><small${withIds ? ' id="sim-roas"' : ''} data-sim-out="roas">${esc(t('lv.v3.sim.roas', { roas }))}</small></div>
-      <div class="vis-kpi"><span>${esc(t('lv.v3.stop'))}${simplePop('lv.v3.stop', 'help.sim.stop.title', 'help.sim.stop.body')}</span><strong${withIds ? ' id="sim-stop"' : ''} data-sim-out="stop">${num(lowCut)} - ${num(highCut)}</strong><small>${esc(t('lv.v3.stop.sub'))}</small></div>
-      <div class="vis-kpi"><span>${esc(t('lv.v3.budget'))}${simplePop('lv.v3.budget', 'help.sim.budget.title', 'help.sim.budget.body', null, true)}</span><strong${withIds ? ' id="sim-budget"' : ''} data-sim-out="budget">${num(round1)}</strong><small>${esc(t('lv.v3.budget.sub'))}</small></div>
-    </div>
-    <div class="precheck-box">
-      <div class="precheck-head"><span>${esc(t('pre.cpc.title'))}</span>${cpcHelp}</div>
-      <div class="cpc-grid"${withIds ? ' id="sim-cpc-rows"' : ''} data-sim-out="cpc-rows">${precheckCpcRowsHtml(cpcs, isEur)}</div>
-      <p class="precheck-bench">${esc(t('pre.cpc.bench'))}</p>
-      <p class="precheck-risk"${withIds ? ' id="sim-risk-line"' : ''} data-sim-out="risk-line">${esc(t('pre.risk.line', { spend: simMoney(round1, isEur), billed: simMoney(billed, isEur), onein: oneIn != null ? num(oneIn) : '—' }))}</p>
-    </div>
-    <div class="jury-box">
-      <p class="jury-title">${esc(t('pre.jury.title'))}</p>
-      <div class="jury-grid">${[1, 2, 3, 4].map((n) => `<div class="jury-card">${esc(t(`pre.jury.${n}`))}</div>`).join('')}</div>
-    </div>
-  </div>`;
-}
-function levelRows(locked) {
+function levelRows() {
   return LEVELS.map((level, index) => {
     const chosen = S.level === level, open = chosen && S.levelOpen;
-    const vKey = level === 'data' ? 'v1' : level === 'analysis' ? 'v2' : 'v3';
     return `<div class="lvl${open ? ' open' : ''}${chosen ? ' chosen' : ''}">
       <button class="lvl-head" data-action="lv-toggle" data-value="${level}" aria-expanded="${open}" aria-current="${chosen}" aria-controls="lv-${level}">
         <span class="lvl-n">${index + 1}</span>
@@ -841,17 +722,7 @@ function levelRows(locked) {
         <span class="lvl-tag">${esc(t(`lv.${level}.tag`))}</span>
         <span class="lvl-arrow" aria-hidden="true"></span>
       </button>
-      <div class="lvl-body" id="lv-${level}" ${open ? '' : 'hidden'}>
-        <div class="lvl-grid">
-          <ol>${[1, 2, 3, 4].map((n) => `<li>${esc(t(`lv.${level}.${n}`))}</li>`).join('')}</ol>
-          ${levelVisual(level)}
-        </div>
-        <details class="lvl-details">
-          <summary>${esc(t(`lv.${vKey}.more`))}</summary>
-          <p>${esc(t(`lv.${vKey}.more.text`))}</p>
-        </details>
-        <div class="lvl-foot"><p>${esc(t(`lv.${level}.note`))}</p></div>
-      </div>
+      <div class="lvl-body" id="lv-${level}" ${open ? '' : 'hidden'}><ol>${[1, 2, 3].map((n) => `<li>${esc(t(`tut.step.${level}.${n}`))}</li>`).join('')}</ol></div>
     </div>`;
   }).join('');
 }
@@ -967,7 +838,7 @@ function renderWay() {
         <div class="multi-box"><strong>${esc(t('way.multi.cx.t'))}</strong><span>${esc(t('way.multi.cx.d'))}</span><code>${esc((L.quick && L.quick.codex_command) || 'codex mcp add ad-library-insights -- python -m ad_library_insights')}</code></div>
       </div>
     </details>
-    <p class="way-how"><button class="linklike" data-action="how-open">${esc(t('way.how'))}</button></p>`;
+    <p class="way-how"><button class="linklike" data-action="tutorial">${esc(t('way.how'))}</button></p>`;
 }
 let linkSeq = 0;
 async function loadLink(connectedNow = false) {
@@ -1029,17 +900,6 @@ function linkDialog(overlay) {
     <div class="cmdline"><p class="command">${esc(q.command || '')}</p></div>
     <p class="smallnote">${esc(t('link.confirm.skills', { folder: q.skills_folder || '' }))}</p>
     <div class="foot"><button class="btn quiet" data-action="close">${esc(t('link.cancel'))}</button><button class="btn" data-action="link-go">${esc(t('link.confirm.go'))}</button></div></div>`;
-}
-function howDialog(overlay) {
-  const n = overlay.step;
-  const shot = n === 1 ? `<img src="/docs/images/levels.png" alt="">`
-    : n === 2 ? `<img src="/docs/images/brief-dialog.png" alt="">`
-    : `<div class="tut-shot-pair"><img src="/docs/images/results-table.png" alt=""><img src="/docs/images/ad-panel.png" alt=""></div>`;
-  return `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(t('how.title'))}"><p class="how-step">${esc(t('how.step', { n }))}</p>
-    <h2 class="how-title">${esc(t(`how.${n}.title`))}</h2><p class="lead">${esc(t(`how.${n}.text`))}</p>
-    <figure class="tut-shot">${shot}<figcaption>${esc(t(`how.${n}.cap`))}</figcaption></figure>
-    <div class="foot"><button class="btn quiet" data-action="how-prev" ${n === 1 ? 'disabled' : ''}>${esc(t('how.prev'))}</button>
-      ${n === 3 ? `<button class="btn" data-action="close">${esc(t('button.close'))}</button>` : `<button class="btn" data-action="how-next">${esc(t('how.next'))}</button>`}</div></div>`;
 }
 /* end web only */
 function updateProgress() {
@@ -1120,17 +980,6 @@ function changesSection(r) {
   const { new: fresh = 0, stopped = 0, changed = 0 } = c.counts || {};
   const text = fresh + stopped + changed ? t('changes.since', { date, new: fresh, stopped, changed }) : t('changes.same', { date });
   return `<section class="changes"><p>${esc(text)}</p><button class="btn quiet small" data-action="news-open" data-value="${esc(c.key)}">${esc(t('news.view'))}</button></section>`;
-}
-function readySection(r) {
-  const level = (r.request && r.request.level) || 'data';
-  if (level === 'data' || S.tab === 'strategy') return '';
-  if (IS_MCP_APP) {
-    return `<section class="ready"><p>${esc(t(`brief.ready.${level}`))}</p>
-      <button type="button" class="btn small" data-action="rtab" data-value="strategy">${esc(t('strat.ai.title'))} &rarr;</button></section>`;
-  }
-  return `<section class="ready"><p>${esc(t(`brief.ready.${level}`))}</p>
-    <button type="button" class="btn small" data-action="rtab" data-value="strategy">${esc(t('strat.ai.title'))} &rarr;</button>
-    <button type="button" class="btn quiet small" data-action="brief">${esc(t(`brief.make.${level}`))}</button></section>`;
 }
 /* When the ceiling of ads opened stopped the reading, say it with the numbers. */
 function cappedSection(r) {
@@ -2155,7 +2004,6 @@ function studioTabBadge(r, tab) {
   if (tab === 'structure' && r.anomalie && (r.anomalie.items || []).length) {
     return num(r.anomalie.items.length);
   }
-  if (tab === 'strategy') return t(`level.${S.stratLevel === 'plan' ? 'plan' : 'analysis'}`);
   return null;
 }
 function studioTabsHtml(r) {
@@ -2452,189 +2300,294 @@ function renderMarkdownSafe(md) {
   closeTable();
   return out.join('');
 }
-const ARCH_ICONS = {
-  root: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M8 9h8M8 13h5M8 17h3"/></svg>',
-  copy: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
-  video: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2.5"/><path d="m10 9 5 3-5 3V9Z"/></svg>',
-  reach: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
-  cadence: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>',
-  jury: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v5c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg>',
-  audit: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
-};
-const ARROW_DOWN_SVG = '<svg width="14" height="10" viewBox="0 0 14 10" fill="currentColor" aria-hidden="true"><polygon points="7,9 1,2 13,2"/></svg>';
-function archSchemaHtml(lvl) {
-  const focus = S.archFocus || 'copy';
-  const specs = [
-    { key: 'copy', file: 'copy.md', right: false },
-    { key: 'video', file: 'creative.md + frames/', right: false },
-    { key: 'reach', file: 'reach.md', right: true },
-    { key: 'cadence', file: 'testing.md', right: true },
-  ];
-  const nodeMeta = {
-    root: { title: t('arch.root.title'), desc: t('arch.root.desc') },
-    copy: { title: t('arch.copy.name'), desc: t('arch.copy.desc') },
-    video: { title: t('arch.video.name'), desc: t('arch.video.desc') },
-    reach: { title: t('arch.reach.name'), desc: t('arch.reach.desc') },
-    cadence: { title: t('arch.cadence.name'), desc: t('arch.cadence.desc') },
-    jury: { title: t('arch.jury.name'), desc: t('arch.jury.desc') },
-    audit: { title: t('arch.audit.name'), desc: t('arch.audit.desc') },
-  };
-  const cur = nodeMeta[focus] || nodeMeta.copy;
-
-  const specCards = specs.map((sp) => `<div class="arch-node${focus === sp.key ? ' active' : ''}" data-action="arch-focus" data-value="${sp.key}">
-    <div class="arch-node-top">
-      <span class="arch-icon">${ARCH_ICONS[sp.key]}</span>
-      ${simplePop(`arch.${sp.key}.name`, `help.arch.${sp.key}.title`, `help.arch.${sp.key}.body`, `help.arch.${sp.key}.how`, sp.right)}
-    </div>
-    <div>
-      <h4>${esc(t(`arch.${sp.key}.name`))}</h4>
-      <p>${esc(t(`arch.${sp.key}.desc`))}</p>
-    </div>
-    <div class="arch-io">${esc(sp.file)}</div>
-  </div>`).join('');
-
-  const juryDimmed = lvl === 'analysis';
-  const gateX = juryDimmed ? 762 : 238;
-  return `<div class="arch-card">
-    <div class="arch-head">
-      <div>
-        <div class="sec-eyebrow">${esc(t('arch.eyebrow'))}</div>
-        <h3>${esc(t('arch.title'))}${simplePop('arch.eyebrow', 'help.arch.main.title', 'help.arch.main.body')}</h3>
-      </div>
-    </div>
-    <div class="arch-schema">
-      <div class="arch-root-wrap">
-        <div class="arch-root" data-action="arch-focus" data-value="root" style="cursor:pointer">
-          <span class="arch-icon">${ARCH_ICONS.root}</span>
-          <div class="arch-root-body">
-            <div class="arch-root-top">
-              <h4>${esc(t('arch.root.title'))}</h4>
-              ${simplePop('arch.root.title', 'help.arch.root.title', 'help.arch.root.body', 'help.arch.root.how')}
-            </div>
-            <p>${esc(t('arch.root.desc'))}</p>
-          </div>
-        </div>
-      </div>
-
-      <svg class="arch-tree-svg" viewBox="0 0 1000 34" aria-hidden="true">
-        <path d="M500,0 V14 M125,14 H875 M125,14 V29 M375,14 V29 M625,14 V29 M875,14 V29 M120,23 L125,30 L130,23 M370,23 L375,30 L380,23 M620,23 L625,30 L630,23 M870,23 L875,30 L880,23" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <div class="arch-mobile-arrow">${ARROW_DOWN_SVG}</div>
-
-      <div class="arch-specialists">${specCards}</div>
-
-      <svg class="arch-tree-svg" viewBox="0 0 1000 34" aria-hidden="true">
-        <path d="M125,2 V16 M375,2 V16 M625,2 V16 M875,2 V16 M125,16 H875 M${gateX},16 V30 M${gateX - 5},24 L${gateX},31 L${gateX + 5},24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <div class="arch-mobile-arrow">${ARROW_DOWN_SVG}</div>
-
-      <div class="arch-gate-row">
-        <div class="arch-node${focus === 'jury' ? ' active' : ''}${juryDimmed ? ' dimmed' : ''}" data-action="arch-focus" data-value="jury">
-          <div class="arch-node-top">
-            <span class="arch-icon">${ARCH_ICONS.jury}</span>
-            ${simplePop('arch.jury.name', 'help.arch.jury.title', 'help.arch.jury.body', 'help.arch.jury.how')}
-          </div>
-          <div>
-            <h4><span>${esc(t('arch.jury.name'))}</span>${juryDimmed ? `<span class="phase-badge">${esc(t('arch.l3only'))}</span>` : ''}</h4>
-            <p>${esc(t('arch.jury.desc'))}</p>
-          </div>
-          <div class="arch-io">project.md + 5 script</div>
-        </div>
-
-        <div class="arch-arrow-mid" aria-hidden="true">
-          <svg viewBox="0 0 42 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9h35"/><path d="m32 4 6 5-6 5"/></svg>
-        </div>
-
-        <div class="arch-node${focus === 'audit' ? ' active' : ''}" data-action="arch-focus" data-value="audit">
-          <div class="arch-node-top">
-            <span class="arch-icon">${ARCH_ICONS.audit}</span>
-            ${simplePop('arch.audit.name', 'help.arch.audit.title', 'help.arch.audit.body', 'help.arch.audit.how', true)}
-          </div>
-          <div>
-            <h4>${esc(t('arch.audit.name'))}</h4>
-            <p>${esc(t('arch.audit.desc'))}</p>
-          </div>
-          <div class="arch-io">manifest.json · check_report</div>
-        </div>
-      </div>
-    </div>
-    <div class="arch-foot-bar">
-      <span><strong>${esc(t('arch.focus.lbl'))} ${esc(cur.title)}</strong> · ${esc(cur.desc)}</span>
-      <span class="code-pill">${esc(t('arch.verify.pill'))}</span>
-    </div>
-  </div>`;
+/* ---------- level 2: what a company does that the others do not ---------- */
+/* Everything here is counted by the program (lab/differenze.py). The page only shows it. */
+const DF = () => S.df || (S.df = { key: null, companies: [], report: null, studies: {}, picks: [], found: null, busy: false, detail: null, error: null, ai: null });
+const dfKey = (r) => (r && r.mode === 'company' && r.page && r.page.page_id ? `${r.country}:${r.page.page_id}` : null);
+async function dfLoad(r) {
+  const d = DF(), key = dfKey(r);
+  if (!key || d.key === key) return;
+  Object.assign(d, { key, companies: [], report: null, picks: [], found: null, busy: false, detail: null, error: null, ai: null });
+  try {
+    const got = await api(`/api/rivals?country=${encodeURIComponent(r.country)}&page_id=${r.page.page_id}`);
+    if (d.key !== key) return;
+    d.companies = got.companies || []; d.report = got.report; d.studies = got.studies || {};
+    d.picks = got.report ? got.report.companies.slice(1).map((c) => ({ page_id: c.page_id, name: c.name })) : [];
+  } catch { /* the list of known companies is a convenience */ }
+  if (S.tab === 'strategy' && S.result === r) renderResults();
 }
-function strategyTabSection(r) {
-  const lvl = S.stratLevel === 'plan' ? 'plan' : 'analysis';
-  const subj = (r.page && r.page.name) || r.query || t(`mode.${r.mode}`);
-  const hasClaude = Boolean(S.link.quick && S.link.quick.claude);
-  const running = Boolean(S.aiJob && S.aiJob.status === 'running');
-  let primaryBtn = '';
-  if (IS_MCP_APP) {
-    const canMsg = Boolean(mcpApp && mcpApp.getHostCapabilities && mcpApp.getHostCapabilities()?.message);
-    primaryBtn = canMsg
-      ? `<button type="button" class="btn" data-action="mcp-send-ai">${esc(t('strat.ai.mcp'))}</button>`
-      : `<p class="muted" style="font-size:.88rem">${esc(t('strat.ai.mcp_global', { name: subj }))}</p>`;
-  } else if (hasClaude) {
-    primaryBtn = `<button type="button" class="btn" data-action="ai-run" ${running ? 'disabled' : ''}>${esc(t('strat.ai.run'))}</button>`;
+async function dfFind() {
+  const d = DF(), box = $('#df-name'), name = (box ? box.value : '').trim();
+  if (!name || d.busy) return;
+  d.busy = 'pages'; d.error = null; d.found = null; renderResults();
+  try {
+    const got = await api(`/api/pages?name=${encodeURIComponent(name)}&country=${encodeURIComponent(S.result.country)}`);
+    d.found = (got.pages || []).filter((p) => String(p.page_id) !== String(S.result.page.page_id)).slice(0, 5);
+    if (!d.found.length) d.error = t('df.none', { name });
+  } catch { d.error = t('error.title'); }
+  d.busy = false; renderResults();
+}
+async function dfRun(fresh) {
+  const d = DF(), r = S.result, key = d.key;
+  if (!d.picks.length || d.busy) return;
+  d.busy = 'compare'; d.error = null; d.detail = null; d.found = null; renderResults();
+  try {
+    let job = await api('/api/differences', { method: 'POST', body: { country: r.country, page_id: r.page.page_id, rivals: d.picks.map((p) => p.page_id), fresh } });
+    while (job.status === 'running' && d.key === key) {
+      await sleep(700);
+      job = await api(`/api/jobs/${job.id}`);
+      d.detail = job.detail;
+      const el = $('#df-now');
+      if (el) el.textContent = dfNow();
+    }
+    if (d.key !== key) return;
+    if (job.status !== 'done') throw new Error();
+    if (job.result.measurable) d.report = job.result;
+    else d.error = t(`df.err.${job.result.reason}`, { name: job.result.subject, n: num(job.result.texts), min: num(job.result.min_texts) });
+  } catch { if (d.key === key) d.error = t('df.err'); }
+  d.busy = false; renderResults();
+}
+function dfNow() {
+  const d = DF(), at = d.detail && d.detail.side;
+  if (!at) return t('df.busy');
+  const who = [S.result.page.name, ...d.picks.map((p) => p.name)][at - 1] || '';
+  return t('df.busy.at', { name: who, i: num(at), n: num(d.detail.of) });
+}
+async function dfPromises() {
+  const d = DF(), r = S.result, key = d.key;
+  if (IS_MCP_APP) return mcpAsk(t('df.mcp', { page: r.page.page_id, country: r.country, rivals: d.report.companies.slice(1).map((c) => c.page_id).join(', ') }));
+  const token = newToken();
+  try {
+    d.ai = await api('/api/ai/promises', { method: 'POST', headers: { 'X-Run-Token': token }, body: { token, country: r.country, page_id: r.page.page_id } });
+    renderResults();
+    while (d.ai.status === 'running' && d.key === key) { await sleep(900); d.ai = await api(`/api/ai/jobs/${d.ai.id}`); }
+    if (d.key !== key) return;
+    if (d.ai.promises && d.ai.promises.measurable) d.report = { ...d.report, promises: d.ai.promises };
+  } catch (error) { d.ai = { status: 'error', error: (error.data && error.data.error) || '', detail: error.message }; }
+  renderResults();
+}
+const per100 = (share) => num(Math.round(share * 100));
+const others = (cells) => { const got = cells.slice(1).filter((c) => c.share != null); return got.reduce((sum, c) => sum + c.share, 0) / got.length; };
+/* One line from 0 to 100: a full dot for the company, a ring for each competitor. */
+function dfRow(row, names, texts, ideas) {
+  const spots = row.cells.map((c, i) => (c.share == null ? '' : `<i class="${i ? 'ring' : 'dot'}" style="left:${c.share * 100}%"></i>`)).reverse().join('');
+  const mine = row.cells[0], id = (row.examples && row.examples[0] && row.examples[0][0]) || null;
+  const study = row.status && DF().studies[row.study];
+  const picked = S.ideas.some((x) => x.key === row.key);
+  return `<li class="df-row${row.status ? '' : ' plain'}">
+    <div class="df-what"><h4>${esc(t(`df.k.${row.key}`))}</h4>${row.action ? `<p>${esc(t(`df.do.${row.action}`))}</p>` : ''}</div>
+    <div class="df-line"><div class="df-track" aria-hidden="true">${spots}</div>
+      <p><b>${mine.share == null ? esc(t('df.unknown')) : esc(t('df.of100', { n: per100(mine.share) }))}</b>${row.cells.slice(1).map((c, i) => `<span>${esc(names[i + 1])} <em>${c.share == null ? '?' : per100(c.share)}</em></span>`).join('')}</p></div>
+    ${row.status && ideas ? `<div class="df-side">${row.status === 'more' && id ? (findAd(id) ? `<button type="button" class="linklike" data-action="ad" data-value="${esc(id)}">${esc(t('df.see'))}</button>` : `<a href="https://www.facebook.com/ads/library/?id=${esc(id)}" target="_blank" rel="noopener">${esc(t('df.see'))}</a>`) : ''}
+      ${row.action === 'try' || row.action === 'not_alone' ? `<button type="button" class="linklike" data-action="df-idea" data-value="${esc(row.key)}" aria-pressed="${picked}">${esc(t(picked ? 'df.idea.on' : 'df.idea'))}</button>` : ''}</div>` : ''}
+    ${study ? `<details class="df-study"><summary>${esc(t('df.study'))}</summary>${studyHtml(study)}</details>` : ''}
+  </li>`;
+}
+const studyHtml = (s) => `<p>${esc(s[S.lang])} ${esc(t('study.on', { what: s[`sample_${S.lang}`] }))} ${esc(s[`limit_${S.lang}`])} <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.ref)}</a></p>`;
+function dfGroups(rows, names, ideas) {
+  const part = (keys, title) => { const got = rows.filter((x) => keys.includes(x.status)); return got.length ? `<h3>${esc(title)}</h3><ul class="df-list">${got.map((x) => dfRow(x, names, null, ideas)).join('')}</ul>` : ''; };
+  const rest = rows.filter((x) => !x.status);
+  return `${part(['more', 'less'], t('df.g.solid'))}${part(['free'], t('df.g.free'))}${part(['common'], t('df.g.common'))}
+    ${rest.length ? `<details class="df-rest"><summary>${esc(t('df.g.rest', { n: num(rest.length) }))}</summary><p class="muted">${esc(t('df.g.rest.x'))}</p><ul class="df-list">${rest.map((x) => dfRow(x, names, null, false)).join('')}</ul></details>` : ''}`;
+}
+/* The answer in one sentence, from the widest solid gap. */
+function dfHead(report) {
+  const rows = [...report.rows, ...((report.promises && report.promises.rows) || [])].filter((x) => x.solid).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
+  if (!rows.length) return t('df.head.none', { name: report.subject });
+  const top = rows[0];
+  return t(`df.head.${top.status}`, { name: report.subject, what: t(`df.v.${top.key}`), a: per100(top.cells[0].share), b: per100(others(top.cells)) });
+}
+function dfReport(report) {
+  const names = report.companies.map((c) => c.name), part = report.companies.filter((c) => c.partial).map((c) => c.name);
+  const read = report.promises, ai = DF().ai, busy = ai && ai.status === 'running';
+  const can = IS_MCP_APP ? canAskMcp() : Boolean(S.link.quick && S.link.quick.claude);
+  const again = ai && ai.promises && !ai.promises.measurable ? t(`df.ai.${ai.promises.reason}`) : ai && ai.status === 'error' ? `${t('strat.ai.err')} ${ai.detail || ''}` : '';
+  return `<p class="df-head">${esc(dfHead(report))}</p>
+    <p class="df-key"><span><i class="dot"></i>${esc(names[0])}</span><span><i class="ring"></i>${esc(names.slice(1).join(', '))}</span><span>${esc(t('df.scale'))}</span></p>
+    ${dfGroups(report.rows, names, true)}
+    <section class="df-promises"><h3>${esc(t('df.p.title'))}</h3>
+      ${read && read.measurable ? `<p class="muted">${esc(t('df.p.done', { agree: num(read.agree), pairs: num(read.pairs) }))}</p>${dfGroups(read.rows, read.names, true)}`
+    : `<p>${esc(t('df.p.why'))}</p>${busy ? `<div class="progress"><p>${esc(t('df.p.busy'))}</p><div class="bar open"><i></i></div></div>`
+      : can ? `<button type="button" class="btn quiet" data-action="df-promises">${esc(t(IS_MCP_APP ? 'df.p.ask' : 'df.p.go'))}</button>` : `<p class="muted">${esc(t('df.p.need'))}</p>`}`}
+      ${S.mcpSent && IS_MCP_APP ? `<p class="muted">${esc(t('strat.ai.mcp_sent'))}</p>` : ''}${again ? `<p class="notice err">${esc(again)}</p>` : ''}</section>
+    <p class="df-source">${esc(t('df.source', { list: report.companies.map((c) => `${c.name} ${num(c.texts)}`).join(', ') }))}${part.length ? ` ${esc(t('df.part', { names: part.join(', ') }))}` : ''}${(report.left_out || []).length ? ` ${esc(t('df.left', { names: report.left_out.map((c) => c.name).join(', '), min: num(report.min_texts) }))}` : ''} ${esc(t('df.meta'))} <button type="button" class="linklike" data-action="df-fresh">${esc(t('df.fresh'))}</button></p>`;
+}
+function diffSection(r) {
+  if (!dfKey(r)) return `<section class="lv-part"><h2>${esc(t('df.title', { name: r.query || '' }))}</h2><p class="lead">${esc(t('df.keyword'))}</p></section>`;
+  const d = DF();
+  if (d.key !== dfKey(r)) dfLoad(r);
+  const known = [...d.picks, ...d.companies.filter((c) => !d.picks.some((p) => p.page_id === c.page_id))];
+  const on = (c) => d.picks.some((p) => p.page_id === String(c.page_id));
+  const line = (c, extra) => `<label class="df-pick"><input type="checkbox" data-df-pick="${esc(c.page_id)}" data-name="${esc(c.name)}" ${on(c) ? 'checked' : ''} ${d.busy || (!on(c) && d.picks.length >= 4) ? 'disabled' : ''}><span>${esc(c.name)}</span>${extra ? `<small>${esc(extra)}</small>` : ''}</label>`;
+  return `<section class="lv-part"><h2>${esc(t('df.title', { name: r.page.name || r.query }))}</h2><p class="lead">${esc(t('df.lead'))}</p>
+    <div class="df-choose"><h3>${esc(t('df.with'))}</h3><p class="muted">${esc(t('df.with.x'))}</p>
+      ${known.length ? `<div class="df-picks">${known.slice(0, 12).map((c) => line(c)).join('')}</div>` : ''}
+      <div class="df-add"><input type="text" id="df-name" placeholder="${esc(t('df.add.hint'))}" aria-label="${esc(t('df.add'))}" autocomplete="off" ${d.busy ? 'disabled' : ''}><button type="button" class="btn quiet" data-action="df-find" ${d.busy ? 'disabled' : ''}>${esc(t('df.add'))}</button></div>
+      ${d.found && d.found.length ? `<div class="df-picks found">${d.found.map((p) => line({ page_id: String(p.page_id), name: p.name }, p.followers ? `${t('pages.followers')} ${num(p.followers)}` : p.category)).join('')}</div>` : ''}
+      ${d.busy ? `<div class="progress"><p id="df-now">${esc(d.busy === 'pages' ? t('df.busy.pages') : dfNow())}</p><div class="bar open"><i></i></div></div>`
+    : `<button type="button" class="btn" data-action="df-run" ${d.picks.length ? '' : 'disabled'}>${esc(t(d.report ? 'df.again' : 'df.go'))}</button>`}
+      ${d.error ? `<p class="notice err">${esc(d.error)}</p>` : ''}</div>
+    ${d.report ? dfReport(d.report) : ''}</section>`;
+}
+
+/* ---------- level 3: the next test ---------- */
+/* The figures come from the program (lab/prova.py): nothing is computed here. */
+const TP_FIELDS = { product: ['price', 'product_cost'], contact: ['customer_value', 'close_rate_pct'], subscription: ['monthly_margin', 'months', 'close_rate_pct'] };
+const TP_COSTS = ['vat_pct', 'shipping_cost', 'payment_fee_pct', 'payment_fee_fixed', 'return_rate_pct', 'other_costs'];
+const TP_MONEY = ['test_budget', 'make_cost', 'follow'];
+const TP = () => S.tp || (S.tp = { card: { kind: 'product', market: homeMarket(), ...(S.project || {}) }, seen: null, seq: 0, book: null, open: null, rows: [], read: null, error: null, note: null, names: {} });
+const tpMoney = (value) => simMoney(value, _EUR_MARKETS.has(String(TP().card.market || '').toUpperCase()));
+const tpResult = (cost, n) => t(`tp.${cost && cost.result === 'contact' ? 'contact' : 'sale'}.${n}`);
+let tpTimer = null;
+async function tpPreview() {
+  const p = TP(), seq = ++p.seq;
+  try { const got = await api('/api/tests/plan', { method: 'POST', body: { card: p.card } }); if (p.seq !== seq) return; p.seen = got; } catch { return; }
+  const el = $('#tp-sheet');
+  if (el) el.innerHTML = tpSheet();
+  document.querySelectorAll('[data-tp-err]').forEach((node) => { const code = (p.seen.errors || {})[node.dataset.tpErr], given = String(p.card[node.dataset.tpErr] ?? '').trim(); node.textContent = code && given ? t(`proj.err.${code}`) : ''; });
+}
+async function tpBook() { const p = TP(); try { p.book = await api('/api/tests'); } catch { p.book = { tests: [] }; } tpDraw(); }
+function tpInput(el) { const p = TP(); p.card[el.dataset.tp] = el.value; p.note = null; clearTimeout(tpTimer); tpTimer = setTimeout(tpPreview, 350); }
+const tpDraw = () => { if (S.overlay && S.overlay.type === 'test') renderOverlay(); else renderResults(); };
+const tpIdeas = (n) => Array.from({ length: n }, (_, i) => {
+  const from = S.ideas[i], own = TP().names[i] || {};
+  return { name: own.name ?? (from ? t(`df.k.${from.key}`) : ''), changes: own.changes ?? (from ? t(`tp.from.${from.status}`, { name: from.name }) : '') };
+});
+/* A hundred tests like this one: the filled ones close at a loss. */
+const tpDots = (loss) => `<div class="tp-dots" role="img" aria-label="${esc(t('tp.loss', { n: per100(loss) }))}">${Array.from({ length: 100 }, (_, i) => `<i${i < Math.round(loss * 100) ? ' class="lost"' : ''}></i>`).join('')}</div>`;
+function tpSheet() {
+  const p = TP(), seen = p.seen;
+  if (!seen || !seen.ok) return `<p class="tp-empty">${esc(t('tp.fill'))}</p>`;
+  const { plan, cost } = seen, fact = (label, value, more) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd><p>${esc(more)}</p></div>`;
+  const most = fact(t('tp.max', { one: tpResult(cost, 'one') }), tpMoney(cost.max_cost), t('tp.max.x') + (cost.ad_fee_pct ? ` ${t('tp.fee', { n: num(cost.ad_fee_pct) })}` : ''));
+  if (!plan.enough) return `<h3>${esc(t('tp.small'))}</h3><p>${esc(t('tp.small.x', { min: tpMoney(plan.minimum) }))}</p><dl class="tp-facts">${most}</dl>`;
+  const own = plan.assumptions.own_data;
+  return `<h3>${esc(t('tp.big', { n: num(plan.ads), each: tpMoney(plan.per_ad) }))}</h3>
+    ${plan.worth ? '' : `<p class="notice err">${esc(t('tp.worthless'))}</p>`}
+    <dl class="tp-facts">${most}${fact(t('tp.stop'), tpMoney(plan.stop), t('tp.stop.x', { none: tpResult(cost, 'none'), n: per100(plan.stop_error) }))}
+      ${fact(t('tp.risk'), tpMoney(plan.at_risk), plan.making ? t('tp.risk.x', { ads: tpMoney(plan.budget), make: tpMoney(plan.making) }) : t('tp.risk.only'))}
+      ${fact(t('tp.after'), tpMoney(plan.follow), t('tp.after.x'))}</dl>
+    <div class="tp-odds">${tpDots(plan.loss)}<div><p><b>${esc(t('tp.loss', { n: per100(plan.loss) }))}</b></p><p>${esc(t('tp.loss.low', { n: per100(plan.loss_low) }))}</p></div></div>
+    <details class="df-study"><summary>${esc(t('tp.how'))}</summary><p>${esc(t(own ? 'tp.how.own' : 'tp.how.x', { mean: per100(plan.assumptions.mean), spread: per100(plan.assumptions.spread) }))}</p><p>${esc(t('tp.how.n', { list: plan.options.map((o) => `${num(o.ads)}: ${per100(o.loss)}`).join(', ') }))}</p>${['hard_to_predict', 'small_tests', 'same_creative'].map((k) => (DF().studies[k] ? studyHtml(DF().studies[k]) : '')).join('')}</details>
+    <h4>${esc(t('tp.ideas'))}</h4><p class="muted">${esc(t(S.ideas.length ? 'tp.ideas.x' : 'tp.ideas.none'))}</p>
+    <ol class="tp-ideas">${tpIdeas(plan.ads).map((x, i) => `<li><input type="text" data-tp-idea="${i}" data-part="name" value="${esc(x.name)}" placeholder="${esc(t('tp.idea.name'))}" aria-label="${esc(t('tp.idea.name'))} ${i + 1}"><input type="text" data-tp-idea="${i}" data-part="changes" value="${esc(x.changes)}" placeholder="${esc(t('tp.idea.changes'))}" aria-label="${esc(t('tp.idea.changes'))} ${i + 1}"></li>`).join('')}</ol>
+    <button type="button" class="btn" data-action="tp-save">${esc(t('tp.save'))}</button> <span class="muted" role="status">${esc(p.note || '')}</span>`;
+}
+function tpForm() {
+  const p = TP(), card = p.card;
+  const field = (name) => `<label class="tp-field"><span>${esc(t(`tp.f.${name}`))}</span>${name === 'market' ? `<select data-tp="market">${countryOptions(card.market || homeMarket())}</select>` : `<input type="text" ${name === 'product' ? '' : 'inputmode="decimal"'} data-tp="${name}" value="${esc(card[name] ?? '')}" autocomplete="off">`}<em data-tp-err="${name}"></em>${hasT(`tp.f.${name}.x`) ? `<small>${esc(t(`tp.f.${name}.x`))}</small>` : ''}</label>`;
+  return `<form class="tp-form" onsubmit="return false"><fieldset><legend>${esc(t('tp.kind'))}</legend><div class="tp-kinds">${Object.keys(TP_FIELDS).map((k) => `<label><input type="radio" name="tp-kind" data-tp-kind="${k}" ${card.kind === k ? 'checked' : ''}><span>${esc(t(`tp.kind.${k}`))}</span></label>`).join('')}</div></fieldset>
+    ${field('product')}<div class="tp-two">${TP_FIELDS[card.kind].map(field).join('')}</div>
+    ${card.kind === 'product' ? `<details class="tp-costs" ${TP_COSTS.some((k) => String(card[k] ?? '').trim()) ? 'open' : ''}><summary>${esc(t('tp.costs'))}</summary><div class="tp-two">${TP_COSTS.map(field).join('')}</div></details>` : ''}
+    <div class="tp-two">${[...TP_MONEY, 'market'].map(field).join('')}</div></form>`;
+}
+function tpTests() {
+  const p = TP();
+  if (!p.book) { tpBook(); return ''; }
+  if (!p.book.tests.length) return '';
+  return `<section class="tp-book"><h2>${esc(t('tp.book'))}</h2><p class="lead">${esc(t(p.book.learned.own_data ? 'tp.book.own' : p.book.learned.ads ? 'tp.book.x' : 'tp.book.none', { ads: num(p.book.learned.ads), results: num(p.book.learned.results), needA: num(p.book.needs.ads), needR: num(p.book.needs.results) }))}</p>
+    <ul>${p.book.tests.slice(0, 8).map((x) => `<li><div class="tp-test"><div><h3>${esc(x.name)}</h3><p class="muted">${esc(t('tp.test', { date: day(x.created), n: num(x.ads), stop: tpMoney(x.stop) }))}</p></div><button type="button" class="btn quiet small" data-action="tp-open" data-value="${esc(x.id)}" aria-expanded="${p.open === x.id}">${esc(t(p.open === x.id ? 'button.close' : x.results.length ? 'tp.update' : 'tp.enter'))}</button></div>
+      ${p.open === x.id ? tpResults(x) : x.results.length ? tpVerdicts(x.results, x) : ''}</li>`).join('')}</ul></section>`;
+}
+function tpResults(test) {
+  const p = TP(), shop = test.kind === 'product', cols = ['name', 'spend', 'results', ...(shop ? ['add_to_cart'] : [])];
+  return `<div class="tp-enter"><table><thead><tr>${cols.map((c) => `<th>${esc(t(`tp.c.${c === 'results' ? (shop ? 'sales' : 'results') : c}`))}</th>`).join('')}</tr></thead><tbody>${p.rows.map((row, i) => `<tr>${cols.map((c) => `<td><input type="text" ${c === 'name' ? '' : 'inputmode="decimal"'} data-tp-row="${i}" data-part="${c}" value="${esc(row[c] ?? '')}" aria-label="${esc(t(`tp.c.${c}`))} ${i + 1}"></td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div class="ai-actions"><button type="button" class="btn" data-action="tp-read" data-value="${esc(test.id)}">${esc(t('tp.read'))}</button><button type="button" class="linklike" data-action="tp-more">${esc(t('tp.more'))}</button><label class="linklike tp-file">${esc(t('tp.csv'))}<input type="file" accept=".csv,text/csv" data-tp-csv="${esc(test.id)}"></label></div>
+    ${p.error ? `<p class="notice err">${esc(p.error)}</p>` : ''}</div>`;
+}
+/* Ad by ad: what to do, and how likely it is that the ad stays under the most a result may cost. */
+function tpVerdicts(rows, test) {
+  const raise = rows.filter((x) => x.verdict === 'raise'), all = rows.every((x) => x.verdict === 'stop');
+  const next = raise.length ? t('tp.next.raise', { name: raise[0].name }) : all ? t('tp.next.stop') : t('tp.next.wait', { stop: tpMoney(test.stop) });
+  return `<div class="tp-read"><ul>${rows.map((x) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.results ? t('tp.cost', { cost: tpMoney(Math.round(x.spend / x.results * 100) / 100), n: num(x.results) }) : t('tp.nothing', { spend: tpMoney(x.spend) }))}</small></span>
+      <span class="tp-bar" role="img" aria-label="${esc(t('tp.beats', { n: per100(x.beats) }))}"><i style="width:${x.beats * 100}%"></i></span><span class="num">${esc(t('tp.beats', { n: per100(x.beats) }))}</span><strong class="v-${esc(x.verdict)}">${esc(t(`tp.v.${x.verdict}`))}</strong></li>`).join('')}</ul>
+    <p>${rows.length > 1 ? `${esc(t('tp.best', { name: rows[0].name, n: per100(rows[0].best) }))} ` : ''}${esc(next)}</p>
+    <p class="muted">${esc(t('tp.people'))}</p></div>`;
+}
+/* The card on the sheet is the one the assistant works on: it is saved before asking. */
+async function tpKeep() {
+  let got = null;
+  try { got = await api('/api/project', { method: 'PUT', body: TP().card }); } catch { /* shown below */ }
+  S.stratNeedProject = !(got && got.project);
+  if (S.stratNeedProject) renderResults(); else S.project = got.project;
+  return !S.stratNeedProject;
+}
+async function tpSave() {
+  const p = TP(), seen = p.seen;
+  if (!seen || !seen.ok || !seen.plan.enough) return;
+  if (!String(p.card.product || '').trim()) { const box = $('[data-tp="product"]'); p.note = t('tp.need.name'); $('#tp-sheet').innerHTML = tpSheet(); if (box) box.focus(); return; }
+  try {
+    const got = await api('/api/tests', { method: 'POST', body: { card: p.card, ads: tpIdeas(seen.plan.ads) } });
+    if (!got.ok) throw new Error(got.error || '');
+    S.project = got.project; p.note = t('tp.saved'); p.names = {};
+  } catch { p.note = t('error.title'); }
+  await tpBook();
+}
+function tpOpen(id) {
+  const p = TP(), test = p.book.tests.find((x) => x.id === id);
+  p.error = null; p.open = p.open === id ? null : id;
+  p.rows = test.results.length ? test.results.map((x) => ({ ...x })) : Array.from({ length: test.ads }, (_, i) => ({ name: (test.ideas[i] || {}).name || t('tp.ad', { n: i + 1 }) }));
+  tpDraw();
+}
+async function tpRead(id, csv = '') {
+  const p = TP(), clean = (v) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
+  try {
+    const got = await api(`/api/tests/${id}/results`, { method: 'POST', body: csv ? { csv } : { rows: p.rows.map((x) => ({ name: x.name, spend: clean(x.spend), results: clean(x.results), add_to_cart: String(x.add_to_cart ?? '') === '' ? null : clean(x.add_to_cart) })) } });
+    if (got.ok === false) throw new Error(got.error);
+    p.open = null; p.error = null;
+  } catch { p.error = t(csv ? 'tp.err.csv' : 'tp.err.rows'); }
+  await tpBook(); tpPreview();
+}
+function testSection() {
+  const p = TP();
+  if (!p.seen) { p.seen = { ok: false }; tpPreview(); }
+  if (!Object.keys(DF().studies).length && !p.asked) { p.asked = true; api(`/api/rivals?country=${encodeURIComponent(p.card.market || 'IT')}&page_id=0`).then((got) => { DF().studies = got.studies || {}; const el = $('#tp-sheet'); if (el) el.innerHTML = tpSheet(); }).catch(() => {}); }
+  return `<section class="lv-part"><h2>${esc(t('tp.title'))}</h2><p class="lead">${esc(t('tp.lead'))}</p>
+    <div class="tp-grid">${tpForm()}<div id="tp-sheet" aria-live="polite">${tpSheet()}</div></div></section>${tpTests()}`;
+}
+const testDialog = () => `<div class="dialog wide lv-dialog" role="dialog" aria-modal="true" aria-label="${esc(t('tp.title'))}"><button type="button" class="btn quiet small x" data-action="close">${esc(t('button.close'))}</button>${testSection()}</div>`;
+
+/* ---------- the tab of levels 2 and 3 ---------- */
+const canAskMcp = () => Boolean(mcpApp && mcpApp.getHostCapabilities && mcpApp.getHostCapabilities()?.message);
+async function mcpAsk(text) {
+  try { await mcpApp.sendMessage({ role: 'user', content: [{ type: 'text', text }] }); S.mcpSent = true; } catch { S.mcpSent = false; }
+  renderResults();
+}
+/* How much of the assistant's allowance the request takes: an estimate, said before starting. */
+function aiUse(r, lvl) {
+  const ads = (r.request && r.request.deep) || S.deep, frames = r.request && r.request.frames ? 1 : 0, key = `${lvl}:${ads}:${frames}`, had = S.aiUse[key];
+  if (had === undefined) {
+    S.aiUse[key] = null;
+    api(`/api/estimate?level=${lvl}&ads=${ads}&frames=${frames}`).then((est) => { S.aiUse[key] = est; if (S.tab === 'strategy' && S.result === r) renderResults(); }).catch(() => {});
   }
-  let outputHtml = '';
-  if (S.stratNeedProject) {
-    outputHtml = `<p class="notice err">${esc(t('strat.ai.project_needed'))} <button type="button" class="linklike" data-action="project">${esc(t('project.missing'))}</button></p>`;
-  } else if (IS_MCP_APP && S.mcpSent) {
-    outputHtml = `<p class="audit-pill ok">${esc(t('strat.ai.mcp_sent'))}</p>`;
-  } else if (S.aiJob) {
-    if (S.aiJob.status === 'running') {
-      outputHtml = `<div class="progress" style="margin-top:4px;padding-top:8px"><p><span>${esc(t('strat.ai.running', { folder: S.aiJob.folder_name || 'pack' }))}</span><span class="muted num" id="ai-elapsed">${S.aiElapsed ? `${S.aiElapsed} s` : ''}</span></p><div class="bar open"><i></i></div></div>`;
-    } else if (S.aiJob.status === 'error') {
-      outputHtml = `<p class="notice err">${esc(t('strat.ai.err'))}: ${esc(S.aiJob.detail || S.aiJob.error || '')}</p>`;
-    } else if (S.aiJob.markdown) {
+  return had ? `<p class="lv-use">${esc(t('strat.use', { n: num(had.tokens), band: t(`band.${had.band}`).toLowerCase() }))}</p>` : '';
+}
+/* What the assistant adds: a written report for level 2, the texts of the ads for level 3. */
+function aiSection(r, lvl) {
+  const subj = (r.page && r.page.name) || r.query || t(`mode.${r.mode}`);
+  const running = Boolean(S.aiJob && S.aiJob.status === 'running');
+  let button = '';
+  if (IS_MCP_APP) button = canAskMcp() ? `<button type="button" class="btn quiet" data-action="mcp-send-ai">${esc(t('strat.ai.mcp'))}</button>` : `<p class="muted">${esc(t('strat.ai.mcp_global', { name: subj }))}</p>`;
+  else if (S.link.quick && S.link.quick.claude) button = `<button type="button" class="btn quiet" data-action="ai-run" ${running ? 'disabled' : ''}>${esc(t(`strat.run.${lvl}`))}</button>`;
+  let out = '';
+  if (S.stratNeedProject) out = `<p class="notice err">${esc(t('tp.fill'))}</p>`;
+  else if (IS_MCP_APP && S.mcpSent) out = `<p class="audit-pill ok">${esc(t('strat.ai.mcp_sent'))}</p>`;
+  else if (S.aiJob && (S.aiJob.level || S.aiFor) === lvl) {
+    if (running) out = `<div class="progress"><p><span>${esc(t('strat.ai.running'))}</span> <span class="muted num" id="ai-elapsed">${S.aiElapsed ? `${S.aiElapsed} s` : ''}</span></p><div class="bar open"><i></i></div></div>`;
+    else if (S.aiJob.status === 'error') out = `<p class="notice err">${esc(t('strat.ai.err'))} ${esc(S.aiJob.detail || S.aiJob.error || '')}</p>`;
+    else if (S.aiJob.markdown) {
       const a = S.aiJob.audit;
-      const auditHtml = a ? (a.warning_count === 0
-        ? `<div class="audit-pill ok">${esc(t('strat.ai.audit.ok', { n: num((a.checked_ad_ids || []).length) }))}</div>`
-        : `<div class="audit-pill warn">${esc(t('strat.ai.audit.warn', { n: num(a.warning_count) }))}</div>`) : '';
-      outputHtml = `${auditHtml}<div class="ai-report-view">${renderMarkdownSafe(S.aiJob.markdown)}</div>
+      out = `${a ? `<p class="audit-pill ${a.warning_count ? 'warn' : 'ok'}">${esc(a.warning_count ? t('strat.ai.audit.warn', { n: num(a.warning_count) }) : t('strat.ai.audit.ok', { n: num((a.checked_ad_ids || []).length) }))}</p>` : ''}<div class="ai-report-view">${renderMarkdownSafe(S.aiJob.markdown)}</div>
         <div class="ai-actions"><button type="button" class="btn quiet small" data-action="copy-ai-report">${esc(t(S.aiCopied ? 'strat.ai.copied' : 'strat.ai.copy_report'))}</button></div>`;
     }
   }
-  const exportBtn = IS_MCP_APP ? '' : `<button type="button" class="btn quiet small" data-action="brief">${esc(t('strat.ai.export'))}</button>`;
-  const modeBar = `<div class="strat-mode-bar" role="group" aria-label="${esc(t('strat.ai.title'))}">
-    <button type="button" class="strat-mode-btn${lvl === 'analysis' ? ' active' : ''}" data-action="strat-level" data-value="analysis">
-      <div><strong>${esc(t('strat.lvl2.title'))}</strong><span>${esc(t('strat.lvl2.sub'))}</span></div>
-      <span class="code-pill">${esc(t('strat.lvl2.tag'))}</span>
-    </button>
-    <button type="button" class="strat-mode-btn${lvl === 'plan' ? ' active' : ''}" data-action="strat-level" data-value="plan">
-      <div><strong>${esc(t('strat.lvl3.title'))}</strong><span>${esc(t('strat.lvl3.sub'))}</span></div>
-      <span class="code-pill">${esc(t('strat.lvl3.tag'))}</span>
-    </button>
-  </div>`;
-
-  const calcCol = lvl === 'plan'
-    ? `<div><h2 class="sec-title-line" style="margin-bottom:12px">${esc(t('strat.calc.title'))}${simplePop('strat.calc.title', 'help.strat.calc.title', 'help.strat.calc.body')}</h2>${levelVisual('plan', isSearchCollapsed())}</div>`
-    : '';
-  const runTitle = t(lvl === 'plan' ? 'strat.run.title.l3' : 'strat.run.title.l2');
-  const runSub = t(lvl === 'plan' ? 'strat.ai.sub.l3' : 'strat.ai.sub.l2');
-
-  return `<section class="strat-stack">
-    <div>
-      <div class="sec-eyebrow">${esc(t('strat.eyebrow'))}</div>
-      <h2 class="sec-title-line">${esc(t('strat.ai.title'))}${simplePop('strat.ai.title', 'help.arch.main.title', 'help.arch.main.body')}</h2>
-    </div>
-    ${modeBar}
-    ${archSchemaHtml(lvl)}
-    <div class="strategy-grid${lvl === 'analysis' ? ' single' : ''}">
-      ${calcCol}
-      <div class="ai-studio-card">
-        <div class="ai-studio-head">
-          <div class="sec-eyebrow">${esc(t('strat.run.eyebrow'))}</div>
-          <h2>${esc(runTitle)}</h2>
-          <p>${esc(runSub)}</p>
-        </div>
-        <div class="ai-actions">${primaryBtn}${exportBtn}</div>
-        <div id="ai-job-region">${outputHtml}</div>
-      </div>
-    </div>
-  </section>`;
+  return `<section class="lv-ai"><h2>${esc(t(`strat.t.${lvl}`))}</h2><p class="lead">${esc(t(`strat.x.${lvl}`))}</p>
+    <div class="ai-actions">${button}${IS_MCP_APP ? '' : `<button type="button" class="${button ? 'linklike' : 'btn quiet'}" data-action="brief">${esc(t('strat.ai.export'))}</button>`}</div>${aiUse(r, lvl)}<div id="ai-job-region">${out}</div></section>`;
+}
+function strategyTabSection(r) {
+  const lvl = S.stratLevel === 'plan' ? 'plan' : 'analysis';
+  return `<div class="lv-tab"><nav class="lv-switch" aria-label="${esc(t('tab.strategy'))}">${['analysis', 'plan'].map((k) => `<button type="button" data-action="strat-level" data-value="${k}" aria-pressed="${k === lvl}"><span>${esc(t(`level.${k}`))}</span><strong>${esc(t(`strat.q.${k}`))}</strong></button>`).join('')}</nav>
+    ${lvl === 'analysis' ? diffSection(r) : testSection()}${aiSection(r, lvl)}</div>`;
 }
 function renderResults() {
   const el = $('#results');
@@ -2663,7 +2616,7 @@ function renderResults() {
   else if (S.tab === 'durata') tabBody = `${durataSection(r)}${keywordJumpSection(r)}`;
   else if (S.tab === 'structure') tabBody = `${strutturaSection(r)}${anomalieSection(r)}`;
   else if (S.tab === 'strategy') tabBody = `${strategyTabSection(r)}`;
-  el.innerHTML = `<div class="sheet">${headSection(r)}${tldrSection(r)}${readySection(r)}${studioTabsHtml(r)}${tabBody}</div>`;
+  el.innerHTML = `<div class="sheet">${headSection(r)}${S.tab === 'strategy' ? '' : tldrSection(r)}${studioTabsHtml(r)}${tabBody}</div>`;
   hydrateMcpImages();
 }
 
@@ -3042,55 +2995,6 @@ function guideDrawer() {
 }
 
 /* ---------- dialogs ---------- */
-function confirmDialog() {
-  const e = S.estimate || {};
-  return `<div class="dialog" role="dialog" aria-modal="true"><h2>${esc(t('confirm.title'))}</h2>
-    <div class="use">
-      <div><span class="k">${esc(t('confirm.data'))}</span><span>${esc(t('confirm.data.x'))}</span></div>
-      <div><span class="k">${esc(t(`level.${S.level}`))}</span><span>${esc(t('confirm.ai.x'))}</span></div>
-      <div><span class="k">${esc(t('confirm.ads'))}</span><span class="v"><span class="switch" role="group">${toggle('deep', S.deepChoices, S.deep, String)}</span></span></div>
-      <div><span class="k">${esc(t('confirm.opened'))}</span><span class="v">${esc(t('confirm.opened.v', { n: num(e.ceiling ?? S.deep * 2) }))}</span></div>
-      <div><span class="k">${esc(t('confirm.frames'))}</span><span class="v"><label class="check"><input type="checkbox" data-change="frames" ${S.frames ? 'checked' : ''}>${esc(t('confirm.frames.on'))}</label><span class="muted">${esc(count(e.images ?? 0, 'n.images'))}</span></span></div>
-      <div><span class="k">${esc(t('confirm.tokens'))}</span><span class="v">${esc(t('confirm.tokens.v', { n: num(e.tokens ?? 0) }))}</span></div>
-      <div><span class="k">${esc(t('confirm.band'))}</span><span class="v big">${esc(e.band && hasT(`band.${e.band}`) ? t(`band.${e.band}`) : '—')}</span></div>
-      <div><span class="k">${esc(t('confirm.time'))}</span><span class="v">${e.seconds ? esc(t('confirm.time.v', { time: dur(e.seconds) })) : '—'}</span></div>
-    </div>
-    <p class="smallnote">${esc(t('confirm.note'))}</p>
-    <div class="foot"><button class="btn quiet" data-action="close">${esc(t('button.back'))}</button><button class="btn" data-action="confirm-go">${esc(t('confirm.go'))}</button></div></div>`;
-}
-function projectDialog(overlay) {
-  const p = overlay.draft, errors = overlay.errors || {};
-  const field = (name, key, body, full) => `<label class="field${full ? ' full' : ''}${errors[name] ? ' bad' : ''}"><span>${esc(t(key))}</span>${body}${errors[name] ? `<em>${esc(t(`proj.err.${errors[name]}`))}</em>` : ''}</label>`;
-  const input = (name, hint) => `<input type="text" data-pf="${name}" value="${esc(p[name] ?? '')}" placeholder="${esc(hint ? t(hint) : '')}" autocomplete="off">`;
-  const goalPeriods = [t('proj.goal.day'), t('proj.goal.week'), t('proj.goal.month')];
-  const savedPeriod = overlay.goalPeriod || goalPeriods[0];
-  const goalInput = `<div style="display:flex;gap:8px">${input('goal', 'proj.goal.hint')}<select id="goal-period" style="width:170px;flex:none" aria-label="${esc(t('proj.goal'))}">
-    ${goalPeriods.map((opt) => `<option value="${esc(opt)}"${opt === savedPeriod ? ' selected' : ''}>${esc(opt)}</option>`).join('')}</select></div>`;
-  const optFields = ['vat_pct', 'shipping_cost', 'payment_fee_pct', 'payment_fee_fixed', 'return_rate_pct', 'other_costs'];
-  const openExtra = optFields.some((k) => (p[k] !== undefined && p[k] !== null && String(p[k]).trim() !== '') || errors[k]);
-  return `<div class="dialog" role="dialog" aria-modal="true"><h2>${esc(t('proj.title'))}</h2><p class="lead">${esc(t('proj.lead'))}</p>
-    <div class="form">
-      ${field('product', 'proj.product', input('product'), true)}
-      ${field('price', 'proj.price', input('price'))}
-      ${field('product_cost', 'proj.cost', input('product_cost'))}
-      <p class="full smallnote" style="margin-top:-6px">${esc(t('proj.costs.note'))}</p>
-      ${field('market', 'proj.market', `<select data-pf="market">${countryOptions(p.market || homeMarket())}</select>`)}
-      ${field('goal', 'proj.goal', goalInput)}
-      ${field('main_problem', 'proj.problem', input('main_problem', 'proj.problem.hint'), true)}
-      <details class="proj-extra"${openExtra ? ' open' : ''}>
-        <summary>${esc(t('proj.opt.title'))}</summary>
-        <div class="proj-extra-grid">
-          ${field('vat_pct', 'proj.opt.vat', input('vat_pct'))}
-          ${field('shipping_cost', 'proj.opt.ship', input('shipping_cost'))}
-          ${field('payment_fee_pct', 'proj.opt.fee_pct', input('payment_fee_pct'))}
-          ${field('payment_fee_fixed', 'proj.opt.fee_fix', input('payment_fee_fixed'))}
-          ${field('return_rate_pct', 'proj.opt.ret', input('return_rate_pct'))}
-          ${field('other_costs', 'proj.opt.other', input('other_costs'))}
-        </div>
-      </details>
-    </div>
-    <div class="foot"><button class="btn quiet" data-action="close">${esc(t('button.back'))}</button><button class="btn" data-action="save-project">${esc(t('button.save'))}</button></div></div>`;
-}
 function briefDialog(overlay) {
   const made = overlay.made;
   const choices = S.deepChoices.filter((n) => n <= made.collected.ads);
@@ -3138,7 +3042,7 @@ function briefStatus(text, err) {
   renderOverlay();
 }
 /* ---------- how it works: a full page, one idea and one picture at a time ---------- */
-const GUIDE = ['reads', 'joins', 'ranks', 'levels', 'people', 'again', 'limits'];
+const GUIDE = ['reads', 'joins', 'ranks', 'levels', 'people', 'again', 'google', 'limits'];
 const GUIDE_NEEDS = { data: 3, analysis: 3, plan: 3 };
 const guideLevel = (level) => `<div class="g-pick" role="group" aria-label="${esc(t('lv.title'))}">${LEVELS.map((value) => `<button type="button" data-action="guide-level" data-value="${value}" aria-pressed="${value === level}"><strong>${esc(t(`tut.want.${value}`))}</strong><span>${esc(t(`level.${value}`))}</span></button>`).join('')}</div>
   <div class="g-level"><div><h3>${esc(t(`lv.${level}.title`))}</h3><p>${esc(t(`tut.gives.${level}`))}</p>
@@ -3148,8 +3052,8 @@ const guideLevel = (level) => `<div class="g-pick" role="group" aria-label="${es
   <figure>${guideOutput(level)}<figcaption>${esc(t(`tut.out.${level}`))}</figcaption></figure></div>`;
 function guideOutput(level) {
   if (level === 'data') return `<ol class="g-rank">${[[94, 143, 5], [81, 96, 0], [66, 41, 2], [48, 12, 6]].map(([score, ran, art]) => `<li>${wallDrawing(art)}<span><i style="width:${score}%"></i></span><b>${score}</b><small>${esc(days(ran))}</small></li>`).join('')}</ol>`;
-  if (level === 'analysis') return `<dl class="g-report">${['copy', 'image', 'people', 'test'].map((k) => `<div><dt>${esc(t(`tut.read.${k}`))}</dt><dd>${esc(t(`tut.read.${k}.d`))}</dd></div>`).join('')}</dl>`;
-  return `<dl class="g-money">${['price', 'cost', 'cpa', 'stop'].map((k) => `<div><dt>${esc(t(`tut.money.${k}`))}</dt><dd>${esc(t(`tut.money.${k}.v`))}</dd></div>`).join('')}</dl>`;
+  if (level === 'analysis') return `<ul class="df-list g-diff">${[['offer', 86, 71, 27], ['price', 40, 38, 52], ['reviews', 17, 0, 2]].map(([k, mine, a, b]) => `<li><h4>${esc(t(`tut.ex.${k}`))}</h4><div class="df-track"><i class="ring" style="left:${a}%"></i><i class="ring" style="left:${b}%"></i><i class="dot" style="left:${mine}%"></i></div></li>`).join('')}</ul>`;
+  return `<dl class="g-money">${[['ads', '4'], ['each', t('tut.ex.each.v')], ['stop', t('tut.ex.stop.v')], ['loss', '38']].map(([k, v]) => `<div><dt>${esc(t(`tut.ex.${k}`))}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }
 function guideReads() {
   const ad = !IS_MCP_APP && wallAds && wallAds[0];
@@ -3170,17 +3074,18 @@ const guideRanks = () => `<div class="g-score"><p><strong>97</strong> ${esc(t('t
 const guidePeople = () => `<div class="g-people"><div><h4>${esc(t('tut.people.chosen'))}</h4><p>${audTag('women', audGender('Women'))}${audTag('men', audGender('Men'))}${audTag('age', '18–65+')}</p></div>
   <div><h4>${esc(t('tut.people.reached'))}</h4>${audSplit(61, true)}</div></div>`;
 const guideAgain = () => `<ul class="g-again">${['new', 'gone', 'changed'].map((k, i) => `<li>${wallDrawing([2, 5, 8][i])}<b>${esc(t(`tut.again.${k}`))}</b></li>`).join('')}</ul>`;
-const guideLimits = () => `<dl class="g-limits">${['spend', 'works', 'google'].map((k) => `<div><dt>${esc(t(`tut.limit.${k}`))}</dt><dd>${esc(t(`tut.limit.${k}.d`))}</dd></div>`).join('')}</dl>`;
+const guideGoogle = () => `<div class="g-two"><table><thead><tr><td></td><th scope="col">${esc(t('tut.google.a'))}</th><th scope="col">${esc(t('tut.google.b'))}</th></tr></thead><tbody>${[1, 2, 3, 4, 5].map((n) => `<tr><th scope="row">${esc(t(`tut.google.r${n}`))}</th>${['a', 'b'].map((k) => `<td data-of="${esc(t(`tut.google.${k}`))}">${esc(t(`tut.google.r${n}.${k}`))}</td>`).join('')}</tr>`).join('')}</tbody></table><p>${esc(t('tut.google.none'))} <a href="https://adstransparency.google.com/" target="_blank" rel="noopener">${esc(t('tut.google.open'))}</a></p></div>`;
+const guideLimits = () => `<dl class="g-limits">${['spend', 'works'].map((k) => `<div><dt>${esc(t(`tut.limit.${k}`))}</dt><dd>${esc(t(`tut.limit.${k}.d`))}</dd></div>`).join('')}</dl>`;
 function tutorialDialog(overlay) {
   const tab = Number(overlay.tab || 1), level = overlay.level || S.level;
   const rows = (list) => `<dl class="g-words">${list.map(([a, b, c, d]) => `<div><dt>${esc(a)}</dt><dd><p>${esc(b)}</p>${d ? `<p>${esc(d)}</p>` : ''}<code>${esc(c)}</code></dd></div>`).join('')}</dl>`;
   const kpi = (from, to) => rows(Array.from({ length: to - from + 1 }, (_, i) => ['t', 'd', 'f'].map((k) => t(`kpi.${from + i}.${k}`))));
-  const picture = { reads: guideReads, joins: guideJoins, ranks: guideRanks, levels: () => `<div id="g-level">${guideLevel(level)}</div>`, people: guidePeople, again: guideAgain, limits: guideLimits };
+  const picture = { reads: guideReads, joins: guideJoins, ranks: guideRanks, levels: () => `<div id="g-level">${guideLevel(level)}</div>`, people: guidePeople, again: guideAgain, google: guideGoogle, limits: guideLimits };
   const body = tab === 1 ? `<header class="g-hero"><h1 id="g-title">${esc(t('tut.title'))}</h1><p>${esc(t('tut.lead'))}</p></header>
     <div class="g-cols"><nav class="g-nav" aria-label="${esc(t('tut.title'))}">${GUIDE.map((id) => `<a href="#g-${id}" data-action="guide-go" data-value="${id}">${esc(t(`tut.${id}.nav`))}</a>`).join('')}</nav>
     <div>${GUIDE.map((id) => `<section id="g-${id}"><h2>${esc(t(`tut.${id}.t`))}</h2><p>${esc(t(`tut.${id}.d`))}</p>${picture[id]()}</section>`).join('')}
     <footer><button type="button" class="btn" data-action="guide-use" data-value="data">${esc(t('tut.start'))}</button></footer></div></div>`
-    : tab === 2 ? `<header class="g-hero"><h1 id="g-title">${esc(t('tut.words'))}</h1><p>${esc(t('tut.5.intro'))}</p></header><h2>${esc(t('kpi.g1'))}</h2>${kpi(1, 8)}<h2>${esc(t('kpi.g2'))}</h2>${kpi(9, 12)}`
+    : tab === 2 ? `<header class="g-hero"><h1 id="g-title">${esc(t('tut.words'))}</h1><p>${esc(t('tut.5.intro'))}</p></header><h2>${esc(t('kpi.g1'))}</h2>${kpi(1, 8)}<h2>${esc(t('kpi.g2'))}</h2>${kpi(9, 13)}`
       : `<header class="g-hero"><h1 id="g-title">${esc(t('tut.link'))}</h1><p>${esc(t('tut.6.intro'))}</p></header>${rows([1, 2, 3, 4].map((c) => ['t', 'd', 'f', 'tip'].map((k) => t(`tut.6.c${c}.${k}`))))}`;
   return `<div class="dialog guide" role="dialog" aria-modal="true" aria-labelledby="g-title"><div class="g-bar"><div role="tablist">${['tut.title', 'tut.words', 'tut.link'].slice(0, IS_MCP_APP ? 2 : 3).map((key, i) => `<button type="button" role="tab" data-action="tut-tab" data-value="${i + 1}" aria-selected="${tab === i + 1}">${esc(t(key))}</button>`).join('')}</div>
     <button type="button" class="btn quiet small" data-action="close">${esc(t('tut.close'))}</button></div><div class="g-body">${body}</div></div>`;
@@ -3212,12 +3117,10 @@ function renderOverlay() {
     const ad = findAd(overlay.id);
     inner = ad ? adDrawer(ad, S.result) : '';
   } else if (overlay.type === 'guide') inner = guideDrawer();
-  else if (overlay.type === 'confirm') inner = confirmDialog();
-  else if (overlay.type === 'project') inner = projectDialog(overlay);
+  else if (overlay.type === 'test') inner = testDialog();
   else if (overlay.type === 'brief') inner = briefDialog(overlay);
   else if (overlay.type === 'link-confirm') inner = linkDialog(overlay);
   else if (overlay.type === 'helper') inner = helperDialog(overlay);
-  else if (overlay.type === 'how') inner = howDialog(overlay);
   else if (overlay.type === 'tutorial') inner = tutorialDialog(overlay);
   if (!inner) { S.overlay = null; el.innerHTML = ''; return; }
   el.innerHTML = `<div class="scrim" data-action="close"></div>${inner}`;
@@ -3251,7 +3154,6 @@ async function refreshEstimate() {
   const get = $('.ask-get');
   if (get) get.innerHTML = askGetHtml();
   if (S.opts && !S.job && !S.busy) renderSearch();
-  if (S.overlay && S.overlay.type === 'confirm') renderOverlay();
 }
 function note(key, vars, err) { S.notice = { key, vars, err }; render(); }
 
@@ -3282,8 +3184,6 @@ function gate(request) {
   S.home = false; S.opts = false;
   S.searchExpandedManual = false;
   S.pending = { fresh: false, ...request, country: S.country };
-  if (S.level === 'plan' && !S.project) return openProject(true);
-  if (S.level !== 'data') { S.overlay = { type: 'confirm' }; renderOverlay(); return refreshEstimate(); }
   return launch();
 }
 async function launch() {
@@ -3297,7 +3197,6 @@ async function launch() {
     S.job = await api('/api/jobs', { method: 'POST', body: { ...S.pending, level: S.pending.mode === 'compare' ? 'data' : S.level, deep: S.deep, frames: S.frames } });
   } catch (error) {
     if (S.searchSeq !== seq) return;
-    if (error.data && error.data.error === 'project_required') return openProject(true);
     return note('error.title', null, true);
   }
   if (S.searchSeq !== seq) return;
@@ -3334,7 +3233,7 @@ async function launch() {
     return;
   }
   S.result = job.result; S.result._live = true; S.resultMode = job.params.mode; S.jobId = job.id;
-  S.tab = 'overview';
+  S.tab = job.params.level === 'data' || job.result.sides ? 'overview' : 'strategy';        // the level chosen is what opens
   S.stratLevel = (job.params.level === 'plan') ? 'plan' : 'analysis';
   if (IS_MCP_APP) render(); else await land(seq);
   if (S.searchSeq !== seq) return;
@@ -3370,9 +3269,9 @@ async function runAi() {
   const r = S.result;
   if (!r || !S.jobId) return;
   const level = S.stratLevel === 'plan' ? 'plan' : 'analysis';
-  if (level === 'plan' && !S.project) { S.stratNeedProject = true; renderResults(); return; }
+  if (level === 'plan' && !(await tpKeep())) return;
   const seq = ++S.aiSeq;
-  S.stratNeedProject = false; S.aiElapsed = 0; S.aiCopied = false;
+  S.aiFor = level; S.stratNeedProject = false; S.aiElapsed = 0; S.aiCopied = false;
   const t0 = performance.now();
   const token = newToken();
   const adsCount = (r.request && r.request.deep) || S.deep;
@@ -3409,7 +3308,7 @@ async function sendMcpAi() {
   const r = S.result;
   if (!r || !mcpApp) return;
   const level = S.stratLevel === 'plan' ? 'plan' : 'analysis';
-  if (level === 'plan' && !S.project) { S.stratNeedProject = true; renderResults(); return; }
+  if (level === 'plan' && !(await tpKeep())) return;
   S.stratNeedProject = false;
   const safeQuery = String(r.query || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
   const target = r.mode === 'company' && r.page && r.page.page_id
@@ -3489,41 +3388,19 @@ async function runDurata(fresh = false) {
     }
   }
 }
-function openProject(thenSearch) {
-  S.overlay = { type: 'project', draft: { ...(S.project || { market: homeMarket() }) }, thenSearch };
-  renderOverlay();
-}
-async function saveProject() {
-  const overlay = S.overlay;
-  if (!overlay || !overlay.draft) return;
-  document.querySelectorAll('[data-pf]').forEach((el) => { overlay.draft[el.dataset.pf] = el.value; });
-  const rawGoal = String(overlay.draft.goal || '').trim();
-  const periodEl = document.getElementById('goal-period');
-  if (periodEl && periodEl.value) overlay.goalPeriod = periodEl.value;
-  const payload = { ...overlay.draft };
-  if (/^\d+(?:[.,]\d+)?$/.test(rawGoal) && periodEl && periodEl.value) {
-    payload.goal = `${rawGoal} ${periodEl.value}`;
-  }
-  let saved;
-  try { saved = await api('/api/project', { method: 'PUT', body: payload }); } catch (error) { saved = { errors: {} }; }
-  if (!saved.project) { overlay.errors = saved.errors || {}; return renderOverlay(); }
-  S.project = saved.project;
-  S.simPrice = S.simCost = S.simVat = S.simShip = S.simFeePct = S.simRetPct = S.simItFee = null;
-  S.overlay = null; render();
-  if (overlay.thenSearch && S.pending) gate(S.pending);
-}
 async function makeBrief(options = {}) {
   const r = S.result;
   if (!r) return;
+  if (S.stratLevel === 'plan' && !(S.overlay && S.overlay.type === 'brief') && !(await tpKeep())) return;
   const req = r.request || { level: S.stratLevel, deep: S.deep, frames: S.frames };
-  const lvl = (req.level && req.level !== 'data') ? req.level : (S.stratLevel === 'plan' ? 'plan' : 'analysis');
+  const lvl = S.stratLevel === 'plan' ? 'plan' : 'analysis';
   const before = (S.overlay && S.overlay.type === 'brief' && S.overlay.made) || { ads: req.deep || S.deep, frames: Boolean(req.frames) };
   const ads = options.ads ?? before.ads, frames = options.frames ?? before.frames;
   try {
     const made = await api('/api/brief', { method: 'POST', body: { job_id: S.jobId, level: lvl, ads, frames, lang: S.lang } });
     S.overlay = { type: 'brief', made }; renderOverlay();
   } catch (error) {
-    if (error.data && error.data.error === 'project_required') openProject(false);
+    if (error.data && error.data.error === 'project_required') { S.stratNeedProject = true; renderResults(); }
   }
 }
 
@@ -3618,7 +3495,6 @@ const ACTIONS = {
   'aud-view'(value) { S.aud.view = value; renderAudience(`[data-action="aud-view"][data-value="${value}"]`); },
   'aud-who'(value) { S.aud.who = value; renderAudience(`[data-action="aud-who"][data-value="${value}"]`); },
   'seismo-week'(value) { S.seismoWeek = Number(value); renderResults(); },
-  'arch-focus'(value) { if (value) { S.archFocus = value; renderResults(); } },
   'ritmo-refresh'() {
     const r = S.result;
     if (r && r.mode === 'company' && r.page && r.page.page_id) {
@@ -3656,9 +3532,6 @@ const ACTIONS = {
     if (hasModeResult() && S.jobId && S.mode !== 'compare' && r.request && r.request.level !== 'data') { S.link.hint = false; renderWay(); return makeBrief(); }
     S.link.hint = true; renderWay();
   },
-  'how-open'() { S.overlay = { type: 'how', step: 1 }; renderOverlay(); },
-  'how-next'() { if (!S.overlay) return; S.overlay.step = Math.min(3, (S.overlay.step || 1) + 1); renderOverlay(); },
-  'how-prev'() { if (!S.overlay) return; S.overlay.step = Math.max(1, (S.overlay.step || 1) - 1); renderOverlay(); },
   tutorial() { S.overlay = { type: 'tutorial', tab: 1 }; renderOverlay(); $('.g-bar button').focus({ preventScroll: true }); },
   'kpi-open'() { S.overlay = { type: 'tutorial', tab: 2 }; renderOverlay(); },
   'tut-tab'(value) { if (S.overlay && S.overlay.type === 'tutorial') { S.overlay.tab = Number(value); renderOverlay(); $(`.g-bar [data-value="${value}"]`).focus(); } },
@@ -3682,9 +3555,15 @@ const ACTIONS = {
   },
   deep(value) { S.deep = Number(value); renderSearch(); renderOverlay(); refreshEstimate(); },
   submit, guide() { S.overlay = { type: 'guide' }; renderOverlay(); },
-  project() { openProject(false); },
-  'lv-project'() { openProject(false); },
-  'save-project': saveProject, 'confirm-go': launch, brief() { makeBrief(); },
+  project() { S.pick = false; S.overlay = { type: 'test' }; renderOverlay(); },
+  'df-find': dfFind, 'df-run'() { dfRun(false); }, 'df-fresh'() { dfRun(true); }, 'df-promises': dfPromises,
+  'df-idea'(value) {
+    const at = S.ideas.findIndex((x) => x.key === value), report = DF().report;
+    const row = [...report.rows, ...((report.promises && report.promises.rows) || [])].find((x) => x.key === value);
+    if (at >= 0) S.ideas.splice(at, 1); else S.ideas.push({ key: value, status: row.status, name: report.subject });
+    renderResults();
+  },
+  'tp-save': tpSave, 'tp-open': tpOpen, 'tp-read'(value) { tpRead(value); }, 'tp-more'() { TP().rows.push({}); tpDraw(); }, brief() { makeBrief(); },
   'brief-ads'(value) { makeBrief({ ads: Number(value) }); },
   'choose-page'(value) {
     const match = S.pages && (S.pages.pages || []).find((p) => p.page_id === value);
@@ -3840,20 +3719,9 @@ document.addEventListener('input', (event) => {
     }
   }
   if ('audAge' in el.dataset) { S.aud.age = AUD_AGES[Number(el.value)]; renderAudience('[data-aud-age]'); }
-  if (el.dataset.sim) {
-    const n = Number(el.value || 0);
-    const safe = Number.isFinite(n) ? n : 0;
-    if (el.dataset.sim === 'price') S.simPrice = safe;
-    if (el.dataset.sim === 'cost') S.simCost = safe;
-    if (el.dataset.sim === 'vat') S.simVat = safe;
-    if (el.dataset.sim === 'ship') S.simShip = safe;
-    if (el.dataset.sim === 'feePct') S.simFeePct = safe;
-    if (el.dataset.sim === 'retPct') S.simRetPct = safe;
-    document.querySelectorAll(`[data-sim="${el.dataset.sim}"]`).forEach((other) => {
-      if (other !== el) other.value = el.value;
-    });
-    updateSimDom();
-  }
+  if (el.dataset.tp && el.dataset.tp !== 'market') tpInput(el);
+  if (el.dataset.tpIdea) { const p = TP(), i = el.dataset.tpIdea; p.names[i] = { ...p.names[i], [el.dataset.part]: el.value }; }
+  if (el.dataset.tpRow) TP().rows[el.dataset.tpRow][el.dataset.part] = el.value;
 });
 document.addEventListener('toggle', (event) => { if (event.target.matches && event.target.matches('details.way')) S.wayOpen = event.target.open; }, true);
 document.addEventListener('change', (event) => {
@@ -3861,12 +3729,13 @@ document.addEventListener('change', (event) => {
   if (el.dataset.change === 'frames') { S.frames = el.checked; refreshEstimate(); }
   if (el.dataset.change === 'brief-frames') makeBrief({ frames: el.checked });
   if (el.dataset.bind === 'country') setCountry(el.value);
-  if (el.dataset.simCheck === 'itFee') {
-    S.simItFee = el.checked;
-    document.querySelectorAll('[data-sim-check="itFee"]').forEach((other) => {
-      if (other !== el) other.checked = el.checked;
-    });
-    updateSimDom();
+  if (el.dataset.tp === 'market') tpInput(el);
+  if (el.dataset.tpKind) { TP().card.kind = el.dataset.tpKind; TP().seen = { ok: false }; tpDraw(); tpPreview(); const box = $(`[data-tp-kind="${el.dataset.tpKind}"]`); if (box) box.focus(); }
+  if (el.dataset.tpCsv && el.files[0]) el.files[0].text().then((text) => tpRead(el.dataset.tpCsv, text));
+  if (el.dataset.dfPick) {
+    const d = DF(), id = el.dataset.dfPick;
+    d.picks = el.checked ? [...d.picks, { page_id: id, name: el.dataset.name }] : d.picks.filter((p) => String(p.page_id) !== id);
+    renderResults(); const box = $(`[data-df-pick="${id}"]`); if (box) box.focus();
   }
 });
 document.addEventListener('keydown', (event) => {
@@ -3876,6 +3745,7 @@ document.addEventListener('keydown', (event) => {
     if (S.pick) { const from = { deep: '.ask-depth', level: '.ask-level', country: '.ask-country' }[S.pick]; S.pick = false; renderSearch(); $(from).focus(); return; }
     if (S.opts && $('.opts')) { ACTIONS['opts-close'](); return; }
   }
+  if (event.key === 'Enter' && event.target.id === 'df-name') { event.preventDefault(); dfFind(); return; }
   if (event.key === 'Enter' && event.target.dataset && ['query', 'company', 'companyB'].includes(event.target.dataset.bind) && !S.job && !S.busy) { submit(); return; }
 /* web only */
   if (event.target.id === 'place-find' && event.key === 'Enter') { event.preventDefault(); const only = $('.place-list button:not([hidden])'); if (only && event.target.value.trim()) ACTIONS['country-pick'](only.dataset.value); return; }

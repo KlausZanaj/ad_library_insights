@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import tempfile
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -22,7 +23,8 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .. import __version__, ai_runner, briefs, compare, consumption, details, history, link, mcp_app, media, project, rating, service, video
+from .. import (__version__, ai_runner, briefs, compare, confronto, consumption, details, history, link, mcp_app, media,
+               project, prossima, quaderno, rating, service, video)
 from ..client import AdLibraryClient, normalise_country
 from ..lab import precheck, ritmo
 from ..storage import DiskCache, Throttle
@@ -85,6 +87,7 @@ class Workspace:
         self._used_run_tokens: set[str] = set()
         self._connecting = threading.Lock()
         self.history = history.History(Path(home) / "snapshots" if home else None)
+        self.companies = confronto.Companies(home)
         self.jobs: dict[str, Job] = {}
         self.ai_jobs: dict[str, dict] = {}
         self.frame_folders: dict[str, Path] = {}     # key given to the page -> stills folder of a pack
@@ -179,6 +182,8 @@ class Workspace:
                     job.result = {"mode": "compare", "country": params["country"], "request": params,
                                   "sides": [present(first, params), present(second, params)],
                                   "comparison": compare.compare(first, second) if (any_ads and not_blocked) else None}
+                elif params["mode"] == "differences":
+                    job.result = await self._compare_group(job, params)
                 elif params["mode"] == "durata":
                     job.phase, job.detail = "list", {}
                     snaps = self.history.snapshots(f"company:{params['country']}:{params['page_id']}")
@@ -232,6 +237,98 @@ class Workspace:
                 job.status, job.error = "error", f"{type(exc).__name__}: {exc}"
             finally:
                 self._current = None
+
+    # --- what a company does differently, and the next test -------------------------------
+
+    async def _compare_group(self, job: Job, params: dict) -> dict:
+        """Read the recent ads of a page and of its competitors, one page at a time."""
+        def progress(event: dict) -> None:
+            job.phase, job.detail = "list", {"side": event["done"] + 1, "of": event["total"]}
+
+        found, _ = await confronto.compare(self.client, self.companies, params["country"], params["page_id"],
+                                           params["rivals"], progress, not params.get("fresh"))
+        return found
+
+    async def rivals(self, request: Request) -> Response:
+        """Competitors that can be chosen without typing, and the last comparison of the page."""
+        try:
+            country = normalise_country(request.query_params.get("country", ""))
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        page_id = request.query_params.get("page_id", "")
+        return JSONResponse(await asyncio.to_thread(
+            confronto.choices, self.companies, self.history, country, page_id))
+
+    async def create_differences_job(self, request: Request) -> Response:
+        if not _allowed_origin(request):
+            return JSONResponse({"error": "forbidden_origin"}, status_code=403)
+        try:
+            params = {"mode": "differences", **confronto.request(await _json_object(request))}
+        except (ValueError, TypeError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse(self.start(params).view(), status_code=202)
+
+    async def run_promises(self, request: Request) -> Response:
+        """The blind reading of the promises, by the user's own Claude Code."""
+        body, err = await self._verify_page_token(request, "x-run-token", self._used_run_tokens)
+        if err is not None:
+            return err
+        assert body is not None
+        if any(j.get("status") == "running" for j in self.ai_jobs.values()):
+            return JSONResponse({"error": "already_running"}, status_code=409)
+        try:
+            country, page_id = normalise_country(body.get("country", "")), str(body.get("page_id") or "")
+            _, sheet = confronto.blind_sheet(self.companies, country, page_id)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        entry: dict = {"id": uuid.uuid4().hex[:12], "status": "running", "level": "promises", "promises": None,
+                       "error": None, "detail": None}
+        self.ai_jobs[entry["id"]] = entry
+        entry["_task"] = asyncio.create_task(self._run_promises(entry, country, page_id, sheet))
+        return JSONResponse(self._public_ai_job(entry), status_code=202)
+
+    async def _run_promises(self, entry: dict, country: str, page_id: str, sheet: str) -> None:
+        def read() -> dict:
+            with tempfile.TemporaryDirectory() as empty:        # nothing to open: the reading stays blind
+                return ai_runner.run_claude_brief(sheet, empty, instruction=(
+                    "Classify every text passed via standard input as it asks. Reply with the JSON object only."))
+        try:
+            done = await asyncio.to_thread(read)
+            if not done.get("ok"):
+                entry.update(status="error", error=done.get("error") or "command_failed", detail=done.get("detail"))
+                return
+            entry["promises"] = confronto.add_promises(self.companies, country, page_id, done["markdown"])
+            entry["status"] = "done"
+        except Exception as exc:
+            entry.update(status="error", error="unreadable", detail=f"{type(exc).__name__}: {exc}")
+
+    async def test_plan(self, request: Request) -> Response:
+        return await self._test(request, lambda body: prossima.preview(body.get("card") or {}, self.home))
+
+    async def tests(self, request: Request) -> Response:
+        if request.method == "GET":
+            return JSONResponse(prossima.notebook(self.home))
+        return await self._test(request, lambda body: prossima.start(
+            body.get("card") or {}, body.get("ads") or [], str(body.get("name") or ""), self.home))
+
+    async def test_results(self, request: Request) -> Response:
+        return await self._test(request, lambda body: prossima.finish(
+            request.path_params["test_id"], body.get("rows") or [], str(body.get("csv") or ""), self.home))
+
+    async def _test(self, request: Request, work) -> Response:
+        if not _allowed_origin(request):
+            return JSONResponse({"error": "forbidden_origin"}, status_code=403)
+        try:
+            return JSONResponse(await asyncio.to_thread(work, await _json_object(request)))
+        except (ValueError, TypeError, AttributeError) as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+    def _pack_extra(self, job: Job) -> dict:
+        """What the brief of a company adds to its ads: the last comparison and the lessons of past tests."""
+        page_id = str((job.raw.get("page") or {}).get("page_id") or "")
+        compared = (self.companies.report(job.raw["country"], page_id)
+                    if job.raw.get("mode") == "company" and page_id.isdigit() else None)
+        return {"differences": compared, "known": quaderno.learned(self.home)}
 
     # --- request handlers -------------------------------------------------------------
 
@@ -373,8 +470,6 @@ class Workspace:
                 params["level"] = "data"            # a comparison is code only
         except (ValueError, TypeError) as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
-        if params["level"] == "plan" and not project.load(self.home):
-            return JSONResponse({"error": "project_required"}, status_code=409)
         if params["level"] == "data":
             params["frames"] = False
         return JSONResponse(self.start(params).view(), status_code=202)
@@ -444,7 +539,7 @@ class Workspace:
         try:
             made = briefs.prepare(level, job.raw, int(body.get("ads", 10)), frames, card,
                                   body.get("lang", "it"),
-                                  Path(self.home) / "packs" if self.home else None)
+                                  Path(self.home) / "packs" if self.home else None, **self._pack_extra(job))
         except (ValueError, TypeError) as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
         deep = job.raw.get("deep") or {}
@@ -539,7 +634,7 @@ class Workspace:
         try:
             made = briefs.prepare(
                 level, job.raw, int(body.get("ads", 10)), frames, card, lang,
-                Path(self.home) / "packs" if self.home else None,
+                Path(self.home) / "packs" if self.home else None, **self._pack_extra(job),
             )
         except (ValueError, TypeError) as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
@@ -718,6 +813,12 @@ def create_app(client: AdLibraryClient | None = None, home: Path | None = None,
         Route("/api/project", space.put_project, methods=["PUT"]),
         Route("/api/precheck", space.precheck_api, methods=["POST"]),
         Route("/api/jobs", space.create_job, methods=["POST"]),
+        Route("/api/rivals", space.rivals),
+        Route("/api/differences", space.create_differences_job, methods=["POST"]),
+        Route("/api/ai/promises", space.run_promises, methods=["POST"]),
+        Route("/api/tests/plan", space.test_plan, methods=["POST"]),
+        Route("/api/tests", space.tests, methods=["GET", "POST"]),
+        Route("/api/tests/{test_id}/results", space.test_results, methods=["POST"]),
         Route("/api/durata", space.create_durata_job, methods=["POST"]),
         Route("/api/jobs/{job_id}", space.get_job),
         Route("/api/brief", space.brief, methods=["POST"]),

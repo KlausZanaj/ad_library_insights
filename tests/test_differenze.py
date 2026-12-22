@@ -1,0 +1,204 @@
+"""Level 2: what a company does differently, and the blind reading of the promises."""
+import json
+import random
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from ad_library_insights import confronto
+from ad_library_insights.lab import differenze as D
+
+_LETTERS = random.Random(0)
+WORDS = ["".join(_LETTERS.choice("bcdfglmnprstvz") + _LETTERS.choice("aeiou") for _ in range(_LETTERS.randint(2, 4))) for _ in range(900)]
+
+
+def texts(count, seed, tail=lambda i: "", media="image", cta="Shop now"):
+    """Texts that share no script, so that each is a family of its own."""
+    rng = random.Random(seed)
+    return [{"library_id": f"{seed}{i:06d}", "headline": "", "cta": cta, "media_type": media,
+             "body": f"{' '.join(rng.sample(WORDS, 22)).capitalize()} and the {rng.choice(WORDS)} with this. {tail(i)}"}
+            for i in range(count)]
+
+
+def page(name, ads, page_id=None, **extra):
+    return {"page": {"name": name, "page_id": page_id or str(sum(map(ord, name)))}, "country": "IT", "ads": ads, **extra}
+
+
+def row(report, key):
+    return next(r for r in report["rows"] if r["key"] == key)
+
+
+# --- statistics -----------------------------------------------------------------------
+
+def test_fisher_matches_known_values():
+    assert D.fisher(3, 4, 1, 4) == pytest.approx(0.4857, abs=1e-4)            # the lady tasting tea, two-sided
+    assert D.fisher(1, 10, 11, 14) == pytest.approx(0.002759, abs=1e-6)
+    assert D.fisher(5, 10, 5, 10) == 1.0 and D.fisher(0, 0, 3, 9) == 1.0
+
+
+def test_holm_keeps_the_order_and_never_lowers_a_value():
+    assert D.holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
+    assert D.holm([]) == []
+
+
+def test_companies_drawn_from_the_same_source_rarely_differ():
+    """With no real difference, a solid row must be rare: that is what the correction is for."""
+    rng, wrong = random.Random(5), 0
+    for n in range(60):
+        groups = [texts(40, 1000 + n * 3 + k, lambda i: "50% off" if rng.random() < .4 else "") for k in range(3)]
+        found = D.analyze(page("Aa", groups[0], "1"), [page("Bb", groups[1], "2"), page("Cc", groups[2], "3")])
+        wrong += found["solid"] > 0
+    assert wrong <= 5
+
+
+# --- traits ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("body, key, expected", [
+    ("Solo oggi 20€ di sconto", "offer", True),
+    ("Regala un momento speciale a chi ami", "offer", False),          # a gift idea is not an offer
+    ("Offerta formativa completa per adulti", "offer", False),
+    ("Saldi fino al 70% su tutto", "deadline", False),                 # a percentage is not a date
+    ("Offerta valida fino al 15 novembre", "deadline", True),
+    ("Soggiorni in hotel a 5 stelle", "reviews", False),
+    ("4,8 su 5 su Trustpilot, oltre 6.000 recensioni", "reviews", True),
+    ("Soddisfatti o rimborsati", "guarantee", True),
+    ("Money-back guarantee on every order", "guarantee", True),
+    ("Hai poco tempo? Vieni da noi", "question", True),
+    ("A soli 29,90 € al mese", "price", True),
+])
+def test_traits(body, key, expected):
+    assert D.traits({"body": body, "headline": "", "cta": "", "media_type": ""})[key] is expected
+
+
+# --- the comparison -------------------------------------------------------------------
+
+def test_a_real_difference_is_found_and_says_what_to_do():
+    first = page("Alfa", texts(30, 1, lambda i: "Free trial" if i % 10 < 8 else ""))
+    others = [page("Beta", texts(30, 2, lambda i: "Free trial" if i % 10 < 1 else "")),
+              page("Gamma", texts(30, 3, lambda i: "Free trial" if i % 10 < 2 else ""))]
+    found = D.analyze(first, others)
+    offer = row(found, "offer")
+    assert offer["solid"] and offer["status"] == "more" and offer["p"] < 0.001
+    assert [c["share"] for c in offer["cells"]] == [0.8, 0.1, 0.2] and offer["cells"][0]["count"] == 24
+    assert offer["action"] == "not_alone" and offer["study"] == "offer_alone"
+    assert found["rows"][0]["key"] == "offer" and len(offer["examples"][0]) == 3
+    # the mirror: seen from Beta, whose rivals do not agree with each other, nothing is solid
+    assert not row(D.analyze(others[0], [first, others[1]]), "offer")["solid"] or found["solid"]
+
+
+def test_one_rival_that_does_the_same_cancels_the_difference():
+    many = lambda i: "Free trial" if i % 10 < 8 else ""        # noqa: E731
+    found = D.analyze(page("Alfa", texts(30, 1, many)), [page("Beta", texts(90, 2)), page("Gamma", texts(20, 3, lambda i: "Free trial" if i % 10 < 9 else ""))])
+    assert not row(found, "offer")["solid"] and row(found, "offer")["status"] is None
+
+
+def test_rewrites_of_one_script_count_as_one_choice():
+    base = "Our new collection is made by hand in a small workshop with natural fabrics and soft colours. Free gift with order number"
+    copies = [{"library_id": str(i), "body": f"{base} {i}", "headline": "", "cta": "", "media_type": "image"} for i in range(25)]
+    first = page("Alfa", copies + texts(5, 9))
+    found = D.analyze(first, [page("Beta", texts(30, 2))])
+    assert found["companies"][0]["texts"] == 30 and found["companies"][0]["families"] <= 7
+    assert row(found, "offer")["cells"][0]["share"] > 0.8 and not row(found, "offer")["solid"]
+
+
+def test_what_everyone_does_and_what_nobody_does():
+    ads = [page(n, texts(25, s, lambda i: "Free trial", media="video")) for n, s in (("Alfa", 1), ("Beta", 2))]
+    found = D.analyze(ads[0], ads[1:])
+    assert row(found, "offer")["status"] == "common" and row(found, "offer")["action"] == "keep"
+    assert row(found, "reviews")["status"] == "free" and row(found, "reviews")["action"] == "try"
+    assert row(found, "carousel")["status"] is None                 # a missing format is not an idea to sell
+    few = D.analyze(page("Alfa", texts(12, 1)), [page("Beta", texts(12, 2))])
+    assert row(few, "reviews")["status"] is None                    # 24 texts are too few to say "nobody"
+
+
+def test_few_texts_are_refused_and_weak_rivals_are_named():
+    assert D.analyze(page("Alfa", texts(4, 1)), [page("Beta", texts(30, 2))])["reason"] == "few_texts"
+    found = D.analyze(page("Alfa", texts(30, 1)), [page("Beta", texts(3, 2))])
+    assert found["reason"] == "no_rivals" and found["left_out"] == [{"name": "Beta", "texts": 3}]
+
+
+def test_unknown_buttons_and_foreign_languages_are_not_counted():
+    first = page("Alfa", texts(20, 1, cta=""))
+    greek = [{"library_id": str(i), "body": f"Καλημέρα σε όλους τους φίλους μας σήμερα {WORDS[i]} {WORDS[-i]}", "headline": "",
+              "cta": "", "media_type": "image"} for i in range(15)]
+    found = D.analyze(first, [page("Beta", greek)])
+    assert row(found, "button_buy")["cells"][0]["share"] is None and row(found, "button_buy")["p"] is None
+    assert found["companies"][1]["words_read"] is False and row(found, "offer")["cells"][1]["share"] is None
+    assert row(found, "video")["cells"][1]["share"] == 0
+
+
+# --- the blind reading ----------------------------------------------------------------
+
+def label_all(key, promise):
+    return {code: [promise(*place)] for code, place in key["codes"].items()}
+
+
+def test_the_sheet_hides_who_wrote_the_texts():
+    ads = [page("Northwind Gym", texts(20, 1, lambda i: "Join Northwind today @northwindgym")), page("Beta Club", texts(20, 2, lambda i: "Only at Beta Club"))]
+    sheet, key = D.label_sheet(*[ads[0]], ads[1:])
+    assert "orthwind" not in sheet.casefold() and "[brand]" in sheet and "Beta Club" not in sheet
+    assert len(key["codes"]) == 48 and len({tuple(v) for v in key["codes"].values()}) == 40      # eight read twice
+    owners = [key["codes"][f"T{n:03d}"][0] for n in range(1, 41)]
+    assert owners != sorted(owners)
+
+
+def test_promises_are_counted_only_when_the_reading_agrees_with_itself():
+    ads = [page("Alfa", texts(30, 1)), page("Beta", texts(30, 2))]
+    _, key = D.label_sheet(ads[0], ads[1:])
+    good = label_all(key, lambda company, n: "people" if company == 0 and n < 24 else "none")
+    found = D.count_labels(key, "Here it is:\n```json\n" + json.dumps(good) + "\n```")
+    people = next(r for r in found["rows"] if r["key"] == "people")
+    assert found["measurable"] and people["status"] == "more" and people["cells"][0]["count"] == 24
+    assert found["agree"] == found["pairs"] == 8
+    rng = random.Random(1)
+    noisy = {code: [rng.choice(D.PROMISES)] for code in key["codes"]}
+    assert D.count_labels(key, noisy)["reason"] == "inconsistent"
+    assert D.count_labels(key, dict(list(good.items())[:40]))["reason"] == "incomplete"
+    with pytest.raises(ValueError):
+        D.count_labels(key, "I cannot do that")
+
+
+def test_unknown_labels_are_dropped():
+    assert D.read_labels({"T001": ["save_time", "best_ad_ever"], "T002": ["nonsense"], "x": ["none"], "T003": "ease"}) == {
+        "T001": ["save_time"], "T003": ["ease"]}
+
+
+# --- kept on disk ---------------------------------------------------------------------
+
+def test_companies_are_kept_for_a_week(tmp_path):
+    store = confronto.Companies(tmp_path)
+    now = datetime.now(timezone.utc)
+    store.save(page("Alfa", texts(20, 1), "11", fetched_at=now.isoformat()))
+    assert store.fresh("IT", "11")["subject"]["label"] == "Alfa"
+    assert store.fresh("IT", "11", now + timedelta(days=8)) is None and store.get("IT", "11")
+    assert store.listed("IT")[0]["texts"] == 20 and store.listed("DE") == []
+    with pytest.raises(ValueError):
+        store.get("IT", "../../secret")
+
+
+def test_from_comparison_to_promises_on_disk(tmp_path):
+    store = confronto.Companies(tmp_path)
+    stamp = datetime.now(timezone.utc).isoformat()
+    for item in (page("Alfa", texts(30, 1, lambda i: "Free trial" if i < 26 else ""), "11", fetched_at=stamp), page("Beta", texts(30, 2), "22", fetched_at=stamp)):
+        store.save(item)
+    import asyncio
+    found, _ = asyncio.run(confronto.compare(None, store, "it", "11", ["22"]))          # all on disk: no client needed
+    assert store.report("IT", "11")["rows"] == found["rows"]
+    name, sheet = confronto.blind_sheet(store, "IT", "11")
+    assert "T001 | " in sheet and "Answer with one JSON object" in sheet and name == "IT-11"
+    assert not list((tmp_path / "companies").rglob("*key*"))
+    done = confronto.add_promises(store, "IT", "11", label_all(store.key("IT-11"), lambda c, n: "ease" if c else "people"))
+    assert done["measurable"] and store.report("IT", "11")["promises"]["solid"] == 2
+    text = confronto.markdown(store.report("IT", "11"))
+    assert "| makes an offer or gives something for free | 87% (26 of 30) | 0% (0 of 30) | does it more |" in text
+    assert "promise: help from a real person" in text and "No row proves that a trait sells" in text
+    with pytest.raises(ValueError):
+        asyncio.run(confronto.compare(None, store, "IT", "11", ["11"]))
+
+
+def test_every_trait_promise_and_study_has_its_words():
+    assert set(confronto.LABELS) == set(D.WORD_TRAITS + D.FORM_TRAITS + D.PROMISES[:-1])
+    for study in D.studies().values():
+        assert study["url"].startswith("https://") and study["ref"] and study["read"]
+        assert all(study[f"{part}{lang}"] for part in ("", "sample_", "limit_") for lang in ("it", "en"))
+    assert {s for s in D.STUDY.values() if s} <= set(D.studies())

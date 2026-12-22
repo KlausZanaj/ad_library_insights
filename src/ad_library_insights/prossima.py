@@ -1,0 +1,60 @@
+"""Level 3 end to end: from the user's figures to the next test, and from its results to the one after.
+
+Used by the web page, by the embedded page and by the MCP tools, so that the three say the same.
+"""
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+
+from . import breakeven, project, quaderno
+from .lab import prova
+
+
+def preview(data: dict, home: Path | None = None) -> dict:
+    """The plan for the figures in ``data``, without saving anything.
+
+    Texts are not needed to compute, so a missing product name is not an error here.
+    """
+    card, errors = project.clean({**(data or {}), "product": (data or {}).get("product") or "-"})
+    if errors:
+        return {"ok": False, "errors": errors}
+    known = quaderno.learned(home)
+    cost = project.result_cost(card)
+    return {"ok": True, "cost": cost, "plan": project.test_plan(card, known), "learned": known}
+
+
+def start(data: dict, ads: list[dict] | None = None, name: str = "", home: Path | None = None) -> dict:
+    """Save the card and write the test in the notebook."""
+    card, errors = project.save(data, home)
+    if errors:
+        return {"ok": False, "errors": errors}
+    plan = project.test_plan(card, quaderno.learned(home))
+    if not plan["enough"]:
+        return {"ok": False, "error": "budget_too_small", "plan": plan}
+    test = quaderno.add(plan, ads, name or card["product"], card["kind"], home)
+    return {"ok": True, "test": test, "plan": plan, "project": card}
+
+
+def csv_rows(text: str) -> list[dict]:
+    """Rows of an Ads Manager export pasted or read by the page; the totals row is left out."""
+    if len(text) > 2_000_000:
+        raise ValueError("the file is too large")
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "export.csv"
+        path.write_text(text, encoding="utf-8")
+        found = breakeven.load_ads_csv(path)
+    named = [row for row in found if (row["name"] or "").strip()]
+    return [{"name": row["name"], "spend": row["spend"], "results": row["purchases"],
+             "add_to_cart": row["add_to_cart"] or None} for row in named or found]
+
+
+def finish(test_id: str, rows: list[dict] | None = None, csv: str = "", home: Path | None = None) -> dict:
+    """Store the results of a test, read them and say what the next test starts from."""
+    found = quaderno.record(test_id, csv_rows(csv) if csv else (rows or []), home)
+    return {"ok": True, **found, "learned": quaderno.learned(home)}
+
+
+def notebook(home: Path | None = None) -> dict:
+    return {"ok": True, "tests": quaderno.load(home), "learned": quaderno.learned(home),
+            "needs": {"ads": prova.MIN_PAST_ADS, "results": prova.MIN_PAST_RESULTS}}

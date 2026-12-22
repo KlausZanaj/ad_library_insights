@@ -20,7 +20,7 @@ _PREFIXED_ID_RE = re.compile(
 )
 _SLICE_ID_RE = re.compile(r"(?<!\d)(\d{12,18})(?!\d)|\bid\s+(\d{3,18})\b", re.IGNORECASE)
 _NUMBER_RE = re.compile(r"\d[\d.,]*")
-_CUT_LINE_RE = re.compile(r"(?i)(?:\bcut\s*(?:an\s+ad|rule|:)|\bregola\s+di\s+spegnimento\b|\bspegni\s+un\s+annuncio\b)")
+_CUT_LINE_RE = re.compile(r"(?i)(?:\bcut\s*(?:an\s+ad|rule|:)|\bregola\s+di\s+spegnimento\b|\bspegni\s+un\s+annuncio\b|\bswitch\s+an\s+ad\s+off\b)")
 
 _POSITIVE_RE = re.compile(
     r"(?i)\b(?:scaling|holding(?:\s+up)?|winner|vincente|tiene\s+bene|borrows\s+from|riprende\s+da|"
@@ -58,8 +58,10 @@ _SURVIVAL_NEGATION_RE = re.compile(
 )
 
 _PROJECT_LINE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("margin", re.compile(r"(?i)\b(?:net\s+margin\s+per\s+order|margin\s+per\s+order|margine\s+(?:netto\s+)?per\s+ordine)\b")),
-    ("cpa", re.compile(r"(?i)\b(?:break-even\s+cpa|cpa\s+di\s+pareggio)\b")),
+    ("margin", re.compile(r"(?i)\b(?:net\s+margin\s+per\s+order|margin\s+per\s+order|margine\s+(?:netto\s+)?per\s+ordine|"
+                          r"what\s+one\s+(?:sale|new\s+customer|subscriber)\s+leaves|quanto\s+lascia\s+(?:una\s+vendita|un\s+nuovo\s+cliente|un\s+abbonato))\b")),
+    ("cpa", re.compile(r"(?i)\b(?:break-even\s+cpa|cpa\s+di\s+pareggio|one\s+(?:sale|contact)\s+may\s+cost|"
+                       r"(?:una\s+vendita|un\s+contatto)\s+può\s+costare)\b")),
     ("roas", re.compile(r"(?i)\b(?:break-even\s+roas|roas\s+di\s+pareggio)\b")),
     ("round_total", re.compile(r"(?i)(?:budget,?\s*first\s+test\s+round|\bfirst\s+(?:test\s+)?round\b|\bprimo\s+giro\b|\bround\s*1\s*[:|])")),
 )
@@ -236,7 +238,7 @@ def check_report(pack_folder: str | Path, report_text: str = "",
                                 "line": line.strip()[:180],
                             })
                 else:
-                    valid_single = [float(x) for x in (low, per_ad, high) if x is not None]
+                    valid_single = [float(x) for x in (low, proj_nums.get("stop"), per_ad, high) if x is not None]
                     if not any(_matches_expected(monetary, exp) for exp in valid_single):
                         warnings.append({
                             "code": "project_number_mismatch",

@@ -1,0 +1,32 @@
+{
+  "_about": "Strict phrases (English, Italian, Spanish, French, German) that tell whether a text has a trait. Narrower than lexicon.json on purpose: here a false hit becomes a false difference between companies. Regular expressions, matched on lower-case text between word boundaries.",
+  "languages": ["en", "it", "es", "fr", "de"],
+  "offer": [
+    "gratis", "gratuit[oaie]?", "omaggio", "in regalo", "scont[oi]", "saldi", "promozion[ei]", "(?:un'|l'|in |questa )offerta(?! (?:formativa|di corsi|completa))", "offert[ae] (?:speciale|valida|esclusiva|lancio|limitata)", "codice sconto", "prevendita", "promo", "buono (?:sconto|da \\d+)", "prezzi speciali", "te l[oi] regal\\w+", "risparmi\\w* (?:il |fino al |oltre il )?\\d+ ?[%€]", "ti regaliamo",
+    "save (?:up to )?\\d+ ?%", "save [€$£]\\d+", "free (?:trial|shipping|gift|delivery|month|class|lesson)", "for free", "discount", "coupon", "promo code", "special offer", "sale ends", "on sale",
+    "descuentos?", "de regalo", "envío gratis", "oferta especial", "rebajas",
+    "gratuites?", "offert[es]*", "remises?", "soldes", "réductions?", "code promo",
+    "kostenlos(?:e[rsnm]?)?", "rabatte?", "gutschein(?:code)?", "geschenkt", "angebot des tages"
+  ],
+  "deadline": [
+    "entro il", "entro (?:domenica|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|\\d{1,2})", "fino al \\d{1,2}(?!\\s?[%€\\d])", "fino a mezzanotte", "\\d+ ore di (?:sconti|offerte)", "fino a esaurimento", "ultim[ie] (?:posti|giorni|ore|pezzi)", "posti (?:sono )?limitati", "tempo limitato", "primi \\d+(?: iscritti| clienti)?", "disponibilità limitata", "solo per (?:pochi|poche|\\d+)", "affrettati", "solo per oggi", "solo oggi", "scade", "ancora per poco",
+    "ends (?:today|tonight|soon|on|in|sunday|monday|friday)", "last (?:chance|days|hours|spots)", "limited (?:time|spots|stock|seats)", "while stocks last", "today only", "until (?:midnight|sunday|\\d{1,2})", "only \\d+ (?:left|spots)",
+    "hasta el \\d{1,2}", "últim[oa]s (?:días|horas|plazas|unidades)", "plazas limitadas", "solo hoy", "por tiempo limitado",
+    "jusqu'au \\d{1,2}", "derni(?:er|ère)s (?:jours|heures|places)", "places limitées", "durée limitée",
+    "nur noch", "bis zum \\d{1,2}", "letzte (?:chance|tage|plätze)", "nur heute", "solange der vorrat reicht"
+  ],
+  "reviews": [
+    "recension[ei]", "\\d[.,]\\d(?: su 5| ?/ ?5)?(?: stelle)?(?= (?:su|stelle))", "client[ie] soddisfatt[ie]", "dicono di noi", "\\d[\\d.,]* (?:clienti|iscritti|persone (?:hanno|ci))",
+    "reviews?", "\\d(?:[.,]\\d)?[ -]stars?", "rated \\d", "testimonials?", "trusted by", "loved by", "\\d[\\d.,]*\\+? (?:happy )?(?:customers|members|users)",
+    "opiniones", "reseñas", "\\d[\\d.,]* clientes", "clientes satisfechos",
+    "avis (?:clients?|vérifiés)", "\\d[\\d.,]* clients", "clients satisfaits", "témoignages?",
+    "bewertungen", "\\d[\\d.,]* kunden", "zufriedene kunden", "erfahrungsberichte?"
+  ],
+  "guarantee": [
+    "garanzia", "soddisfatti o rimborsati", "rimborso", "ti rimbors\\w+", "reso gratuito", "senza (?:rischi|vincoli|impegno)", "disdici quando vuoi",
+    "guarantee[ds]?", "money[ -]back", "free returns", "risk[ -]free", "cancel any ?time", "no (?:commitment|contract)",
+    "garantía", "devolución gratuita", "sin (?:riesgo|compromiso|permanencia)",
+    "garantie", "satisfait ou remboursé", "retours? gratuits?", "sans (?:engagement|risque)",
+    "geld[ -]zurück", "kostenlose rückgabe", "risikofrei", "unverbindlich", "jederzeit kündbar"
+  ]
+}

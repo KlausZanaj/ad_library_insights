@@ -1,8 +1,9 @@
-"""The user's own project: what they sell, at what price, where, and what hurts.
+"""The user's own project: what they sell, what a sale leaves them, and what they can spend.
 
-The Plan level is written for this project, so it is asked once and kept on the
-user's machine (``project.json`` in the tool's home folder). Without it no plan is
-prepared: one more question beats a generic plan.
+Level 3 is worked out for this project, so it is asked once and kept on the user's
+machine (``project.json`` in the tool's home folder). Without it no plan is prepared:
+one more question beats a generic plan. Three kinds of business are covered: a product
+sold online, contacts that become customers, and a subscription.
 """
 from __future__ import annotations
 
@@ -10,11 +11,15 @@ import json
 import math
 from pathlib import Path
 
-from .lab import precheck
+from .lab import prova
 from .storage import home_dir
 
-FIELDS = ("product", "price", "product_cost", "market", "goal", "main_problem")
+FIELDS = ("kind", "product", "price", "product_cost", "market", "goal", "main_problem")
 TEXT_FIELDS = ("product", "goal", "main_problem")
+NEEDED = {"product": ("price", "product_cost"), "contact": ("customer_value", "close_rate_pct"),
+          "subscription": ("monthly_margin", "months")}
+OPTIONAL_FIELDS = {"product": (), "contact": (), "subscription": ("close_rate_pct",)}
+TEST_FIELDS = ("test_budget", "make_cost", "follow")
 OPTIONAL_COST_FIELDS = (
     "vat_pct",
     "shipping_cost",
@@ -44,17 +49,21 @@ def clean(data: dict) -> tuple[dict, dict]:
     card, errors = {}, {}
     for field in TEXT_FIELDS:
         card[field] = " ".join(str(data.get(field) or "").split())
-        if not card[field]:
-            errors[field] = "required"
-    for field in ("price", "product_cost"):
+    if not card["product"]:
+        errors["product"] = "required"
+    kind = card["kind"] = str(data.get("kind") or "product")
+    if kind not in NEEDED:
+        return card, {"kind": "unknown"}
+    for field in NEEDED[kind]:
         card[field] = _number(data.get(field))
         if card[field] is None:
             errors[field] = "number"
-        elif card[field] < 0 or (field == "price" and card[field] == 0):
+        elif card[field] < 0 or (field != "product_cost" and card[field] == 0):
             errors[field] = "positive"
-    if not {"price", "product_cost"} & set(errors) and card["product_cost"] >= card["price"]:
+    if kind == "product" and not {"price", "product_cost"} & set(errors) and card["product_cost"] >= card["price"]:
         errors["product_cost"] = "above_price"
-    for field in OPTIONAL_COST_FIELDS:
+    costs = OPTIONAL_COST_FIELDS if kind == "product" else ("ad_fee_pct",)
+    for field in (*costs, *OPTIONAL_FIELDS[kind], *TEST_FIELDS):
         raw = data.get(field)
         if raw is None or (isinstance(raw, str) and not raw.strip()):
             continue
@@ -63,30 +72,42 @@ def clean(data: dict) -> tuple[dict, dict]:
             errors[field] = "number"
         elif val < 0:
             errors[field] = "positive"
-        elif field.endswith("_pct") and val >= 100:
+        elif field.endswith("_pct") and field != "close_rate_pct" and val >= 100:
             errors[field] = "below_100"
         else:
             card[field] = val
     card["market"] = str(data.get("market") or "").strip().upper()
     if not (len(card["market"]) == 2 and card["market"].isalpha()):
         errors["market"] = "country"
-    if not errors and any(f in card for f in OPTIONAL_COST_FIELDS):
+    if card.get("close_rate_pct") is not None and card["close_rate_pct"] > 100:
+        errors["close_rate_pct"] = "below_100"
+    if not errors:
         try:
-            precheck.analyze(
-                price=card["price"],
-                product_cost=card["product_cost"],
-                market=card["market"],
-                vat_pct=card.get("vat_pct", 0.0),
-                shipping_cost=card.get("shipping_cost", 0.0),
-                payment_fee_pct=card.get("payment_fee_pct", 0.0),
-                payment_fee_fixed=card.get("payment_fee_fixed", 0.0),
-                return_rate_pct=card.get("return_rate_pct", 0.0),
-                other_costs=card.get("other_costs", 0.0),
-                ad_fee_pct=card.get("ad_fee_pct"),
-            )
+            result_cost(card)
         except ValueError:
-            errors["product_cost"] = "above_price"
+            errors[NEEDED[kind][1]] = "above_price" if kind == "product" else "positive"
     return card, errors
+
+
+def result_cost(card: dict) -> dict:
+    """The most one sale or contact may cost, from the card (``prova.max_cost``)."""
+    kind = card.get("kind") or "product"
+    fields = (*NEEDED.get(kind, ()), *OPTIONAL_FIELDS.get(kind, ()),
+              *(OPTIONAL_COST_FIELDS if kind == "product" else ("ad_fee_pct",)))
+    return prova.max_cost(kind, market=card.get("market") or "",
+                          **{field: card[field] for field in fields if card.get(field) is not None})
+
+
+def test_plan(card: dict, known: dict | None = None) -> dict:
+    """The plan of the next test for a card. ``known`` is what earlier tests taught (``quaderno.learned``)."""
+    known = known or prova.calibrate([])
+    cost = result_cost(card)["max_cost"]
+    budget = card.get("test_budget") or cost * prova.STOP_AT * 5
+    return prova.plan(cost, budget, card.get("make_cost") or 0, card.get("follow"),
+                      known["mean"], known["spread"], known["own_data"])
+
+
+test_plan.__test__ = False        # not a test, whatever pytest makes of the name
 
 
 def load(directory: Path | None = None) -> dict | None:

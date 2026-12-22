@@ -1,0 +1,51 @@
+{
+  "_about": "Published studies behind the advice of levels 2 and 3. Every entry says what was measured and where it does not apply. 'read' tells what was opened: paper, abstract or official page.",
+  "similar_category": {
+    "ref": "Becker, Gijsenberg 2023, International Journal of Research in Marketing", "url": "https://ideas.repec.org/a/eee/ijrema/v40y2023i1p128-145.html", "read": "abstract",
+    "it": "Ai marchi piccoli conviene somigliare alla propria categoria.", "en": "Small brands gain from resembling their category.",
+    "sample_it": "247 spot TV di 33 marchi", "sample_en": "247 TV ads from 33 brands",
+    "limit_it": "Sono spot TV di largo consumo, non annunci Meta.", "limit_en": "TV ads for consumer goods, not Meta ads."
+  },
+  "offer_alone": {
+    "ref": "Lee, Hosanagar, Nair 2018, Management Science", "url": "https://mackinstitute.wharton.upenn.edu/2018/advertising-content-and-consumer-engagement-on-social-media/", "read": "summary",
+    "it": "Un'offerta da sola porta clic ma meno reazioni; insieme al carattere del marchio va meglio.", "en": "A deal alone brings clicks but fewer reactions; with brand personality it does better.",
+    "sample_it": "106.316 messaggi Facebook di 782 aziende", "sample_en": "106,316 Facebook messages from 782 companies",
+    "limit_it": "Misura clic e reazioni, non vendite.", "limit_en": "It measures clicks and reactions, not sales."
+  },
+  "simple_text": {
+    "ref": "Shulman, Markowitz, Rogers 2024, Science Advances", "url": "https://www.hks.harvard.edu/publications/reading-dies-complexity-online-news-consumers-prefer-simple-writing", "read": "abstract",
+    "it": "I titoli scritti in modo semplice ricevono più clic.", "en": "Headlines written simply get more clicks.",
+    "sample_it": "oltre 30.000 esperimenti", "sample_en": "over 30,000 experiments",
+    "limit_it": "Sono titoli di giornale e l'effetto è piccolo.", "limit_en": "News headlines, and the effect is small."
+  },
+  "product_moment": {
+    "ref": "Yang, Zhang, Zhang 2021, MIT Initiative on the Digital Economy", "url": "https://ide.mit.edu/wp-content/uploads/2021/07/Research-Brief_07-02-21.pdf", "read": "paper",
+    "it": "Nei video vende di più mostrare il prodotto nei momenti più seguiti.", "en": "In videos, showing the product in the most watched moments sells more.",
+    "sample_it": "video di influencer su TikTok con le vendite collegate", "sample_en": "TikTok influencer videos matched to sales",
+    "limit_it": "Sono video di influencer e acquisti d'impulso.", "limit_en": "Influencer videos and impulse purchases."
+  },
+  "hard_to_predict": {
+    "ref": "Hewitt, Broockman, Coppock e altri 2024, American Political Science Review", "url": "https://alexandercoppock.com/hewitt_etal_2024.pdf", "read": "paper",
+    "it": "Quale annuncio funzionerà è difficile da prevedere: conviene provare.", "en": "Which ad will work is hard to predict: testing pays.",
+    "sample_it": "617 annunci in 146 esperimenti", "sample_en": "617 ads in 146 experiments",
+    "limit_it": "Sono annunci politici negli Stati Uniti.", "limit_en": "Political ads in the United States."
+  },
+  "small_tests": {
+    "ref": "Feit, Berman 2019, Test & Roll", "url": "https://arxiv.org/abs/1811.00457", "read": "paper",
+    "it": "Quando il budget è limitato bastano prove più piccole di quelle classiche.", "en": "With a limited budget, tests can be smaller than the classic ones.",
+    "sample_it": "formula e tre applicazioni, una sulla pubblicità online", "sample_en": "a formula and three applications, one on online ads",
+    "limit_it": "La formula esatta vale per due annunci.", "limit_en": "The exact formula covers two ads."
+  },
+  "different_people": {
+    "ref": "Burtch e altri 2025", "url": "https://arxiv.org/abs/2508.21251", "read": "paper",
+    "it": "In una prova su Meta due annunci possono essere mostrati a persone diverse: controlla età e genere prima di scegliere.", "en": "In a Meta test two ads can reach different people: check age and gender before choosing.",
+    "sample_it": "181.890 prove A/B su Meta", "sample_en": "181,890 A/B tests on Meta",
+    "limit_it": "Tre autori lavorano in Meta.", "limit_en": "Three authors work at Meta."
+  },
+  "same_creative": {
+    "ref": "Meta for Business, 16 dicembre 2025", "url": "https://www.facebook.com/business/news/demystifying-creative-diversification", "read": "official",
+    "it": "Meta tratta gli annunci che si somigliano come varianti della stessa creatività: gli annunci di una prova devono essere davvero diversi.", "en": "Meta treats look-alike ads as variations of one creative: the ads of a test must really differ.",
+    "sample_it": "pagina ufficiale", "sample_en": "official page",
+    "limit_it": "Lo dice Meta, che vende gli annunci.", "limit_en": "Meta says so, and Meta sells the ads."
+  }
+}

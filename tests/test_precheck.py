@@ -134,8 +134,7 @@ def test_precheck_format_markdown_handles_tiny_p_zero_and_non_eur_market():
     assert "EUR benchmark; card amounts stay in the currency of your selling price" in us_en
 
 
-def test_briefs_project_section_and_plan_include_precheck_and_skeptical_jury():
-    # briefs.test_numbers stays unchanged for existing callers
+def test_the_plan_carries_the_precheck_and_no_forecast():
     assert "precheck" not in briefs.test_numbers(BASE_CARD)
 
     it_card = {**BASE_CARD, "price": 122.0, "product_cost": 40.0, "market": "IT", "shipping_cost": 5.0}
@@ -152,8 +151,8 @@ def test_briefs_project_section_and_plan_include_precheck_and_skeptical_jury():
 
     plan_it = briefs.instructions("plan", "Competitor", "it")
     plan_en = briefs.instructions("plan", "Competitor", "en")
-    assert "giuria scettica di quattro profili" in plan_it and "Nessun complimento" in plan_it
-    assert "skeptical jury of four buyer profiles" in plan_en and "zero compliments" in plan_en
+    assert "Niente complimenti" in plan_it and "giuria" not in plan_it
+    assert "No compliments" in plan_en and "jury" not in plan_en
 
 
 def test_briefs_project_section_unifies_real_costs_without_contradiction():
@@ -198,12 +197,12 @@ def test_breakeven_roas_uses_vat_inclusive_price_and_real_margin_label():
     assert briefs.test_numbers(card)["roas"] == 1.93
 
     md_it = briefs.project_section(card, "it")
-    assert "Margine netto per ordine (dopo IVA, spedizione, commissioni e resi): 65" in md_it
-    assert "Margine per ordine (prezzo meno costo del prodotto)" not in md_it
+    assert "Quanto lascia una vendita (dopo IVA, spedizione, commissioni e resi): 65" in md_it
+    assert "Quanto lascia una vendita (prezzo meno costo del prodotto)" not in md_it
 
     md_en = briefs.project_section(card, "en")
-    assert "Net margin per order (after VAT, shipping, fees and returns): 65" in md_en
-    assert "Margin per order (price minus product cost)" not in md_en
+    assert "What one sale leaves (after VAT, shipping, fees and returns): 65" in md_en
+    assert "What one sale leaves (price minus product cost)" not in md_en
 
     plain_en = briefs.project_section(BASE_CARD, "en")
-    assert "Margin per order (price minus product cost)" in plain_en
+    assert "What one sale leaves (price minus product cost)" in plain_en

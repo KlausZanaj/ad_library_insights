@@ -67,11 +67,13 @@ def run_claude_brief(
     lang: str = "it",
     claude_bin: str | None = None,
     timeout: float = DEFAULT_TIMEOUT,
+    instruction: str | None = None,
 ) -> dict:
     """Pipe ``brief_text`` over stdin to ``claude -p`` and audit the generated Markdown report.
 
     Passing the brief via stdin avoids the Windows 32 KB CreateProcess command-line limit
-    and runs without a shell. Returns ``ok: True`` with ``markdown`` and ``audit`` on success.
+    and runs without a shell. ``instruction`` replaces the request for a report (used by the
+    blind reading of the promises, which wants JSON). Returns ``ok: True`` with ``markdown`` and ``audit`` on success.
     """
     claude = claude_bin or link.find_claude()
     if not claude:
@@ -110,7 +112,7 @@ def run_claude_brief(
         cmd += ["--permission-prompts", "none"]
     if "--no-session-persistence" in flags:
         cmd.append("--no-session-persistence")
-    cmd += ["--", _short_instruction(lang)]
+    cmd += ["--", instruction or _short_instruction(lang)]
     try:
         proc = subprocess.Popen(cmd, **options)
         stdout, stderr = proc.communicate(input=brief_text, timeout=timeout)

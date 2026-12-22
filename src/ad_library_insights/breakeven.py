@@ -21,7 +21,8 @@ COLUMN_ALIASES = {
              "nome del gruppo di inserzioni", "nome della campagna", "name", "nome"),
     "spend": ("amount spent", "importo speso", "spend", "spesa", "cost"),
     "add_to_cart": ("adds to cart", "add to cart", "aggiunte al carrello", "add_to_cart", "atc"),
-    "purchases": ("purchases", "acquisti", "website purchases", "orders", "ordini", "results"),
+    "purchases": ("purchases", "acquisti", "website purchases", "orders", "ordini", "results", "risultati",
+                  "leads", "contatti"),
 }
 
 

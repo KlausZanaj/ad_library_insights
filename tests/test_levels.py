@@ -42,11 +42,14 @@ def front_matter(path: Path) -> tuple[dict, str]:
 
 def test_test_budget_comes_from_break_even():
     numbers = briefs.test_numbers(CARD)
-    assert numbers == {"margin": 229.0, "cpa": 229.0, "roas": 1.52, "cut_low": 458.0, "cut_high": 687.0,
-                       "per_ad": 572.5, "round_total": 2862.5, "multiplier": 2.5, "ideas": 5,
-                       # "30 orders a day": spend at break-even, a fifth of it for tests, ads it can test
-                       "orders": 30.0, "daily_max": 6870.0, "weekly_max": 48090.0, "share": 20,
-                       "weekly_test": 9618.0, "capacity": 16}
+    assert {k: numbers[k] for k in ("ideas", "stop", "at_risk", "enough", "result")} == {
+        "ideas": 5, "stop": 572.5, "at_risk": 2862.5, "enough": True, "result": "sale"}
+    assert {k: numbers[k] for k in ("margin", "cpa", "roas", "cut_low", "cut_high", "per_ad", "round_total", "orders",
+                                    "daily_max", "weekly_max")} == {
+                       "margin": 229.0, "cpa": 229.0, "roas": 1.52, "cut_low": 458.0, "cut_high": 687.0,
+                       "per_ad": 572.5, "round_total": 2862.5,
+                       # "30 orders a day": spend at break-even
+                       "orders": 30.0, "daily_max": 6870.0, "weekly_max": 48090.0}
     assert briefs.test_numbers(CARD, pace=4.5)["pace"] == 4.5
     assert "orders" not in briefs.test_numbers({**CARD, "goal": "Grow the brand"})
     with pytest.raises(ValueError):
@@ -244,15 +247,15 @@ def test_without_reach_the_analysis_brief_does_not_ask_why_the_reach(company):
         item.pop("card_reach", None)
     signals.annotate(company["ads"])
     signals.refresh(company["signals"], company["ads"], "IT")
-    for lang, asked, table in (("en", "gets the reach shown", "position by impressions, days, creatives"),
-                               ("it", "ottiene la copertura che vedi", "posizione per impressioni, giorni, creatività")):
+    for lang, asked, table in (("en", "goes with the reach Kingshot gets", "position by impressions, days, creatives"),
+                               ("it", "si accompagna alla copertura che", "posizione per impressioni, giorni, creatività")):
         text = briefs.compose("analysis", company, 3, lang=lang)["text"]
         assert asked not in text and table in text and "NO REACH IN IT" in text
         assert "people reached, per day" not in text and "persone raggiunte, al giorno" not in text
         # the third lens too: nothing is compared by people reached
         assert "People reached and reach per day" not in text and "Persone raggiunte e copertura al giorno" not in text
         assert ("no ad is compared by people reached" in text) == (lang == "en")
-    assert "gets the reach shown" in briefs.instructions("analysis", "Northwind", "en")
+    assert "goes with the reach Northwind gets" in briefs.instructions("analysis", "Northwind", "en")
 
 
 def test_survival_table_is_shown_when_two_full_searches_exist(company):
@@ -356,14 +359,11 @@ def test_brief_without_stills_tells_the_assistant(company):
 
 def test_plan_brief_starts_from_the_project(company):
     text = briefs.compose("plan", company, 3, project=CARD, lang="en")["text"]
-    assert "You work as head of marketing for a business that sells online." in text
-    assert "social media manager" not in text
-    assert "Check before spending." in text and "Conversions" in text and "purchase event arrives with value" in text
-    assert "Campaign structure." in text and "Broad or narrow audience" in text
-    assert "how many new\ncreatives" not in text and "how many new creatives a week I have to produce" in text
-    assert 'write "You" in the Who column' in text
+    assert "one sheet that can be carried out tomorrow" in text and "at most 600 words" in text
+    assert "Check before spending." in text and "one real trial" in text
+    assert "nobody can know in advance which ad will win" in text and "no odds of success" in text
+    assert "Meta as one" in text and "[to fill in]" in text and "Same audience, same button and same page" in text
     assert "Goal of 30 orders a day: at break-even the most to spend is 6,870 a day (30 × 229), 48,090 a week" in text
-    assert "9,618 a week, enough for 16 new ads a week at 572.5 each" in text
     assert "Pace of Kingshot:" in text and "VAT, shipping, payment fees and returns are not included" in text
     # the pace was counted on 5 ads of 194: the plan must not size production on it as if it were the whole account
     assert "The list of Kingshot was read in part (5 ads of 194 active): the real pace is higher" in text
@@ -372,10 +372,10 @@ def test_plan_brief_starts_from_the_project(company):
     assert "letto in parte (5 annunci su 194 attivi)" in briefs.project_section(
         CARD, "it", {**company, "signals": {**company["signals"], "ads_loaded": 5}})
     assert text.index("## Steps") < text.index("## My project") < text.index("## Numbers for the test") < text.index("## Data")
-    assert "Five ad ideas for my product" in text and "Not copies" in text
-    assert "Report for whoever decides: one page." in text
-    assert "Break-even CPA, the most one purchase may cost in ads: 229" in text
-    assert "458 to 687" in text and "up to 572.5" in text and "up to 2,862.5" in text
+    assert "exactly the number given in the numbers" in text and "Not copies" in text
+    assert "one sale may cost at most 229 in ads" in text
+    assert "Test: 5 ads, 572.5 each, 2,862.5 in all" in text and "once it has spent 572.5 with no result" in text
+    assert "if the average ad breaks even" in text and "These are estimates, not promises" in text
     assert "the real break-even is lower" in text
 
 
@@ -391,7 +391,7 @@ def test_instructions_exist_in_both_languages():
         analysis = briefs.instructions("analysis", "Northwind", lang)
         plan = briefs.instructions("plan", "Northwind", lang)
         assert analysis.count("\n4. ") == 2 and "Northwind" in analysis      # four passes, at least four deliverables
-        assert plan.count("\n7. ") == 1 and "Northwind" in plan              # seven steps
+        assert plan.count("\n5. ") == 1 and "Northwind" in plan              # five steps, one sheet
     assert set(briefs._T["it"]) == set(briefs._T["en"])
 
 
@@ -399,12 +399,11 @@ def test_instructions_exist_in_both_languages():
 
 AGENTS = {"ad-copy-analyst": "copy.md", "ad-creative-analyst": "creative.md",
           "ad-reach-analyst": "reach.md", "ad-testing-analyst": "testing.md"}
-JURY_AGENT = "ad-skeptical-jury"
 
 
 def test_each_specialist_agent_reads_only_its_slice():
     folder = ROOT / ".claude" / "agents"
-    assert {p.stem for p in folder.glob("*.md")} == set(AGENTS) | {JURY_AGENT}
+    assert {p.stem for p in folder.glob("*.md")} == set(AGENTS)
     for name, data_file in AGENTS.items():
         fields, body = front_matter(folder / f"{name}.md")
         assert fields["name"] == name and len(fields["description"]) > 60
@@ -415,19 +414,11 @@ def test_each_specialist_agent_reads_only_its_slice():
         assert "**Strength**" in body and "Never invent" in body
     assert "start, middle" in (folder / "ad-creative-analyst.md").read_text(encoding="utf-8")
 
-    j_fields, j_body = front_matter(folder / f"{JURY_AGENT}.md")
-    assert j_fields["name"] == JURY_AGENT and len(j_fields["description"]) > 60
-    assert j_fields["tools"] == "Read, Glob, Grep"
-    assert "`overview.md`" in j_body and "`copy.md`" in j_body and "`project.md`" in j_body
-    for excluded in ("`creative.md`", "`reach.md`", "`testing.md`"):
-        assert excluded not in j_body
-    assert "No blocker — ready to test" in j_body
-    assert "Never rewrite" in j_body and "Never invent" in j_body
 
 
 def test_specialists_pin_sonnet_model():
     folder = ROOT / ".claude" / "agents"
-    for name in (*AGENTS, JURY_AGENT):
+    for name in AGENTS:
         fields, _ = front_matter(folder / f"{name}.md")
         assert fields.get("model") == "sonnet", (name, fields)
 
@@ -436,15 +427,15 @@ def test_coordinator_enforces_strict_evidence_and_single_neutral_followup():
     analysis = _flat((ROOT / "skills" / "competitor-analysis" / "SKILL.md").read_text(encoding="utf-8"))
     template = _flat((ROOT / "skills" / "competitor-analysis" / "references" / "analysis-template.md").read_text(encoding="utf-8"))
     plan = _flat((ROOT / "skills" / "competitor-plan" / "SKILL.md").read_text(encoding="utf-8"))
-    assert "never invent a cause" in analysis.lower()
+    assert "never invent a finding" in analysis.lower()
     assert "at most one neutral follow-up" in analysis.lower()
     assert '"find an error"' in analysis and "four-way debate" in analysis.lower()
     assert "`Out-of-pattern ads (Annunci fuori schema)`" in analysis
     assert "contradict each other" in template and "To test or verify, in order" in template
-    assert "at most one neutral follow-up" in plan.lower() and "Risks and what we do not know" in plan
     assert "`check_report`" in analysis and "warning-only" in analysis.lower()
-    assert "`check_report`" in plan and "warning-only" in plan.lower()
-    assert f"`{JURY_AGENT}`" in plan and "No blocker" in plan
+    assert "`check_report`" in plan and "Never invent a fact" in plan
+    assert '"goes with", never "because of"' in analysis and "let them choose" in analysis
+    assert "`plan_test`" in plan and "`read_test`" in plan and "never to create, change or switch on anything" in plan
 
 
 def _flat(text: str) -> str:
@@ -684,18 +675,21 @@ def test_specialists_quote_only_what_the_pack_writes(company, tmp_path):
 
 def test_level_skills_quote_only_what_the_code_makes(company, tmp_path):
     texts, files = pack_texts(company, tmp_path)
-    everything = " ".join(texts.values())
+    everything = " ".join(texts.values()) + _flat(briefs.instructions("plan", "Northwind", "en"))
+    source = " ".join((ROOT / "src" / "ad_library_insights" / f).read_text(encoding="utf-8")
+                      for f in ("lab/differenze.py", "lab/prova.py", "server.py"))          # answers of the new tools
     tools = tool_names()
     skills = {p.name for p in (ROOT / "skills").iterdir() if p.is_dir()}
     for name in ("competitor-analysis", "competitor-plan"):
         folder = ROOT / "skills" / name
         for path in (folder / "SKILL.md", *sorted((folder / "references").glob("*.md"))):
             for token in _quoted(path.read_text(encoding="utf-8")):
-                known = (token in files or token in AGENTS or token == JURY_AGENT or token in skills
-                         or token in tools or token in briefs.LEVELS or token in everything)
+                known = (token in files or token in AGENTS or token in skills
+                         or token in tools or token in briefs.LEVELS or token in everything
+                         or f'"{token}"' in source or f"{token}:" in source)
                 assert known, (path.name, token)
     plan = _flat((ROOT / "skills" / "competitor-plan" / "SKILL.md").read_text(encoding="utf-8"))
-    for step in ("Check before spending", "campaign structure", "creative pace", "Conversions API", "Use them as they are"):
+    for step in ("Check before spending", "Size the test", "Give its figures as they are", "Deliver the sheet"):
         assert step in plan, step
     template = (ROOT / "skills" / "competitor-plan" / "references" / "plan-template.md").read_text(encoding="utf-8")
     assert "copy used" not in template and "EU and UK ads read" not in template
@@ -732,7 +726,7 @@ def test_level_skills_follow_the_format_and_name_real_tools():
         assert named <= tools, named - tools
         assert "estimate_consumption" in named and "prepare_analysis" in named
     plan = (ROOT / "skills" / "competitor-plan" / "SKILL.md").read_text(encoding="utf-8")
-    assert "get_project" in plan and "breakeven-cpa-check" in plan and "weekly-competitor-report" in plan
+    assert "get_project" in plan and "plan_test" in plan and "read_test" in plan
     assert "ad-copy-analyst" in (ROOT / "skills" / "competitor-analysis" / "SKILL.md").read_text(encoding="utf-8")
     weekly = (ROOT / "skills" / "weekly-competitor-report" / "SKILL.md").read_text(encoding="utf-8")
     assert "what_changed" in weekly

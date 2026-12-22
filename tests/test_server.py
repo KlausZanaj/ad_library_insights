@@ -35,7 +35,8 @@ def test_tools_are_registered():
                                     "find_advertiser_pages", "analyze_company",
                                     "what_changed", "estimate_consumption", "prepare_analysis",
                                     "get_project", "save_project", "compare_companies",
-                                    "inspect_video", "open_studio", "app_studio_action"}
+                                    "inspect_video", "open_studio", "app_studio_action",
+                                    "find_differences", "count_promises", "plan_test", "read_test"}
 
 
 def test_search_ads_returns_ranked_ads(monkeypatch, cards):

@@ -361,9 +361,6 @@ def test_tutorial_mentions_only_real_ui_buttons_and_labels():
         assert verdict_label in scaling_filter_label.casefold(), (lang, scaling_filter_label)
         assert other_verdict not in scaling_filter_label.casefold(), (lang, scaling_filter_label)
 
-        for fkey in ("filter.scaling", "filter.video"):
-            assert strings[lang][fkey] in strings[lang]["how.3.text"], (lang, fkey)
-
         real_ui = {
             v for k, v in strings[lang].items()
             if not k.startswith(("tut.", "kpi.", "how.", "leg.", "guide."))

@@ -81,7 +81,7 @@ def test_project_card_is_validated_and_kept_on_disk(tmp_path):
 
 def test_project_card_errors_name_the_field(tmp_path):
     _, errors = project.save({"product": " ", "price": "abc", "product_cost": "-1", "market": "Germany"}, tmp_path)
-    assert errors == {"product": "required", "goal": "required", "main_problem": "required",
+    assert errors == {"product": "required",
                       "price": "number", "product_cost": "positive", "market": "country"}
     _, errors = project.save({**CARD, "product_cost": "400"}, tmp_path)
     assert errors == {"product_cost": "above_price"}
@@ -235,13 +235,13 @@ def test_jobs_and_compare_include_struttura_anomalie_and_pianka(app):
 def test_plan_needs_the_project_card_first(app):
     client, _ = app
     body = {"mode": "company", "page_id": PAGE_ID, "country": "IT", "level": "plan", "deep": 2}
-    refused = client.post("/api/jobs", json=body)
+    job = run_job(client, **body)                              # the search itself asks for nothing
+    refused = client.post("/api/brief", json={"job_id": job["id"], "level": "plan", "ads": 2, "lang": "en"})
     assert refused.status_code == 409 and refused.json()["error"] == "project_required"
     client.put("/api/project", json=CARD)
-    job = run_job(client, **body)
     made = client.post("/api/brief", json={"job_id": job["id"], "level": "plan", "ads": 2, "lang": "en"}).json()
-    assert "head of marketing" in made["text"] and "Standing desk" in made["text"]
-    assert "may cost in ads: 229" in made["text"] and "up to 572.5" in made["text"]
+    assert "hands over one sheet" in made["text"] and "Standing desk" in made["text"]
+    assert "may cost at most 229 in ads" in made["text"] and "572.5 each" in made["text"]
     assert Path(made["files"]["project"]).exists() and made["collected"] == {"ads": 2, "frames": False}
     assert made["size"]["tokens"] > 0 and made["size"]["band"] in ("low", "medium", "high")
 
@@ -544,6 +544,7 @@ def _result(site, **changes):
 
 def test_page_brief_text_is_never_shown_and_copies_with_a_confirmation(site, page_of):
     page = page_of("it", _result(site))
+    page.click("[data-action=rtab][data-value=strategy]")
     page.click("[data-action=brief]")
     page.wait_for_selector(".dialog [data-action=copy-brief]")
     made = page.evaluate("S.overlay.made")
@@ -568,6 +569,7 @@ def test_page_copy_falls_back_without_the_clipboard_api(site, page_of):
     page = page_of("en", _result(site))
     page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
         document.execCommand = (name) => { window.fallback = [name, document.querySelector('textarea.offscreen').value]; return true; }; }""")
+    page.click("[data-action=rtab][data-value=strategy]")
     page.click("[data-action=brief]")
     page.wait_for_selector(".dialog [data-action=copy-brief]")
     assert page.inner_text("[data-action=copy-brief]") == "Copy for your assistant"
@@ -587,6 +589,7 @@ def test_page_opens_the_stills_folder_only_when_there_are_stills(site, page_of):
     opened = []
     site.web.state.workspace.opener = opened.append
     page = page_of("it", _result(site))
+    page.click("[data-action=rtab][data-value=strategy]")
     page.click("[data-action=brief]")
     page.wait_for_selector("[data-action=open-frames]")
     assert page.inner_text("[data-action=open-frames]") == "Apri cartella fotogrammi"
@@ -599,20 +602,14 @@ def test_page_opens_the_stills_folder_only_when_there_are_stills(site, page_of):
     page.wait_for_function("document.querySelector('[data-action=open-frames]') === null")
 
 
-def test_page_shows_the_usage_estimate_before_starting(site, page_of):
-    for lang, words in (("it", ["Concetti da leggere", "al massimo 20, due per concetto", "30 immagini",
-                                "token", "Consumo stimato", "Sono stime"]),
-                        ("en", ["Concepts to read", "at most 20, two per concept", "30 pictures",
-                                "tokens", "Estimated usage", "These are estimates"])):
-        page = page_of(lang)
-        page.evaluate("() => { S.level = 'analysis'; S.frames = true; S.query = 'desk'; render(); gate({ mode: 'keyword', query: 'desk' }); }")
-        page.wait_for_function("S.estimate && S.estimate.level === 'analysis' && S.estimate.images === 30 && document.querySelector('.dialog [data-action=confirm-go]')")
-        page.wait_for_timeout(50)
-        text = page.inner_text(".dialog")
+def test_page_shows_the_usage_estimate_beside_the_assistant(site, page_of):
+    for lang, words in (("it", ["Consumo stimato", "token", "È una stima"]), ("en", ["Estimated use", "tokens", "It is an estimate"])):
+        page = page_of(lang, _result(site), link=(READY, "connected"))
+        page.click("[data-action=rtab][data-value=strategy]")
+        page.wait_for_selector(".lv-use")
+        text = page.inner_text(".lv-use")
         assert all(word in text for word in words), (lang, text)
         assert "%" not in text                                           # no promise of a share of a limit
-        band = page.inner_text(".dialog .v.big")
-        assert band in ("Basso", "Medio", "Alto", "Low", "Medium", "High")
 
 
 def test_page_says_concepts_and_explains_the_ceiling(site, page_of):
@@ -724,6 +721,7 @@ def test_page_failed_command_copy_talks_about_the_command(site, page_of):
         page = page_of(lang, _result(site))
         page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
             document.execCommand = () => false; }""")
+        page.click("[data-action=rtab][data-value=strategy]")
         page.click("[data-action=brief]")
         page.wait_for_selector(".dialog [data-action=copy-command]")
         page.click("[data-action=copy-command]")
@@ -736,7 +734,7 @@ def test_table_note_agrees_with_one_concept_and_texts_say_concepts():
     strings = json.loads((STATIC / "strings.json").read_text(encoding="utf-8"))
     for language in ("it", "en"):
         assert "t.note" in strings[language] and "t.note.one" in strings[language]
-    assert "concetto" in strings["it"]["lv.data.3"] and "concept" in strings["en"]["lv.data.3"]
+    assert "concetti" in strings["it"]["deep.after"] and "concept" in strings["en"]["deep.after"]
     assert "concetti" in strings["it"]["d.reach.unread"] and "concepts" in strings["en"]["d.reach.unread"]
     assert "ads" not in strings["en"]["d.reach.unread"] and "annunci" not in strings["it"]["d.reach.unread"]
 
@@ -772,22 +770,20 @@ def test_page_table_shows_reach_when_only_a_later_ad_of_the_concept_was_read(sit
     assert "2 ads read out of 3" in (cells.filter(has_text="123,456").first.get_attribute("title") or "")
 
 
-def test_page_refused_project_card_shows_errors_without_a_failed_request(site, page_of):
+def test_page_wrong_figures_are_explained_without_a_failed_request(site, page_of):
     page = page_of("it")
     failed = []
     page.on("response", lambda response: failed.append(response.url) if response.status >= 400 else None)
-    _open_options(page)
-    page.click("[data-action=project]")
-    page.click("[data-action=save-project]")
-    page.wait_for_selector(".field.bad em")
-    assert page.locator(".field.bad").count() >= 3
-    assert failed == []
-
-
-def test_project_goal_hint_fits_the_half_width_field():
-    strings = json.loads((STATIC / "strings.json").read_text(encoding="utf-8"))
-    for language in ("it", "en"):
-        assert len(strings[language]["proj.goal.hint"]) <= 26      # the field is half the dialog: a longer hint is cut
+    page.evaluate("S.level = 'plan'; render()")
+    page.click(".ask-get [data-action=project]")
+    assert "il foglio si compila qui" in page.inner_text("#tp-sheet")
+    page.check("[data-tp-kind=product]")
+    page.fill("[data-tp=price]", "abc")
+    page.wait_for_function("document.querySelector('[data-tp-err=price]').textContent.length > 0")
+    page.fill("[data-tp=price]", "50")
+    page.fill("[data-tp=product_cost]", "80")
+    page.wait_for_function("document.querySelector('[data-tp-err=product_cost]').textContent.includes('perdita')")
+    assert page.inner_text("[data-tp-err=price]") == "" and failed == []
 
 
 def test_page_one_creative_reads_in_the_singular(site, page_of):
@@ -875,7 +871,7 @@ def test_page_opening_a_level_row_chooses_it_and_the_state_is_remembered(site, p
     _open_options(page)
     assert _open_rows(page) == [False, False, False] and page.evaluate("S.level") == "data"
     assert "Livello di approfondimento" in page.inner_text(".levels-head")
-    assert _count(page, "#lv-plan li") == 4 and _count(page, "#lv-data li") == 4
+    assert _count(page, "#lv-plan li") == 3 and _count(page, "#lv-data li") == 3
     page.click(".lvl-head[data-value=data]")                           # details open on request
     assert page.is_visible("#lv-data") and page.is_hidden("#lv-plan")
     assert _count(page, ".lvl-body .btn") == 0                         # no button to choose: opening chooses
@@ -893,13 +889,12 @@ def test_page_opening_a_level_row_chooses_it_and_the_state_is_remembered(site, p
 
 
 def test_page_one_main_button_in_the_way_section_and_no_level_called_by_its_old_name(site, page_of):
-    for lang, plan_text in (("it", "serve per il livello 3"), ("en", "needed for level 3")):
+    for lang in ("it", "en"):
         page = page_of(lang)
         _open_way(page)
         mains = page.evaluate("[...document.querySelectorAll('.way .btn')].filter((b) => !b.classList.contains('quiet')).map((b) => b.dataset.action)")
         assert mains == ["link-open"]
         assert page.evaluate("document.querySelector('[data-action=way-copy]').classList.contains('quiet')")
-        assert plan_text in page.inner_text(".options")
     strings = json.loads((STATIC / "strings.json").read_text(encoding="utf-8"))
     names = {"it": ("Dati", "Analisi", "Piano"), "en": ("Data", "Analysis", "Plan")}
     for language, words in names.items():
@@ -987,7 +982,7 @@ def test_page_copy_the_text_card_needs_a_search_with_level_two_or_three(site, pa
     page.wait_for_selector(".dialog [data-action=copy-brief]")
 
 
-def test_page_how_it_works_has_three_screens_and_the_plan_button_is_marked_soon(site, page_of):
+def test_page_way_leads_to_the_guide_and_the_ads_button_waits_for_claude(site, page_of):
     page = page_of("en")
     _open_way(page)
     page.wait_for_selector("[data-action=way-run]")
@@ -996,15 +991,9 @@ def test_page_how_it_works_has_three_screens_and_the_plan_button_is_marked_soon(
     _open_way(page_ready)
     page_ready.wait_for_selector("[data-action=way-run]:not([disabled])")
     page_ready.click("[data-action=way-run]")
-    assert "First search a company or keyword" in page_ready.inner_text(".ways")
-    page.click("[data-action=how-open]")
-    assert "Step 1 of 3" in page.inner_text(".dialog") and page.is_disabled("[data-action=how-prev]")
-    page.click("[data-action=how-next]")
-    page.click("[data-action=how-next]")
-    assert "Step 3 of 3" in page.inner_text(".dialog") and "Ask for the plan" in page.inner_text(".dialog")
-    page.click(".dialog [data-action=close]")
-    assert _count(page, ".dialog") == 0
-
+    assert "First search a company" in page_ready.inner_text(".ways")
+    page.click(".way-how [data-action=tutorial]")
+    assert "How it works" in page.inner_text(".guide")
 
 def _saved_ad(i, name, days):
     return {"name": name, "days": days, "active": True, "taken_at": "2026-11-16T10:00:00+00:00", "src": f"/media/{i}.jpg"}
@@ -1099,7 +1088,7 @@ def test_page_opens_on_europe_and_the_uk_and_a_product_still_has_one_market(site
     page.click(".ask-level")
     page.click(".lmenu [data-value=plan]")
     page.click(".ask-get [data-action=project]")
-    assert page.input_value("[data-pf=market]") == "IT" and _count(page, "[data-pf=market] [value=EU]") == 0
+    assert page.input_value("[data-tp=market]") == "IT" and _count(page, "[data-tp=market] [value=EU]") == 0
     page = page_of("it", {**_result(site), "country": "EU"})
     assert "Meta non ha un filtro per l'Europa" in page.inner_text(".rhead")
 
@@ -1167,20 +1156,20 @@ def test_page_level_menu_sits_beside_the_country_and_explains_each_level(site, p
     before = page.locator("#search .fields").bounding_box()["y"]
     page.click(".ask-level")
     assert _count(page, ".lmenu [role=menuitemradio]") == 3 and _count(page, ".lmenu .lv-art") == 3
-    for level, question, need in (("data", "annunci più forti", "gratis"), ("analysis", "costruisce", "assistente AI"), ("plan", "provare a me", "costi del prodotto")):
+    for level, question, need in (("data", "spingono di più", "gratis"), ("analysis", "diverso dagli altri", "concorrenti"), ("plan", "provare a me", "numeri della tua attività")):
         words = page.inner_text(f".lmenu [data-action=level-pick][data-value={level}]")
         assert question in words and need in words and "Sceglilo se" in words
     assert page.locator("#search .fields").bounding_box()["y"] == before      # opening the menu moves nothing
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
-    assert "Livello 2" in page.inner_text(".ask-level") and "rapporto" in page.inner_text(".ask-get")
+    assert "Livello 2" in page.inner_text(".ask-level") and "differenze" in page.inner_text(".ask-get")
     assert _count(page, ".lmenu") == 0
     page.click(".ask-level")
     page.click(".pick-help[data-value=plan]")
     assert page.get_attribute(".g-pick [data-value=plan]", "aria-pressed") == "true"
     page.click(".g-level [data-action=guide-use]")
     assert _count(page, ".dialog") == 0 and "Livello 3" in page.inner_text(".ask-level")
-    assert _count(page, ".ask-get [data-action=project]") == 1                # what level 3 still needs
+    assert _count(page, ".ask-get [data-action=project]") == 1                # the test can be prepared without a search
     page.click(".kinds [data-value=compare]")
     assert _count(page, ".ask-level") == 0 and _count(page, ".ask-names input") == 2
 
@@ -1202,13 +1191,13 @@ def test_page_guide_covers_every_step_in_both_languages_and_fits_a_phone(site, p
         page = page_of(lang)
         page.wait_for_selector("#tut-btn")
         page.click("#tut-btn")
-        assert _count(page, ".guide section[id^=g-]") == 7 and _count(page, ".g-nav a") == 7
+        assert _count(page, ".guide section[id^=g-]") == 8 and _count(page, ".g-nav a") == 8
         assert "tut." not in page.inner_text(".guide")
         page.click("[data-action=guide-join]")
         page.set_viewport_size({"width": 390, "height": 800})
         assert page.evaluate("document.querySelector('.guide').scrollWidth <= 390")
         page.click(".g-bar [data-value='2']")
-        assert _count(page, ".g-words > div") == 12
+        assert _count(page, ".g-words > div") == 13
         page.click(".g-bar [data-value='3']")
         assert _count(page, ".g-words > div") == 4
         page.keyboard.press("Escape")
@@ -1395,57 +1384,110 @@ def test_page_durata_section_renders_states_svg_and_runs_endpoint(site, page_of)
     assert "22 giorni" in page.inner_text(".durata-sec")
 
 
-def test_page_level3_prova_prima_di_spendere_updates_live_and_saves_optional_costs(site, page_of):
-    page = page_of("it")
-    _open_options(page)
-    page.click(".lvl-head[data-value=plan]")
-    page.wait_for_selector(".precheck-box")
-    assert _count(page, "#lv-plan li") == 4
-    assert _count(page, ".lvl-body .btn") == 0
+def test_page_level3_from_the_figures_to_the_reading_of_the_results(site, page_of):
+    page = page_of("it", _result(site))
+    page.click("[data-action=rtab][data-value=strategy]")
+    page.click("[data-action=strat-level][data-value=plan]")
+    page.check("[data-tp-kind=contact]")
+    page.fill("[data-tp=product]", "Corso")
+    for name, value in {"customer_value": "300", "close_rate_pct": "10", "test_budget": "375", "make_cost": "50", "follow": "3000"}.items():
+        page.fill(f"[data-tp={name}]", value)
+    page.select_option("[data-tp=market]", "DE")                             # no extra fee: 30 a contact
+    page.wait_for_function("(document.querySelector('.tp-facts') || {}).textContent?.includes('575 €')")
+    sheet = page.inner_text("#tp-sheet")
+    assert "Prova 4 annunci, 93,75 € ciascuno" in sheet and "30 €" in sheet and "75 €" in sheet
+    lost = _count(page, ".tp-dots .lost")
+    assert f"circa {lost} chiudono in perdita" in sheet and _count(page, ".tp-dots i") == 100
 
-    vis_text = page.inner_text("#lv-plan .lvl-vis")
-    assert "1,06" in vis_text and "0,82" in vis_text and "1,28" in vis_text
-    assert _count(page, "#lv-plan .jury-card") == 4
+    page.fill("[data-tp-idea='0'][data-part=name]", "Video")
+    page.click("[data-action=tp-save]")
+    page.wait_for_selector(".tp-book [data-action=tp-open]")
+    page.click("[data-action=tp-open]")
+    assert page.input_value("[data-tp-row='0'][data-part=name]") == "Video"
+    for i, (spend, results) in enumerate((("94", "7"), ("94", "2"), ("94,50", "0"), ("94", "3"))):
+        page.fill(f"[data-tp-row='{i}'][data-part=spend]", spend)
+        page.fill(f"[data-tp-row='{i}'][data-part=results]", results)
+    page.click("[data-action=tp-read]")
+    page.wait_for_selector(".tp-read")
+    read = page.inner_text(".tp-read")
+    assert "Alza il budget" in read and "Spegni" in read and "«Video» è il migliore" in read
 
-    # Live updates when editing price, cost, shipping and toggling Italy +3% fee
-    page.fill("[data-sim=price]", "100")
-    page.fill("[data-sim=cost]", "30")
-    page.click(".sim-extra summary")
-    page.fill("[data-sim=ship]", "10")
-    cpa_it = page.inner_text("#sim-cpa")
-    risk_it = page.inner_text("#sim-risk-line")
-    page.uncheck("[data-sim-check=itFee]")
-    cpa_no_fee = page.inner_text("#sim-cpa")
-    risk_no_fee = page.inner_text("#sim-risk-line")
-    assert cpa_no_fee == "60" and cpa_it != cpa_no_fee
-    assert risk_it != risk_no_fee
-
-    # English + Dark mode check
-    page.keyboard.press("Escape")
     page.click(".topbar [data-action=lang][data-value=en]")
-    page.click(".topbar #theme button")
-    _open_options(page)
-    en_text = page.inner_text("#lv-plan .lvl-vis")
-    assert "1.06" in en_text and "Skeptical jury" in en_text
+    assert "Raise the budget" in page.inner_text(".tp-read") and "Your next test" in page.inner_text(".lv-tab")
+    page.fill("[data-tp=test_budget]", "10")
+    page.wait_for_function("document.querySelector('#tp-sheet').textContent.includes('too small')")
+    assert _count(page, "[data-action=tp-save]") == 0
 
-    # Save project card with optional real costs and verify persistence
-    page.click(".opts [data-action=project]")
-    page.wait_for_selector(".proj-extra")
-    page.fill("[data-pf=product]", "Test Item")
-    page.fill("[data-pf=price]", "100")
-    page.fill("[data-pf=product_cost]", "30")
-    page.fill("[data-pf=goal]", "10")
-    page.fill("[data-pf=main_problem]", "High CPA")
-    page.click(".proj-extra summary")
-    page.fill("[data-pf=shipping_cost]", "5")
-    page.fill("[data-pf=return_rate_pct]", "10")
-    page.click("[data-action=save-project]")
-    page.wait_for_function("S.project && S.project.shipping_cost === 5")
 
-    page.click(".opts [data-action=project]")
-    page.wait_for_selector(".proj-extra[open]")
-    assert page.input_value("[data-pf=shipping_cost]") == "5"
-    assert page.input_value("[data-pf=return_rate_pct]") == "10"
+def _texts(count, seed, tail=lambda i: ""):
+    import random
+    letters = random.Random(0)
+    words = ["".join(letters.choice("bcdfglmnprstvz") + letters.choice("aeiou") for _ in range(letters.randint(2, 4))) for _ in range(900)]
+    rng = random.Random(seed)
+    return [{"library_id": f"{seed}{i:06d}", "headline": "", "cta": "Shop now", "media_type": "image",
+             "body": f"{' '.join(rng.sample(words, 22)).capitalize()} and the {rng.choice(words)} with this. {tail(i)}"} for i in range(count)]
+
+
+def _keep(companies, name, page_id, ads):
+    from datetime import datetime, timezone
+    companies.save({"page": {"name": name, "page_id": page_id}, "country": "IT", "ads": ads,
+                    "fetched_at": datetime.now(timezone.utc).isoformat()})
+
+
+def test_differences_endpoints_compare_what_is_on_disk(app):
+    client, _ = app
+    companies = client.app.state.workspace.companies
+    _keep(companies, "Alfa", "11", _texts(30, 1, lambda i: "Free trial" if i < 26 else ""))
+    _keep(companies, "Beta", "22", _texts(30, 2))
+    known = client.get("/api/rivals?country=it&page_id=11").json()
+    assert [c["name"] for c in known["companies"]] == ["Beta"] and known["report"] is None and known["studies"]
+    for body in ({"country": "IT", "page_id": "11", "rivals": []}, {"country": "IT", "page_id": "x", "rivals": ["22"]},
+                 {"country": "Italy", "page_id": "11", "rivals": ["22"]}):
+        assert client.post("/api/differences", json=body).status_code == 400
+    job = client.post("/api/differences", json={"country": "IT", "page_id": "11", "rivals": ["22"]}).json()
+    for _ in range(200):
+        job = client.get(f"/api/jobs/{job['id']}").json()
+        if job["status"] != "running":
+            break
+        time.sleep(0.02)
+    offer = next(row for row in job["result"]["rows"] if row["key"] == "offer")
+    assert offer["status"] == "more" and offer["solid"]
+    assert client.get("/api/rivals?country=IT&page_id=11").json()["report"]["solid"] == job["result"]["solid"]
+
+
+def test_page_level2_says_the_widest_difference_and_hands_ideas_to_level3(site, page_of):
+    companies = site.web.state.workspace.companies
+    _keep(companies, "Kingshot", PAGE_ID, _texts(30, 1, lambda i: "Free trial" if i < 26 else ""))
+    _keep(companies, "Beta", "22", _texts(30, 2))
+    page = page_of("it", _result(site))
+    page.click("[data-action=rtab][data-value=strategy]")
+    page.wait_for_selector("[data-df-pick='22']")
+    assert page.is_disabled("[data-action=df-run]")
+    page.check("[data-df-pick='22']")
+    page.click("[data-action=df-run]")
+    page.wait_for_selector(".df-head")
+    assert page.inner_text(".df-head") == "Kingshot fa un'offerta o un omaggio più spesso degli altri: in 87 testi su 100, contro 0."
+    source = page.inner_text(".df-source")
+    assert "Libreria inserzioni di Meta" in source and "Google non sono compresi" in source and "Beta 30" in source
+    page.click(".df-row [data-action=df-idea] >> nth=0")
+    assert page.get_attribute(".df-row [data-action=df-idea] >> nth=0", "aria-pressed") == "true"
+    page.click(".topbar [data-action=lang][data-value=en]")
+    assert "makes an offer or gives a gift more often than the others" in page.inner_text(".df-head")
+    page.click("[data-action=strat-level][data-value=plan]")
+    page.check("[data-tp-kind=product]")
+    page.fill("[data-tp=price]", "100")
+    page.fill("[data-tp=product_cost]", "40")
+    page.wait_for_selector("[data-tp-idea='0']")
+    assert page.input_value("[data-tp-idea='0'][data-part=name]") == "Makes an offer or gives a gift"
+
+
+def test_page_level2_starts_from_a_company_and_level_chosen_is_what_opens(site, page_of):
+    page = page_of("it", _result(site, mode="keyword", page=None, query="desk"))
+    page.click("[data-action=rtab][data-value=strategy]")
+    assert "Il confronto parte da un'azienda" in page.inner_text(".lv-part")
+    page.evaluate("(id) => { S.mode = 'company'; S.country = 'IT'; S.level = 'plan'; gate({ mode: 'company', page_id: id }); }", PAGE_ID)
+    page.wait_for_selector(".tp-grid")
+    assert page.get_attribute(".lv-switch [data-value=plan]", "aria-pressed") == "true"
 
 
 SAMPLE_RITMO = {
@@ -1738,18 +1780,12 @@ def test_page_mobile_layout_has_no_overflow_and_clamps_popovers(site, page_of):
         assert page.evaluate("() => document.documentElement.scrollWidth <= 420"), tab
 
     page.click("[data-action=rtab][data-value=strategy]")
-    page.wait_for_selector(".arch-schema")
-    arch_cnt = page.locator(".arch-schema [data-action=help-toggle]").count()
-    assert arch_cnt >= 4
-    for idx in range(arch_cnt):
-        btn = page.locator(".arch-schema [data-action=help-toggle]").nth(idx)
-        btn.scroll_into_view_if_needed()
-        btn.click()
-        pop = page.locator(".help-wrap.open .help-pop")
-        assert pop.is_visible()
-        box = pop.bounding_box()
-        assert box and box["x"] >= 0 and box["x"] + box["width"] <= 420
-        page.keyboard.press("Escape")
+    page.click("[data-action=strat-level][data-value=plan]")
+    page.check("[data-tp-kind=product]")
+    page.fill("[data-tp=price]", "100")
+    page.fill("[data-tp=product_cost]", "40")
+    page.wait_for_selector(".tp-dots")
+    assert page.evaluate("() => document.documentElement.scrollWidth <= 420")
 
     page.click("[data-action=rtab][data-value=structure]")
     page.wait_for_selector(".struttura-sec")
@@ -1842,16 +1878,16 @@ def test_page_v05_i18n_singulars_currency_and_popover_scroll(site, page_of):
     page.click(".topbar [data-action=lang][data-value=en]")
     assert "Unknown" in page.inner_text(".pianka-sec")
 
-    # 5. Precheck simulator shows € for Eurozone markets (IT) and omits € for non-EUR markets (US)
+    # 5. The sheet of level 3 shows € for eurozone markets and only the figure elsewhere
     page = page_of("it")
-    _open_options(page)
-    page.click(".lvl-head[data-value=plan]")
-    page.wait_for_selector("#sim-cpc-rows")
-    assert "€" in page.inner_text("#sim-cpc-rows") and "€" in page.inner_text("#sim-risk-line")
-    page.evaluate("() => { S.project = { ...(S.project || {}), market: 'US' }; S.simItFee = false; render(); }")
-    page.wait_for_selector("#sim-cpc-rows")
-    assert "€" not in page.inner_text("#sim-cpc-rows") and "€" not in page.inner_text("#sim-risk-line")
-
+    page.evaluate("ACTIONS.project()")
+    page.check("[data-tp-kind=product]")
+    page.fill("[data-tp=price]", "100")
+    page.fill("[data-tp=product_cost]", "40")
+    page.select_option("[data-tp=market]", "IT")
+    page.wait_for_function("(document.querySelector('.tp-facts') || {}).textContent?.includes('€')")
+    page.select_option("[data-tp=market]", "US")
+    page.wait_for_function("!document.querySelector('.tp-facts').textContent.includes('€')")
 
 def test_studio_five_tabs_keyboard_collapse_and_grid_view(site, page_of):
     res = _result(site, ritmo=SAMPLE_RITMO)
@@ -1931,7 +1967,7 @@ def test_in_page_ai_runner_and_video_hook_inspection(site, page_of):
     assert "15.2" in page.inner_text(".vid-inspect-box")
 
 
-def test_v08_zalando_ritmo_preserved_and_strategy_flowchart_popovers(site, page_of):
+def test_v08_zalando_ritmo_preserved(site, page_of):
     comp = _result(site, ritmo=SAMPLE_RITMO)
     page = page_of("it", comp)
 
@@ -1968,27 +2004,10 @@ def test_v08_zalando_ritmo_preserved_and_strategy_flowchart_popovers(site, page_
     page.click("[data-action=rtab][data-value=seismo]")
     assert _count(page, ".ritmo-chart svg rect") == 9
 
-    # Strategy flowchart renders connected SVG connectors and keeps Copy ? popover anchored near button
-    page.click("[data-action=rtab][data-value=strategy]")
-    page.wait_for_selector(".arch-schema")
-    assert page.locator(".arch-schema").is_visible()
-    assert _count(page, ".arch-tree-svg") == 2
-    btn = page.locator(".arch-node[data-value=copy] [data-action=help-toggle]")
-    btn.scroll_into_view_if_needed()
-    btn_box = btn.bounding_box()
-    btn.click()
-    pop = page.locator(".help-wrap.open .help-pop")
-    assert pop.is_visible()
-    pop_box = pop.bounding_box()
-    assert btn_box and pop_box
-    assert pop_box["y"] >= 60
-    assert abs(pop_box["y"] - btn_box["y"]) < 260
-
-
 def test_mode_switch_from_compare_never_blanks_company_or_keyword_and_guard_regressions(site, page_of):
     """Switching from Compare to Company/Keyword must expand the search form (never blank screen),
     pressing Enter in #tbl-q must not submit a new search, clicking inside .help-pop must not close it,
-    unknown ad IDs must not leave an orphan .scrim, and Tab 6 simulator must update even when #search is open."""
+    unknown ad IDs must not leave an orphan .scrim, and level 3 must compute even when #search is open."""
     page = page_of("it")
     page.wait_for_selector("input[data-bind=company]")
 
@@ -2078,25 +2097,15 @@ def test_mode_switch_from_compare_never_blanks_company_or_keyword_and_guard_regr
     page.evaluate("ACTIONS['open-ad']('999999999999999')")
     assert _count(page, "#overlay .scrim") == 0
 
-    # Tab 6: clicking inside an open .help-pop inside .arch-node must NOT close the popover
+    # The figures of level 3 are computed even when the search is open
     page.click("[data-action=rtab][data-value=strategy]")
-    page.wait_for_selector(".arch-schema")
-    btn = page.locator(".arch-node[data-value=copy] [data-action=help-toggle]")
-    btn.scroll_into_view_if_needed()
-    btn.click()
-    pop = page.locator(".help-wrap.open .help-pop")
-    assert pop.is_visible()
-    pop.click()
-    assert pop.is_visible()
-
-    # Tab 6 Level 3 simulator updates even when #search is expanded with Level 3 open simultaneously
-    tab6_price = page.locator("#results [data-sim=price]")
-    tab6_cpa = page.locator("#results [data-sim-out=cpa]")
-    before = tab6_cpa.inner_text()
-    tab6_price.fill("300")
-    after = tab6_cpa.inner_text()
-    assert before != after
-
+    page.check("[data-tp-kind=product]")
+    page.fill("[data-tp=price]", "100")
+    page.fill("[data-tp=product_cost]", "40")
+    page.wait_for_selector(".tp-facts")
+    before = page.inner_text(".tp-facts dd >> nth=0")
+    page.fill("[data-tp=price]", "300")
+    page.wait_for_function("(old) => document.querySelector('.tp-facts dd').textContent !== old", arg=before)
 
 def test_durata_backend_preserves_and_syncs_ritmo(monkeypatch, tmp_path):
     """Durata returning partial_list must preserve valid active-ads ritmo on both source.result and job.result."""
@@ -2175,11 +2184,11 @@ def test_ai_report_renders_markdown_tables_safely_with_id_links(site, page_of):
     ad_id = res["ads"][0]["library_id"]
     page = page_of("it", res)
     page.click("[data-action=rtab][data-value=strategy]")
-    page.wait_for_selector(".ai-studio-card")
+    page.wait_for_selector(".lv-ai")
     page.evaluate(
         """(id) => {
           S.aiJob = {
-            id: 'ai-tbl',
+            id: 'ai-tbl', level: 'analysis',
             status: 'done',
             markdown: [
               '## Piano 7 giorni',
