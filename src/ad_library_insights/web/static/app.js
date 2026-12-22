@@ -20,13 +20,13 @@ const store = {
 };
 
 const LEVELS_STATE = 'levelsState';
-/* The chosen level is the open row. Both are remembered; level 1 is chosen and open the first time. */
+/* The chosen level is the open row. Both are remembered; level 1 is chosen, with its row closed, the first time. */
 function loadLevel() {
   try {
     const saved = JSON.parse(store.get(LEVELS_STATE, ''));
     if (saved && ['data', 'analysis', 'plan'].includes(saved.level)) return { level: saved.level, open: saved.open !== false };
   } catch { /* nothing saved yet */ }
-  return { level: 'data', open: true };
+  return { level: 'data', open: false };
 }
 const START = loadLevel();
 
@@ -41,7 +41,7 @@ const S = {
   history: null, news: null, sort: 'score', filter: 'all', tableQuery: '',
   tab: 'overview', adsView: 'table', stratLevel: 'analysis', stratNeedProject: false,
   seismoWeek: null, archFocus: 'copy', aud: null,
-  searchExpandedManual: false, wayHint: false, mcpSent: false,
+  searchExpandedManual: false, home: false, wayOpen: null, wayHint: false, mcpSent: false,
   aiJob: null, aiElapsed: 0, aiCopied: false, videoInspect: {},
   durataWindow: 90, durataBusy: false, durataError: false, durataCancelSeq: 0, durataElapsed: 0,
   searchSeq: 0, aiSeq: 0, newsSeq: 0, estSeq: 0,
@@ -328,7 +328,9 @@ function toggle(name, values, current, label) {
 function renderTop() {
   document.documentElement.lang = S.lang;
   document.documentElement.dataset.theme = S.theme;
-  $('#modes').innerHTML = MODES.map((mode) => `<button data-action="mode" data-value="${mode}" aria-current="${mode === S.mode}">${esc(t(`mode.${mode}`))}</button>`).join('');
+  const searching = S.mode === 'company' || S.mode === 'keyword';
+  $('#modes').innerHTML = [searching ? S.mode : 'company', 'compare', 'news'].map((mode, i) => `<button data-action="${i || !searching ? 'mode' : 'home'}" data-value="${mode}" aria-current="${mode === S.mode}">${esc(t(i ? `mode.${mode}` : 'button.search'))}</button>`).join('');
+  $('.brand').setAttribute('aria-label', t('home.go'));
   const conn = $('#conn-pill');
   if (conn) {
     if (IS_MCP_APP) {
@@ -377,15 +379,28 @@ function noticeBannerHtml() {
   return `<div class="notice-banner${S.notice.err ? ' err' : ''}" role="status"><p class="notice${S.notice.err ? ' err' : ''}">${esc(noticeText())}</p>${btn}</div>`;
 }
 function isSearchCollapsed() {
-  return (S.mode === 'keyword' || S.mode === 'company')
+  return !S.home && (S.mode === 'keyword' || S.mode === 'company')
     && Boolean(hasModeBusy() || (S.pages && S.mode === 'company') || hasModeJob() || hasModeResult())
     && !S.searchExpandedManual;
 }
-function quickChipsHtml() {
-  const list = (S.history || []).slice(0, 4);
-  if (!list.length || S.job || S.busy) return '';
-  const btns = list.map((row) => `<button type="button" class="quick-chip" data-action="quick-reopen" data-value="${esc(row.key)}">${esc(row.label)} · ${esc(row.country)}</button>`).join('');
-  return `<div class="quick-chips"><span>${esc(t('search.quick.label'))}</span>${btns}</div>`;
+/* Saved searches, as cards that open without a new request. */
+function savedHtml() {
+  const list = S.job || S.busy ? [] : (S.history || []).slice(0, 4);
+  if (!list.length) return '';
+  return `<section class="saved"><h2>${esc(t('search.quick.label'))}</h2><div>${list.map((row) => `<button type="button" data-action="quick-reopen" data-value="${esc(row.key)}">
+    <strong>${esc(row.label)}</strong><span>${esc([t(`news.kind.${row.mode}`), region(row.country)].join(', '))}</span><small>${esc([row.active_ads != null ? count(row.active_ads, 'n.ads') : '', day(row.last_taken_at)].filter(Boolean).join(', '))}</small></button>`).join('')}</div></section>`;
+}
+/* What a search gives back, drawn without figures so that nothing looks like a result. */
+function insideHtml() {
+  const bars = [92, 74, 51, 33].map((w) => `<i style="width:${w}%"></i>`).join('');
+  const beat = [6, 9, 5, 34, 12, 7, 5, 20, 8, 6, 46, 16, 7, 5, 10, 6].map((h, i) => `<path${h > 30 ? ' class="on"' : ''} d="M${8 + i * 13} ${30 - h / 2}v${h}"/>`).join('');
+  const art = {
+    audience: `<div class="art-aud"><span class="tags">${audTag('women', audGender('Women'))}${audTag('age', t('aud.age.tag', { range: '25–45' }))}</span><span class="aud-split"><i style="flex-grow:38"></i><i class="men" style="flex-grow:62"></i></span></div>`,
+    ads: `<div class="art-rank">${bars}</div>`,
+    durata: '<svg viewBox="0 0 210 60" aria-hidden="true"><path class="base" d="M4 56h202"/><path class="on" d="M4 6h22v10h26v9h30v8h38v7h44v5h42"/></svg>',
+    seismo: `<svg viewBox="0 0 210 60" aria-hidden="true">${beat}</svg>`,
+  };
+  return `<section class="inside"><h2>${esc(t('home.inside'))}</h2><div>${Object.keys(art).map((tab) => `<article>${art[tab]}<h3>${esc(t(`tab.${tab}`))}</h3><p>${esc(t(`home.${tab}`))}</p></article>`).join('')}</div></section>`;
 }
 function renderSearch() {
   const active = S.mode === 'keyword' || S.mode === 'company';
@@ -412,7 +427,7 @@ function renderSearch() {
     </div>`;
     return;
   }
-  let html = `<div class="search-in"><div class="search-head"><div><h1>${esc(t(`mode.${S.mode}`))}</h1><p>${esc(t(`${S.mode}.lead`))}</p></div></div>`;
+  let html = `<div class="search-in${active ? ' home' : ''}"><div class="search-head"><div><h1>${esc(t(active ? 'home.title' : `mode.${S.mode}`))}</h1><p>${esc(t(active ? 'home.lead' : `${S.mode}.lead`))}</p></div></div>`;
   if (S.mode === 'compare') {
     const off = S.job || S.busy ? 'disabled' : '';
     const name = (bind, label) => `<label class="field"><span>${esc(t(label))}</span>
@@ -435,7 +450,9 @@ function renderSearch() {
   }
   const company = S.mode === 'company';
   const locked = Boolean(S.job || S.busy);
-  html += `<div class="fields">
+  const back = S.home && hasModeResult() ? `<button type="button" class="linklike" data-action="home-back">${esc(t('home.back', { name: (S.result.page && S.result.page.name) || S.result.query || '' }))}</button>` : '';
+  html += `<div class="ask"><div class="kinds" role="group" aria-label="${esc(t('home.kind'))}">${['company', 'keyword'].map((mode) => `<button type="button" data-action="mode" data-value="${mode}" aria-pressed="${mode === S.mode}" ${locked ? 'disabled' : ''}><strong>${esc(t(`news.kind.${mode}`))}</strong><span>${esc(t(`home.kind.${mode}`))}</span></button>`).join('')}</div>
+<div class="fields">
     <label class="field"><span>${esc(t(company ? 'field.company' : 'field.keyword'))}</span>
       <input type="text" data-bind="${company ? 'company' : 'query'}" value="${esc(company ? S.company : S.query)}"
         placeholder="${esc(t(company ? 'field.company.hint' : 'field.keyword.hint'))}" ${locked ? 'disabled' : ''} autocomplete="off"></label>
@@ -443,10 +460,6 @@ function renderSearch() {
       <select data-bind="country" ${locked ? 'disabled' : ''}>${countryOptions(S.country)}</select></label>
     <button class="btn" data-action="submit" ${locked ? 'disabled' : ''}>${esc(t(company ? 'button.find' : 'button.search'))}</button>
   </div>
-  ${noticeBannerHtml()}
-  ${quickChipsHtml()}
-  <div class="levels-head"><h2>${esc(t('lv.title'))}</h2><p>${esc(t('lv.sub'))}</p></div>
-  <div class="levels">${levelRows(locked)}</div>
   <div class="options">
     <span>${esc(t('deep.before'))}</span>
     <div class="switch" role="group">${toggle('deep', S.deepChoices, S.deep, String)}</div>
@@ -454,8 +467,13 @@ function renderSearch() {
     <span class="gap"></span>
     ${S.level === 'analysis' ? '' : `<span class="proj-pill${S.level === 'plan' ? ' active' : ''}"><span>${esc(t('project.label'))}:</span> <button class="linklike" data-action="project">${esc(S.project
       ? t('project.saved', { product: S.project.product, price: num(S.project.price) }) : t('project.missing'))}</button></span>`}
-  </div>`;
-  html += IS_MCP_APP ? '' : '<section class="way" id="way"></section>';
+  </div></div>
+  ${noticeBannerHtml()}${back}
+  ${savedHtml()}
+  ${hasModeResult() && !S.home ? '' : insideHtml()}
+  <div class="levels-head"><h2>${esc(t('lv.title'))}</h2><p>${esc(t('lv.sub'))}</p></div>
+  <div class="levels">${levelRows(locked)}</div>`;
+  html += IS_MCP_APP ? '' : `<details class="way" ${S.wayOpen ?? S.level !== 'data' ? 'open' : ''}><summary><h2 class="way-title">${esc(t('way.title'))}</h2><p class="way-lead">${esc(t('way.lead'))}</p></summary><section id="way"></section></details>`;
   $('#search').innerHTML = `${html}</div>`;
   if (!IS_MCP_APP) renderWay();
   updateProgress();
@@ -649,8 +667,7 @@ function renderWay() {
       <div class="cmdline"><p class="command">${esc(exampleSentence())}</p><button class="btn quiet small" data-action="link-copy">${esc(t('link.copy'))}</button></div>
       ${L.copy ? `<p class="way-msg${L.copy === 'failed' ? ' warn' : ''}" role="status">${esc(t(L.copy === 'ok' ? 'link.copied' : 'link.copy.failed'))}</p>` : ''}
       <p class="way-msg">${esc(t('link.restart'))}</p></div>` : '';
-  el.innerHTML = `<h2 class="way-title">${esc(t('way.title'))}</h2><p class="way-lead">${esc(t('way.lead'))}</p>
-    <div class="ways">
+  el.innerHTML = `<div class="ways">
       <article class="way-card">
         <p class="way-badge">${esc(t('way.a.badge'))}</p>
         <h3>${esc(t('way.a.title'))}</h3><p>${esc(t('way.a.text'))}</p>
@@ -1881,13 +1898,24 @@ const audPct = (v) => (v > 0 && v < 1 ? '<1%' : v > 99 && v < 100 ? '>99%' : `${
 const audRange = (low, high) => (audPct(low) === audPct(high) ? audPct(low) : `${audPct(low).replace('%', '')}–${audPct(high)}`);
 const audGroups = (r) => ((r.pubblico && r.pubblico.groups) || []).filter((g) => g.ads.length);
 const audGender = (code) => t(`aud.gender.${code}`);
-const audAges = (g) => (g.age_max >= 65 ? t('aud.ages.open', { from: g.age_min }) : t('aud.ages', { from: g.age_min, to: g.age_max }));
 function audPlaces(g) {
   if (!g.places.length) return '';
   return g.places.length <= 2 ? g.places.map((place) => placeLabel(place).split(',')[0]).join(', ') : count(g.places.length, 'n.places');
 }
-const audChosen = (g) => audGender(g.gender);
-const audSetting = (g) => [audAges(g), audPlaces(g)].filter(Boolean).join(', ');
+/* One colour each for women, men and age, always with a sign or a word beside it. */
+const AUD_ICON = { women: '<circle cx="8" cy="5.5" r="3.7"/><path d="M8 9.2V15M5.4 12.4h5.2"/>', men: '<circle cx="6.3" cy="9.7" r="3.9"/><path d="M9.1 6.9 14 2M10 2h4v4"/>', age: '<path d="M2 8h12M2 5v6M14 5v6"/>' };
+const audTag = (kind, text) => `<span class="tag ${kind}"><svg viewBox="0 0 16 16" aria-hidden="true">${AUD_ICON[kind]}</svg>${esc(text)}</span>`;
+const audKind = { Men: 'men', Women: 'women' };
+const audSpan = (g) => `${g.age_min}${g.age_max >= 65 ? '–65+' : g.age_max > g.age_min ? `–${g.age_max}` : ''}`;
+const audAsked = (g) => `${(g.gender === 'All' ? ['Women', 'Men'] : [g.gender]).map((who) => audTag(audKind[who], audGender(who))).join('')}${audTag('age', t('aud.age.tag', { range: audSpan(g) }))}`;
+/* All the ads of the group taken together. */
+function audTotal(g) {
+  const sum = (pick) => g.ads.reduce((total, ad) => total + pick(ad), 0);
+  const male = sum((ad) => ad.male), men = 100 * male / (male + sum((ad) => ad.female));
+  const bands = AUD_AGES.map((_, i) => sum((ad) => ad.bands[i])), all = bands.reduce((x, y) => x + y, 0);
+  return { men, bands: bands.map((n) => 100 * n / all), from: (age) => 100 * bands.slice(AUD_AGES.indexOf(age)).reduce((x, y) => x + y, 0) / all };
+}
+const audSplit = (men, big) => `<span class="aud-split${big ? ' big' : ''}"><b>${audTag('women', audPct(100 - men))}</b><i style="flex-grow:${Math.max(.5, 100 - men).toFixed(1)}"></i><i class="men" style="flex-grow:${Math.max(.5, men).toFixed(1)}"></i><b>${audTag('men', audPct(men))}</b></span>`;
 /* Gender to point out: the one that was not chosen; men when both were. */
 const audOther = (g) => (g.gender === 'Men' ? 'Women' : 'Men');
 const audMen = (ad) => 100 * ad.male / (ad.male + ad.female);
@@ -1909,22 +1937,38 @@ function audValue(ad, g, a, age = a.age) {
 const audWho = (a) => (a.age === 18 ? t(`aud.who.${a.who}`) : t(`aud.who.${a.who}.from`, { age: a.age }));
 /* Was the chosen gender kept, fully or almost? Then that gender is the one to show. */
 const audKept = (g) => g.state === 'respected' || g.state === 'mostly';
-/* One line for the chooser: what was reached, in as few words as possible. */
-function audShort(g) {
-  if (g.state === 'respected') return t('aud.short.respected', { who: audGender(g.gender).toLowerCase() });
-  const show = audKept(g) ? g.gender : audOther(g);
-  if (g.view === 'gender') return t(`aud.short.${show}`, { share: show === 'Men' ? audRange(g.men.low, g.men.high) : audRange(100 - g.men.high, 100 - g.men.low) });
-  const row = g.ages[String(g.age)];
-  return t('aud.short.age', { share: audRange(row.low, row.high), age: g.age });
+/* The finding of a group: the gender that counts, or the people from its age up. */
+function audFound(g, view = g.view) {
+  const total = audTotal(g);
+  if (view === 'age') return { kind: 'age', share: audPct(total.from(g.age)), what: t('aud.from', { age: g.age }) };
+  const who = audKept(g) || (g.gender === 'All' && total.men < 50) ? (g.gender === 'All' ? 'Women' : g.gender) : audOther(g);
+  return { kind: audKind[who], share: audPct(who === 'Men' ? total.men : 100 - total.men), what: audGender(who).toLowerCase() };
 }
+const audFoundTag = (g) => { const f = audFound(g); return audTag(f.kind, `${f.share} ${f.what}`); };
 function audCard(g, i, on, logo) {
-  const title = logo == null ? `${audChosen(g)}, ${audAges(g)}` : g.page;
-  const under = logo == null ? audPlaces(g) : `${audChosen(g)}, ${audAges(g)}`;
-  const small = [count(g.ads.length, 'aud.n'), g.ads[0].started ? day(g.ads[0].started) : ''].filter(Boolean).join(', ');
-  return `<button type="button" class="aud-pick" data-action="aud-group" data-value="${i}" aria-pressed="${on}">${logo == null ? '' : avatar(logo, g.page)}
-    <span class="aud-pick-t"><strong>${esc(title)}</strong><small>${esc(small)}</small></span>
-    <span class="aud-pick-l">${esc(t(logo == null ? 'aud.pick.where' : 'aud.pick.chosen'))}</span><span class="aud-pick-v">${esc(under || '—')}</span>
-    <span class="aud-pick-l">${esc(t('aud.pick.reached'))}</span><span class="aud-pick-v${g.state === 'beyond' || g.state === 'differs' ? ' hit' : ''}">${esc(audShort(g))}</span></button>`;
+  const small = [count(g.ads.length, 'aud.n'), logo == null ? audPlaces(g) : '', g.ads[0].started ? day(g.ads[0].started) : ''].filter(Boolean).join(', ');
+  const total = audTotal(g);
+  return `<button type="button" class="aud-pick" data-action="aud-group" data-value="${i}" aria-pressed="${on}">
+    <span class="aud-pick-t">${logo == null ? '' : avatar(logo, g.page)}<span>${logo == null ? '' : `<strong>${esc(g.page)}</strong>`}<small>${esc(small)}</small></span></span>
+    <span class="aud-l">${esc(t('aud.pick.chosen'))}</span><span class="tags">${audAsked(g)}</span>
+    <span class="aud-l">${esc(t('aud.pick.reached'))}${g.state === 'beyond' ? `<em>${esc(t('aud.flag'))}</em>` : ''}</span>${audSplit(total.men)}
+    <span class="tags">${audTag('age', `${audPct(total.from(g.age))} ${t('aud.from', { age: g.age })}`)}</span></button>`;
+}
+/* Chosen beside reached, for gender and for age at once. */
+function audMatch(r, g) {
+  const total = audTotal(g), top = Math.max(...total.bands);
+  const row = (view, label, asked, extra, reached) => {
+    const f = audFound(g, view), span = view === 'age' ? g.ages[String(g.age)] : f.kind === 'men' ? g.men : { low: 100 - g.men.high, high: 100 - g.men.low };
+    const spread = g.ads.length > 1 && audPct(span.low) !== audPct(span.high) ? `<small>${esc(t('aud.spread', { low: audPct(span.low), high: audPct(span.high) }))}</small>` : '';
+    return `<div class="aud-row"><h3>${esc(label)}</h3><div><span class="aud-l">${esc(t('aud.pick.chosen'))}</span><span class="tags">${asked}</span>${extra}</div>
+      <div><span class="aud-l">${esc(t('aud.pick.reached'))}</span><p class="aud-big ${f.kind}"><strong>${esc(f.share)}</strong> ${esc(f.what)}${spread}</p>${reached}</div></div>`;
+  };
+  const inside = (i) => AUD_AGES[i] <= Math.min(g.age_max, 65) && (AUD_AGES[i + 1] || 99) > g.age_min;
+  const bands = AUD_AGES.map((age, i) => `<li class="${inside(i) ? 'in' : ''}"><b>${audPct(total.bands[i])}</b><i style="height:${Math.max(2, 58 * total.bands[i] / top).toFixed(1)}px"></i><span>${i === 5 ? '65+' : `${age}–${AUD_AGES[i + 1] - 1}`}</span></li>`).join('');
+  const lead = findAd(g.ads[0].concept_id) || {};
+  return `<div class="aud-match"><header>${avatar(lead.logo || '', g.page)}<strong>${esc(g.page)}</strong><span>${esc([count(g.ads.length, 'aud.n'), audPlaces(g)].filter(Boolean).join(', '))}</span></header>
+    ${row('gender', t('aud.view.gender'), (g.gender === 'All' ? ['Women', 'Men'] : [g.gender]).map((who) => audTag(audKind[who], audGender(who))).join(''), '', audSplit(total.men, true))}
+    ${row('age', t('aud.view.age'), audTag('age', t('aud.age.years', { range: audSpan(g) })), `<span class="aud-range">${AUD_AGES.map((_, i) => `<i class="${inside(i) ? 'in' : ''}"></i>`).join('')}</span>`, `<ol class="aud-bands">${bands}</ol>`)}</div>`;
 }
 /* Companies first, one card each; then the groups of ads of the chosen one, when it has several. */
 function audChooser(r, groups, a) {
@@ -1989,27 +2033,21 @@ function audBody(r) {
   const high = audValue(sorted[0], g, a), low = audValue(sorted[sorted.length - 1], g, a);
   const split = g.ads.every((ad) => ad.male_bands);
   const ofGender = a.view === 'gender', kept = ofGender && audKept(g);
-  const big = kept ? `${audRange(100 - high, 100 - low)}` : audRange(low, high);
   const what = ofGender ? audGender(kept ? g.gender : audOther(g)).toLowerCase() : audWho(a);
-  const wide = kept ? false : ofGender && g.gender !== 'All' ? true
-    : ofGender ? g.men.notable : a.who === 'all' && Boolean((g.ages[String(a.age)] || {}).notable);
   const rows = sorted.map((ad, i) => {
     const lead = findAd(ad.concept_id) || {}, value = audValue(ad, g, a), share = kept ? 100 - value : value;
     const cls = i === 0 ? ' high' : i === sorted.length - 1 ? ' low' : '';
     return `<button type="button" class="aud-ad" data-action="open-ad" data-id="${esc(ad.library_id)}" data-value="${esc(ad.concept_id)}">${ofGender ? '' : `<i class="${cls}"></i>`}
-      ${lead.thumbnail ? mediaImg(lead.thumbnail, 'thumb', '', true) : ''}<span><strong>${esc(firstLine(lead) || t('t.notext'))}</strong><small>${esc(t('aud.ad.meta', { day: day(ad.started), people: num(ad.male + ad.female) }))}</small></span>${ofGender ? `<em class="aud-bar"><i style="width:${share.toFixed(2)}%"></i></em>` : ''}<b>${audPct(share)}</b></button>`;
+      ${lead.thumbnail ? mediaImg(lead.thumbnail, 'thumb', '', true) : ''}<span><strong>${esc(firstLine(lead) || t('t.notext'))}</strong><small>${esc(t('aud.ad.meta', { day: day(ad.started), people: num(ad.male + ad.female) }))}</small></span>${ofGender ? audSplit(audMen(ad)) : `<b>${audPct(share)}</b>`}</button>`;
   }).join('');
   const tab = (value, on, label, act) => `<button type="button" data-action="${act}" data-value="${value}" aria-pressed="${on}">${esc(label)}</button>`;
   return `${audChooser(r, groups, a)}
-    <div class="aud-pair">
-      <div><span>${esc(r.mode === 'company' ? t('aud.chosen') : t('aud.chosen.by', { page: g.page }))}</span><strong>${esc(audChosen(g))}</strong><small>${esc(audSetting(g))}</small></div>
-      <div class="${wide ? 'hit' : ''}"><span>${esc(t('aud.reached'))}</span><strong>${esc(big)}</strong><small>${esc(what)}</small></div>
-    </div>
+    ${audMatch(r, g)}
     <p class="aud-x">${esc(audExplain(g, a, low, high))}</p>
-    <div class="aud-ctl"><div class="switch" role="group" aria-label="${esc(t('aud.view'))}">${tab('age', !ofGender, t('aud.view.age'), 'aud-view')}${tab('gender', ofGender, t('aud.view.gender'), 'aud-view')}</div>
+    <div class="aud-ctl"><h3>${esc(t('aud.each'))}</h3><div class="switch" role="group" aria-label="${esc(t('aud.view'))}">${tab('gender', ofGender, t('aud.view.gender'), 'aud-view')}${tab('age', !ofGender, t('aud.view.age'), 'aud-view')}</div>
       ${!ofGender && split ? `<div class="switch" role="group" aria-label="${esc(t('aud.people'))}">${tab('all', a.who === 'all', t('aud.p.all'), 'aud-who')}${tab('female', a.who === 'female', t('aud.p.female'), 'aud-who')}${tab('male', a.who === 'male', t('aud.p.male'), 'aud-who')}</div>` : ''}
       ${ofGender ? '' : `<span>${esc(t('aud.drag'))}</span>`}</div>
-    ${ofGender ? `<div class="aud-list wide"><h3>${esc(t('aud.list'))}<span class="aud-key"><i class="hit"></i>${esc(audGender(kept ? g.gender : audOther(g)))}<i></i>${esc(audGender(kept ? audOther(g) : audOther(g) === 'Men' ? 'Women' : 'Men'))}</span></h3>${rows}</div>` : `<div class="aud-cols"><div><div class="aud-chart" id="aud-chart">${audCurveSvg(g, a, sorted)}<input type="range" min="0" max="5" step="1" value="${AUD_AGES.indexOf(a.age)}" data-aud-age aria-label="${esc(t('aud.slider'))}" aria-valuetext="${esc(audWho(a))}"></div><p class="aud-axis">${esc(t('aud.axis'))}</p></div>
+    ${ofGender ? `<div class="aud-list wide">${rows}</div>` : `<div class="aud-cols ${{ male: 'men', female: 'women' }[a.who] || 'age'}"><div><div class="aud-chart" id="aud-chart">${audCurveSvg(g, a, sorted)}<input type="range" min="0" max="5" step="1" value="${AUD_AGES.indexOf(a.age)}" data-aud-age aria-label="${esc(t('aud.slider'))}" aria-valuetext="${esc(audWho(a))}"></div><p class="aud-axis">${esc(t('aud.axis'))}</p></div>
       <div class="aud-list"><h3>${esc(t('aud.list'))}<span>${esc(what)}</span></h3>${rows}</div></div>`}
     <p class="tablenote">${esc(t(g.scope === 'country' ? 'aud.note.country' : 'aud.note.published', { country: region(r.country) }))}${g.too_few_people ? ` ${esc(count(g.too_few_people, 'aud.few'))}` : ''}</p>`;
 }
@@ -2031,8 +2069,7 @@ function renderAudience(focus) {
 function audTeaser(r) {
   const g = audGroups(r).find((row) => row.state === 'beyond' || row.state === 'differs');
   if (!g) return '';
-  const vars = { page: g.page, chosen: audChosen(g).toLowerCase(), reached: audShort(g) };
-  return `<section class="changes"><p>${esc(t('aud.teaser', vars))}</p><button type="button" class="btn quiet small" data-action="rtab" data-value="audience">${esc(t('aud.teaser.btn'))}</button></section>`;
+  return `<section class="changes aud-tease"><p><strong>${esc(g.page)}</strong><span>${esc(t('aud.pick.chosen'))}</span>${audAsked(g)}<span>${esc(t('aud.pick.reached'))}</span>${audFoundTag(g)}</p><button type="button" class="btn quiet small" data-action="rtab" data-value="audience">${esc(t('aud.teaser.btn'))}</button></section>`;
 }
 function audDragTo(clientX) {
   const svg = $('#aud-chart svg');
@@ -2325,6 +2362,7 @@ function strategyTabSection(r) {
 }
 function renderResults() {
   const el = $('#results');
+  if (S.home) { el.innerHTML = ''; return; }
   if (S.mode === 'news') { renderNews(); hydrateMcpImages(); return; }
   if (S.mode === 'compare') {
     el.innerHTML = S.cmp ? cmpChooser() : (hasModeResult('compare') ? compareSheet(S.result) : '');
@@ -2607,6 +2645,11 @@ function renderNews() {
   el.innerHTML = `<div class="sheet"><section><h2 style="margin-bottom:18px">${esc(t('news.saved'))}</h2><div class="table-scroll"><table>
     <thead><tr><th>${esc(t('news.subject'))}</th><th>${esc(t('news.kind'))}</th><th>${esc(t('field.country'))}</th><th class="r">${esc(t('news.count'))}</th><th class="r">${esc(t('news.last'))}</th><th></th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div></section></div>${S.news ? newsDetail(S.news) : ''}`;
+}
+async function loadSaved() {
+  if (IS_MCP_APP) return;
+  try { S.history = (await api('/api/history')).subjects; } catch { return; }
+  if (S.home) renderSearch();
 }
 async function loadHistory() {
   try { S.history = (await api('/api/history')).subjects; } catch { S.history = []; }
@@ -2902,7 +2945,7 @@ async function refreshEstimate() {
 function note(key, vars, err) { S.notice = { key, vars, err }; render(); }
 
 async function submit() {
-  S.notice = null; S.searchExpandedManual = false; S.wayHint = false;
+  S.notice = null; S.home = false; S.searchExpandedManual = false; S.wayHint = false;
   if (S.mode === 'compare') return submitCompare();
   if (S.mode === 'keyword') {
     if (!S.query.trim()) return note('error.input', null, true);
@@ -2922,6 +2965,7 @@ async function submit() {
   } catch (error) { if (S.searchSeq === seq) { S.busy = null; S.busyMode = null; note('error.title', null, true); } }
 }
 function gate(request) {
+  S.home = false;
   S.searchExpandedManual = false;
   S.pending = { fresh: false, ...request, country: S.country };
   if (S.level === 'plan' && !S.project) return openProject(true);
@@ -2929,6 +2973,7 @@ function gate(request) {
   return launch();
 }
 async function launch() {
+  S.home = false;
   const seq = ++S.searchSeq;
   S.overlay = null; S.pages = null; S.result = null; S.resultMode = null; S.notice = null;
   S.searchExpandedManual = false;
@@ -3072,7 +3117,7 @@ function jumpToCompany(name) {
 async function reopenHistory(key) {
   const row = (S.history || []).find((item) => item.key === key);
   if (!row) return;
-  S.mode = row.mode === 'keyword' ? 'keyword' : 'company';
+  S.home = false; S.mode = row.mode === 'keyword' ? 'keyword' : 'company';
   S.country = row.country || S.country;
   if (S.mode === 'keyword') S.query = row.query || row.label || '';
   else S.company = row.label || '';
@@ -3168,8 +3213,15 @@ async function makeBrief(options = {}) {
 }
 
 const ACTIONS = {
+  /* The start page, with the result kept for the way back. */
+  home() {
+    if (S.job || S.busy) return;
+    if (S.mode !== 'company' && S.mode !== 'keyword') S.mode = 'company';
+    S.home = true; S.pages = null; S.notice = null; render(); loadSaved(); window.scrollTo({ top: 0, behavior: 'instant' });
+  },
+  'home-back'() { S.home = false; render(); },
   mode(value) {
-    S.mode = value; S.pages = null; S.cmp = null; S.notice = null;
+    S.home = S.home && (value === 'company' || value === 'keyword'); S.mode = value; S.pages = null; S.cmp = null; S.notice = null;
     S.durataCancelSeq++; S.durataBusy = false; S.durataError = false;
     S.searchExpandedManual = false;
     render();
@@ -3188,7 +3240,7 @@ const ACTIONS = {
   },
   'conn-open'() {
     if (S.mode !== 'company' && S.mode !== 'keyword') { S.mode = 'company'; renderTop(); }
-    S.searchExpandedManual = true;
+    S.searchExpandedManual = true; S.wayOpen = true;
     renderSearch();
     const way = $('#way');
     if (way && way.scrollIntoView) way.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3220,7 +3272,7 @@ const ACTIONS = {
   'durata-run'() { runDurata(false); },
   'durata-cancel'() { S.durataCancelSeq++; S.durataBusy = false; renderResults(); },
   'aud-group'(value) { S.aud = { group: Number(value), more: S.aud && S.aud.more }; renderAudience(`[data-action="aud-group"][data-value="${value}"]`);
-    if (window.innerWidth <= 640) $('.aud-pair').scrollIntoView({ block: 'center' }); },
+    if (window.innerWidth <= 640) $('.aud-match').scrollIntoView({ block: 'start' }); },
   'aud-more'(value) { S.aud.more = value; renderAudience(); },
   'aud-view'(value) { S.aud.view = value; renderAudience(`[data-action="aud-view"][data-value="${value}"]`); },
   'aud-who'(value) { S.aud.who = value; renderAudience(`[data-action="aud-who"][data-value="${value}"]`); },
@@ -3444,6 +3496,7 @@ document.addEventListener('input', (event) => {
     updateSimDom();
   }
 });
+document.addEventListener('toggle', (event) => { if (event.target.matches && event.target.matches('details.way')) S.wayOpen = event.target.open; }, true);
 document.addEventListener('change', (event) => {
   const el = event.target;
   if (el.dataset.change === 'frames') { S.frames = el.checked; refreshEstimate(); }
@@ -3480,7 +3533,7 @@ document.addEventListener('keydown', (event) => {
     else if (event.key === 'ArrowLeft') { event.preventDefault(); stepAd(-1); }
     return;
   }
-  if (!S.overlay && hasModeResult() && (S.mode === 'company' || S.mode === 'keyword')) {
+  if (!S.overlay && !S.home && hasModeResult() && (S.mode === 'company' || S.mode === 'keyword')) {
     const idx = STUDIO_TABS.indexOf(S.tab);
     if (event.key === 'ArrowRight') { event.preventDefault(); setTab(STUDIO_TABS[(idx + 1) % STUDIO_TABS.length]); return; }
     if (event.key === 'ArrowLeft') { event.preventDefault(); setTab(STUDIO_TABS[(idx - 1 + STUDIO_TABS.length) % STUDIO_TABS.length]); return; }

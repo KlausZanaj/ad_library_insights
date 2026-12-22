@@ -178,10 +178,18 @@ def test_summary_states_the_limit():
     assert packs.pubblico is pubblico
 
 
-def test_embedded_page_carries_every_text_of_both_languages():
+def test_embedded_page_carries_every_text_it_can_show_in_both_languages():
     import json
     import re
     raw = json.loads((mcp_app.STATIC_DIR / "strings.json").read_text(encoding="utf-8"))
     found = re.search(r"window\.__STRINGS__=\(a=>\{.*?\}\)\((\{.*?\})\);</script>", mcp_app.build_studio_html(), re.S)
     paired = json.loads(found.group(1))
-    assert {k: v.split("^") for k, v in paired.items()} == {k: [raw["it"][k], raw["en"][k]] for k in raw["en"]}
+    assert {k: v.split("^") for k, v in paired.items()} == {
+        k: [raw["it"][k], raw["en"][k]] for k in raw["en"] if not mcp_app.CONNECTION_TEXTS.match(k)}
+    # the texts left out are used only by the connection screen, which the embedded page never draws
+    script = (mcp_app.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    start, end = script.index("/* ---------- connection to Claude Code"), script.index("function updateProgress()")
+    outside = (script[:start] + script[end:]).split("\n")
+    left = [line for line in outside for key in re.findall(r"t\([`']((?:way|link|how)\.[\w.]*)", line)
+            if mcp_app.CONNECTION_TEXTS.match(key) and "IS_MCP_APP ? ''" not in line]
+    assert left == []

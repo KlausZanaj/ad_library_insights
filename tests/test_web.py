@@ -846,6 +846,12 @@ def _serve_link(page, status, mcp, hold=False):
     page.route("**/api/link/connect", on_connect)
 
 
+def _open_way(page):
+    """The connection section is folded until levels 2 or 3 are chosen."""
+    page.click(".way > summary")
+    page.wait_for_selector(".ways")
+
+
 def _open_rows(page):
     return page.evaluate("[...document.querySelectorAll('.lvl')].map((r) => r.classList.contains('open'))")
 
@@ -857,9 +863,10 @@ def _count(page, selector):
 def test_page_opening_a_level_row_chooses_it_and_the_state_is_remembered(site, page_of):
     page = page_of("it")
     page.wait_for_selector(".lvl")
-    assert _open_rows(page) == [True, False, False] and page.evaluate("S.level") == "data"
-    assert "Profondità dell'indagine e livello di elaborazione" in page.inner_text(".levels-head")
+    assert _open_rows(page) == [False, False, False] and page.evaluate("S.level") == "data"
+    assert "Livello di approfondimento" in page.inner_text(".levels-head")
     assert _count(page, "#lv-plan li") == 4 and _count(page, "#lv-data li") == 4
+    page.click(".lvl-head[data-value=data]")                           # details open on request
     assert page.is_visible("#lv-data") and page.is_hidden("#lv-plan")
     assert _count(page, ".lvl-body .btn") == 0                         # no button to choose: opening chooses
     page.click(".lvl-head[data-value=plan]")                           # opens level 3 and closes level 1
@@ -878,7 +885,7 @@ def test_page_opening_a_level_row_chooses_it_and_the_state_is_remembered(site, p
 def test_page_one_main_button_in_the_way_section_and_no_level_called_by_its_old_name(site, page_of):
     for lang, plan_text in (("it", "serve per il livello 3"), ("en", "needed for level 3")):
         page = page_of(lang)
-        page.wait_for_selector(".ways")
+        _open_way(page)
         mains = page.evaluate("[...document.querySelectorAll('.way .btn')].filter((b) => !b.classList.contains('quiet')).map((b) => b.dataset.action)")
         assert mains == ["link-open"]
         assert page.evaluate("document.querySelector('[data-action=way-copy]').classList.contains('quiet')")
@@ -894,6 +901,7 @@ def test_page_one_main_button_in_the_way_section_and_no_level_called_by_its_old_
 
 def test_page_connection_shows_three_states_and_runs_only_after_the_confirmation(site, page_of):
     page = page_of("it", link=(READY, "missing"))
+    _open_way(page)
     page.wait_for_function("document.querySelectorAll('.checks li.todo').length === 2")
     assert _count(page, ".checks li.ok") == 1 and "da fare" in page.inner_text(".checks")
     page.click("[data-action=link-open]")
@@ -917,6 +925,7 @@ def test_page_connection_shows_three_states_and_runs_only_after_the_confirmation
 
 def test_page_connection_says_when_the_slow_check_is_running(site, page_of):
     page = page_of("it", link=(READY, "connected"), hold=True)
+    _open_way(page)
     page.wait_for_function("document.querySelectorAll('.checks li.checking').length === 1")
     assert "controllo in corso" in page.inner_text(".checks")
     assert _count(page, ".checks li.ok") == 1                       # Claude Code found: shown without waiting
@@ -927,6 +936,7 @@ def test_page_connection_says_when_the_slow_check_is_running(site, page_of):
 
 def test_page_connection_without_claude_code_explains_and_links_to_the_install_page(site, page_of):
     page = page_of("it", link=(NO_CLAUDE, "no_claude"))
+    _open_way(page)
     page.wait_for_function("document.querySelector('.way-card a')")
     assert "non è stato trovato" in page.inner_text(".way-card")
     assert page.get_attribute(".way-card a", "href").startswith("https://") and page.is_disabled("[data-action=link-open]")
@@ -935,6 +945,7 @@ def test_page_connection_without_claude_code_explains_and_links_to_the_install_p
 
 def test_page_connection_reports_a_failed_command_and_a_kept_skill_file(site, page_of):
     page = page_of("it", link=(READY, "missing"))
+    _open_way(page)
     page.wait_for_function("document.querySelectorAll('.checks li.todo').length === 2")
     page.route("**/api/link/connect", lambda route: route.fulfill(
         status=500, json={"ok": False, "error": "command_failed", "detail": "boom: could not write"}))
@@ -956,19 +967,23 @@ def test_page_connection_reports_a_failed_command_and_a_kept_skill_file(site, pa
 
 def test_page_copy_the_text_card_needs_a_search_with_level_two_or_three(site, page_of):
     page = page_of("it")
+    _open_way(page)
     page.click("[data-action=way-copy]")
     assert "Prima fai una ricerca" in page.inner_text(".ways")
     page = page_of("it", _result(site))
     page.click("[data-action=search-expand]")
+    _open_way(page)
     page.click("[data-action=way-copy]")
     page.wait_for_selector(".dialog [data-action=copy-brief]")
 
 
 def test_page_how_it_works_has_three_screens_and_the_plan_button_is_marked_soon(site, page_of):
     page = page_of("en")
+    _open_way(page)
     page.wait_for_selector("[data-action=way-run]")
     assert page.is_disabled("[data-action=way-run]")
     page_ready = page_of("en", link=(READY, "connected"))
+    _open_way(page_ready)
     page_ready.wait_for_selector("[data-action=way-run]:not([disabled])")
     page_ready.click("[data-action=way-run]")
     assert "First search a company or keyword" in page_ready.inner_text(".ways")
@@ -979,6 +994,45 @@ def test_page_how_it_works_has_three_screens_and_the_plan_button_is_marked_soon(
     assert "Step 3 of 3" in page.inner_text(".dialog") and "Ask for the plan" in page.inner_text(".dialog")
     page.click(".dialog [data-action=close]")
     assert _count(page, ".dialog") == 0
+
+
+def test_page_start_has_the_search_first_and_is_one_click_away_from_a_result(site, page_of):
+    page = page_of("it")
+    page.wait_for_selector(".kinds")
+    order = page.evaluate("['.kinds', '.fields', '.inside', '.levels'].map((s) => document.querySelector(`#search ${s}`).getBoundingClientRect().top)")
+    assert order == sorted(order) and page.is_hidden(".ways")
+    page.click(".kinds [data-value=keyword]")
+    assert page.is_visible("input[data-bind=query]") and page.get_attribute(".kinds [data-value=keyword]", "aria-pressed") == "true"
+    assert not re.search(r"\d+%", page.inner_text(".inside"))              # drawings, no figure that looks like a result
+    page = page_of("it", _result(site))
+    assert page.is_visible(".search-compact") and _count(page, ".sheet") == 1
+    page.click(".brand")
+    assert page.is_visible(".kinds") and _count(page, ".sheet") == 0
+    page.keyboard.press("3")                                              # no hidden tab opens from the start page
+    assert _count(page, ".sheet") == 0
+    page.click("[data-action=home-back]")
+    assert page.is_visible(".search-compact") and _count(page, ".sheet") == 1
+    page.click(".topbar [data-action=home]")
+    page.wait_for_selector(".saved [data-action=quick-reopen]")
+    page.click(".saved [data-action=quick-reopen]")
+    page.wait_for_selector(".sheet")
+
+
+def test_page_audience_shows_women_men_and_age_each_in_its_colour(site, page_of):
+    ad = {"library_id": "1", "concept_id": "1", "started": "2026-01-10", "male": 6000, "female": 4000,
+          "bands": [1000, 2000, 2000, 2000, 2000, 1000], "male_bands": None, "female_bands": None}
+    spread = {"low": 60.0, "high": 60.0, "points": 12, "notable": False}
+    group = {"page_id": "9", "page": "Shop", "gender": "Women", "age_min": 25, "age_max": 45, "places": [], "excluded": 0,
+             "scope": "country", "ads": [ad], "too_few_people": 0, "state": "beyond", "suggestion": False, "view": "gender",
+             "age": 45, "men": spread, "ages": {str(a): {**spread, "low": 50.0, "high": 50.0} for a in (25, 35, 45, 55, 65)}}
+    page = page_of("it", _result(site, pubblico={"available": True, "groups": [group]}))
+    page.click("[data-action=rtab][data-value=audience]")
+    chosen = page.locator(".aud-row").nth(0), page.locator(".aud-row").nth(1)
+    assert "Donne" in chosen[0].inner_text() and "25–45 anni" in chosen[1].inner_text()
+    assert page.inner_text(".aud-big.men").split() == ["60%", "uomini"]
+    assert page.inner_text(".aud-big.age").startswith("50%") and _count(page, ".aud-bands .in") == 3
+    colours = page.evaluate("['women', 'men', 'age'].map((k) => getComputedStyle(document.querySelector(`.aud-match .tag.${k} svg`)).stroke)")
+    assert len(set(colours)) == 3
 
 
 SAMPLE_DURATA = {
@@ -1069,7 +1123,7 @@ def test_page_durata_section_renders_states_svg_and_runs_endpoint(site, page_of)
     kw = _result(site, mode="keyword", query="standing desk", page=None)
     page = page_of("it", kw)
     page.click("[data-action=rtab][data-value=durata]")
-    assert "Analizza un'azienda" in page.inner_text(".durata-locked")
+    assert "«Azienda»" in page.inner_text(".durata-locked")
 
     # Partial list -> honest explanation (both low loaded_share and unverified None)
     partial = _result(site, durata={"available": False, "reason": "partial_list", "loaded_share": 0.55, "window_days": 90})

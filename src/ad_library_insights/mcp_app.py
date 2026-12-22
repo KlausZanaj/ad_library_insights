@@ -41,9 +41,14 @@ def _compact_css(raw: str) -> str:
     return re.sub(r";?\n}", "}", re.sub(r"([{},;])\n(?!})", r"\1", joined))
 
 
+# Texts of the screen that connects Claude Code, which the embedded page never draws.
+CONNECTION_TEXTS = re.compile(r"way\.|link\.(?!meta$|guide$)|how\.(?!next$|prev$)")
+
+
 def _paired_strings(strings: dict) -> dict:
     """``{key: "it^en"}``: the same texts without writing every key twice."""
-    paired = {key: f"{text}^{strings['en'][key]}" for key, text in strings["it"].items()}
+    paired = {key: f"{text}^{strings['en'][key]}" for key, text in strings["it"].items()
+              if not CONNECTION_TEXTS.match(key)}
     if any(value.count("^") != 1 for value in paired.values()):
         raise ValueError("a text contains ^, which separates the two languages")
     return paired
@@ -75,10 +80,10 @@ def build_studio_html(static_dir: Path | None = None) -> str:
         '<body class="mcp-host">\n'
         '<header class="topbar">\n'
         '  <div class="topbar-in">\n'
-        '    <span class="brand"><span class="brand-mark" aria-hidden="true">'
+        '    <button type="button" class="brand" data-action="home"><span class="brand-mark" aria-hidden="true">'
         '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2">'
         '<path d="M3 14V9.5M7 14V5.5M11 14V8M15 14V3.5" stroke-linecap="round"/></svg>'
-        '</span><span class="brand-text">Ad Library Studio <em class="brand-by">by Klaus</em></span></span>\n'
+        '</span><span class="brand-text">Ad Library Studio <em class="brand-by">by Klaus</em></span></button>\n'
         '    <nav class="modes" id="modes" aria-label="Mode"></nav>\n'
         '    <span id="conn-pill"></span>\n'
         '    <button class="btn quiet small top-tut" id="tut-btn" data-action="tutorial"></button>\n'
