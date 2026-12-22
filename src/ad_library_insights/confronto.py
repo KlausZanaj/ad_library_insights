@@ -259,4 +259,5 @@ def choices(store: Companies, saved, country: str, page_id: str) -> dict:
                                                   "taken_at": row["last_taken_at"]})
     rows.pop(str(page_id), None)
     report = store.report(country, page_id) if str(page_id).isdigit() else None
-    return {"ok": True, "companies": list(rows.values())[:24], "report": report, "studies": differenze.studies()}
+    return {"ok": True, "companies": list(rows.values())[:24], "report": report, "studies": differenze.studies(),
+            "tests": differenze.suggestions()}

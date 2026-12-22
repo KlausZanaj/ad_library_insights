@@ -30,6 +30,7 @@ _CSS_COMMENTS = re.compile(r"/\*.*?\*/", re.S)
 _CSS_SPACES = re.compile(r" ?([{};]) ?|([:,]) ")
 _WEB_ONLY = re.compile(r"^/\* web only.*?^/\* end web only \*/\n", re.S | re.M)       # the connection screen
 _JS_COMMENTS = re.compile(r"^(?:/\*.*?\*/|//[^\n]*)\n", re.S | re.M)      # only comments that fill whole lines
+_JS_ENDINGS = re.compile(r"([;{,])\s{2,}// [^'\"`]*$")            # a remark after the code, two spaces or more away
 # Both languages under each key once; the page rebuilds one table per language.
 _STRINGS_JS = ("(a=>{const r={it:{},en:{}};for(const k in a){[r.it[k],r.en[k]]=a[k].split('^')}return r})")
 
@@ -43,7 +44,7 @@ def _compact_css(raw: str) -> str:
 
 
 # Texts of the connection screen and of the drawn menus, which the embedded page never shows.
-CONNECTION_TEXTS = re.compile(r"way\.|link\.(?!meta$|guide$)|tut\.6\.|tut\.link$|scene\.|ask\.need\.link$|lv\.see\.|wall\.(?:active|ran)$|country\.(?!eu$|reach$|rest$)")
+CONNECTION_TEXTS = re.compile(r"way\.|link\.(?!meta$|guide$|ads)|tut\.6\.|tut\.link$|scene\.|ask\.need\.link$|lv\.see\.|wall\.(?:active|ran)$|country\.(?!eu$|reach$|rest$)")
 
 
 def _paired_strings(strings: dict) -> dict:
@@ -56,8 +57,9 @@ def _paired_strings(strings: dict) -> dict:
 
 
 def _compact_js(raw: str) -> str:
-    """Trim blank lines, outer spaces and comments on lines of their own, leaving the code as it is."""
-    return _JS_COMMENTS.sub("", "\n".join(line.strip() for line in raw.splitlines() if line.strip()))
+    """Trim blank lines, outer spaces and comments, leaving the code as it is."""
+    lines = (_JS_ENDINGS.sub(r"\1", line).strip() for line in raw.splitlines() if line.strip())
+    return _JS_COMMENTS.sub("", "\n".join(lines))
 
 
 def build_studio_html(static_dir: Path | None = None) -> str:

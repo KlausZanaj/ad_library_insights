@@ -57,7 +57,16 @@ STUDY = {"offer": "offer_alone", "deadline": None, "short": "simple_text", "vide
 
 @lru_cache(maxsize=1)
 def studies() -> dict:
-    raw = json.loads(resources.files("ad_library_insights").joinpath("data/studi.json").read_text("utf-8"))
+    return _words("studi")
+
+
+def suggestions() -> dict:
+    """One concrete way to test each trait and each promise."""
+    return _words("prove")
+
+
+def _words(name: str) -> dict:
+    raw = json.loads(resources.files("ad_library_insights").joinpath(f"data/{name}.json").read_text("utf-8"))
     return {key: value for key, value in raw.items() if not key.startswith("_")}
 
 

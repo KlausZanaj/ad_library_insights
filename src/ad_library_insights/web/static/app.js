@@ -4,7 +4,6 @@
 
 const PLATFORMS = { facebook: 'Facebook', instagram: 'Instagram', audience_network: 'Audience Network',
   messenger: 'Messenger', threads: 'Threads', whatsapp: 'WhatsApp' };
-const MODES = ['keyword', 'company', 'compare', 'news'];
 const LEVELS = ['data', 'analysis', 'plan'];
 const STUDIO_TABS = ['overview', 'ads', 'audience', 'seismo', 'durata', 'structure', 'strategy'];
 const IS_MCP_APP = Boolean(window.__MCP_APP_MODE__ && window.McpExtApps && window.McpExtApps.App);
@@ -624,7 +623,6 @@ function levelMenu() {
       <button type="button" class="pick-help" data-action="level-help" data-value="${level}" aria-label="${esc(t('ask.help', { level: t(`level.${level}`).toLowerCase() }))}">?</button></div>`).join('')}</div>
     <button type="button" class="pick-more" data-action="opts">${esc(t('ask.more'))}</button></div>`;
 }
-const linkReady = () => Boolean(S.link.quick && S.link.quick.claude && S.link.mcp === 'connected');
 /* web only */
 /* The flags of the area: twelve stars, and the crosses of the United Kingdom. */
 const FLAGS = `<svg class="flags" viewBox="0 0 50 30" aria-hidden="true"><defs><clipPath id="uk"><circle cx="35" cy="15" r="13"/></clipPath></defs><g clip-path="url(#uk)"><path fill="#012169" d="M9 0h52v30H9z"/><path stroke="#fff" stroke-width="5.5" d="M9 0l52 30M61 0L9 30"/><path stroke="#c8102e" stroke-width="2" d="M9 0l52 30M61 0L9 30"/><path stroke="#fff" stroke-width="9" d="M35 0v30M9 15h52"/><path stroke="#c8102e" stroke-width="5" d="M35 0v30M9 15h52"/></g><circle class="cut" cx="15" cy="15" r="15"/><circle cx="15" cy="15" r="13" fill="#039"/><g fill="#fc0">${Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6, x = 15 + 8.4 * Math.sin(a), y = 15 - 8.4 * Math.cos(a); return `<path d="M${Array.from({ length: 10 }, (_, k) => { const b = k * Math.PI / 5, r = k % 2 ? .7 : 1.8; return `${(x + r * Math.sin(b)).toFixed(2)} ${(y - r * Math.cos(b)).toFixed(2)}`; }).join('L')}z"/>`; }).join('')}</g></svg>`;
@@ -955,6 +953,13 @@ function chooserHtml() {
       <span><b>${num(page.followers)}</b><small>${esc(t('pages.followers').toLowerCase())}</small></span>${page.page_id === likely ? `<em>${esc(t('pages.likely'))}</em>` : ''}</button></li>`).join('')}</ul>
     <p class="stage-note"><span>${esc(wallNote())}</span></p></div>`;
 }
+/* Google keeps its own archive, by site: the site most ads lead to opens it on the right company. */
+function googleLink(r) {
+  const seen = {};
+  (r.ads || []).forEach((ad) => { const site = String(ad.landing_domain || '').replace(/^www\./, ''); if (site && !/(facebook|instagram|whatsapp|messenger|google|apple|linktr|bit)\.|^(wa|fb|m)\.me$/.test(site)) seen[site] = (seen[site] || 0) + 1; });
+  const site = Object.keys(seen).sort((a, b) => seen[b] - seen[a])[0];
+  return site ? `https://adstransparency.google.com/?region=${r.country === 'EU' ? 'anywhere' : esc(r.country)}&domain=${encodeURIComponent(site)}` : 'https://adstransparency.google.com/';
+}
 function headSection(r) {
   const company = r.mode === 'company';
   const page = r.page || {};
@@ -963,12 +968,13 @@ function headSection(r) {
     time: `${t(r.from_cache ? 'result.cache' : 'result.fresh')}${r.fetched_at && clock(r.fetched_at) ? `, ${clock(r.fetched_at)}` : ''}` });
   const title = company ? esc(page.name || r.query) : esc(t('result.keyword', { query: r.query, country: region(r.country) }));
   const facts = { category: page.category, followers: num(page.followers), country: region(r.country) };
-  const sub = company ? `${esc(t(page.category ? 'result.sub.company' : 'result.sub.company.nocat', facts))}<br>${esc(loaded)}` : esc(loaded);
+  const sub = company ? `${esc(t(page.category ? 'result.sub.company' : 'result.sub.company.nocat', facts))}<br>${esc(loaded)}` : esc(loaded), source = `<br>${esc(t('result.source'))}`;
   const histPill = (r.request && r.request.active_status === 'all')
     ? `<span class="hist-pill">${esc(t('badge.history_all'))}</span>` : '';
   return `<section class="rhead">${company ? avatar(page.logo, page.name, true) : ''}
-    <div class="grow"><h1>${title}${histPill}</h1><p>${sub}${r.country === 'EU' ? `<br>${esc(t('ask.eu'))}` : ''}</p></div>
+    <div class="grow"><h1>${title}${histPill}</h1><p>${sub}${source}${r.country === 'EU' ? `<br>${esc(t('ask.eu'))}` : ''}</p></div>
     <div class="rlinks"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(t('link.meta'))}</a>
+    ${company ? `<a href="${googleLink(r)}" target="_blank" rel="noopener">${esc(t('link.ads.google'))}</a>` : ''}
     <button class="linklike" data-action="kpi-open">${esc(t('kpi.btn'))}</button>
     <button class="linklike" data-action="guide">${esc(t('link.guide'))}</button></div></section>`;
 }
@@ -2302,16 +2308,16 @@ function renderMarkdownSafe(md) {
 }
 /* ---------- level 2: what a company does that the others do not ---------- */
 /* Everything here is counted by the program (lab/differenze.py). The page only shows it. */
-const DF = () => S.df || (S.df = { key: null, companies: [], report: null, studies: {}, picks: [], found: null, busy: false, detail: null, error: null, ai: null });
+const DF = () => S.df || (S.df = { key: null, companies: [], report: null, studies: {}, tests: {}, picks: [], found: null, busy: false, detail: null, error: null, ai: null, choose: false });
 const dfKey = (r) => (r && r.mode === 'company' && r.page && r.page.page_id ? `${r.country}:${r.page.page_id}` : null);
 async function dfLoad(r) {
   const d = DF(), key = dfKey(r);
   if (!key || d.key === key) return;
-  Object.assign(d, { key, companies: [], report: null, picks: [], found: null, busy: false, detail: null, error: null, ai: null });
+  Object.assign(d, { key, companies: [], report: null, picks: [], found: null, busy: false, detail: null, error: null, ai: null, choose: false });
   try {
     const got = await api(`/api/rivals?country=${encodeURIComponent(r.country)}&page_id=${r.page.page_id}`);
     if (d.key !== key) return;
-    d.companies = got.companies || []; d.report = got.report; d.studies = got.studies || {};
+    d.companies = got.companies || []; d.report = got.report; d.studies = got.studies || {}; d.tests = got.tests || {};
     d.picks = got.report ? got.report.companies.slice(1).map((c) => ({ page_id: c.page_id, name: c.name })) : [];
   } catch { /* the list of known companies is a convenience */ }
   if (S.tab === 'strategy' && S.result === r) renderResults();
@@ -2342,7 +2348,7 @@ async function dfRun(fresh) {
     }
     if (d.key !== key) return;
     if (job.status !== 'done') throw new Error();
-    if (job.result.measurable) d.report = job.result;
+    if (job.result.measurable) { d.report = job.result; d.choose = false; }
     else d.error = t(`df.err.${job.result.reason}`, { name: job.result.subject, n: num(job.result.texts), min: num(job.result.min_texts) });
   } catch { if (d.key === key) d.error = t('df.err'); }
   d.busy = false; renderResults();
@@ -2368,6 +2374,8 @@ async function dfPromises() {
 }
 const per100 = (share) => num(Math.round(share * 100));
 const others = (cells) => { const got = cells.slice(1).filter((c) => c.share != null); return got.reduce((sum, c) => sum + c.share, 0) / got.length; };
+/* One concrete way to test it: a suggestion of method, written in data/prove.json. */
+const dfTest = (key) => (DF().tests[key] || {})[S.lang] || '';
 /* One line from 0 to 100: a full dot for the company, a ring for each competitor. */
 function dfRow(row, names, texts, ideas) {
   const spots = row.cells.map((c, i) => (c.share == null ? '' : `<i class="${i ? 'ring' : 'dot'}" style="left:${c.share * 100}%"></i>`)).reverse().join('');
@@ -2375,7 +2383,7 @@ function dfRow(row, names, texts, ideas) {
   const study = row.status && DF().studies[row.study];
   const picked = S.ideas.some((x) => x.key === row.key);
   return `<li class="df-row${row.status ? '' : ' plain'}">
-    <div class="df-what"><h4>${esc(t(`df.k.${row.key}`))}</h4>${row.action ? `<p>${esc(t(`df.do.${row.action}`))}</p>` : ''}</div>
+    <div class="df-what"><h4>${esc(t(`df.k.${row.key}`))}</h4>${row.action ? `<p>${esc(['keep', 'weigh'].includes(row.action) ? t(`df.do.${row.action}`) : dfTest(row.key))}</p>` : ''}</div>
     <div class="df-line"><div class="df-track" aria-hidden="true">${spots}</div>
       <p><b>${mine.share == null ? esc(t('df.unknown')) : esc(t('df.of100', { n: per100(mine.share) }))}</b>${row.cells.slice(1).map((c, i) => `<span>${esc(names[i + 1])} <em>${c.share == null ? '?' : per100(c.share)}</em></span>`).join('')}</p></div>
     ${row.status && ideas ? `<div class="df-side">${row.status === 'more' && id ? (findAd(id) ? `<button type="button" class="linklike" data-action="ad" data-value="${esc(id)}">${esc(t('df.see'))}</button>` : `<a href="https://www.facebook.com/ads/library/?id=${esc(id)}" target="_blank" rel="noopener">${esc(t('df.see'))}</a>`) : ''}
@@ -2385,9 +2393,9 @@ function dfRow(row, names, texts, ideas) {
 }
 const studyHtml = (s) => `<p>${esc(s[S.lang])} ${esc(t('study.on', { what: s[`sample_${S.lang}`] }))} ${esc(s[`limit_${S.lang}`])} <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.ref)}</a></p>`;
 function dfGroups(rows, names, ideas) {
-  const part = (keys, title) => { const got = rows.filter((x) => keys.includes(x.status)); return got.length ? `<h3>${esc(title)}</h3><ul class="df-list">${got.map((x) => dfRow(x, names, null, ideas)).join('')}</ul>` : ''; };
+  const part = (keys, title, more) => { const got = rows.filter((x) => keys.includes(x.status)); return got.length ? `<h3>${esc(title)}</h3>${more ? `<p class="muted">${esc(more)}</p>` : ''}<ul class="df-list">${got.map((x) => dfRow(x, names, null, ideas)).join('')}</ul>` : ''; };
   const rest = rows.filter((x) => !x.status);
-  return `${part(['more', 'less'], t('df.g.solid'))}${part(['free'], t('df.g.free'))}${part(['common'], t('df.g.common'))}
+  return `${part(['more', 'less'], t('df.g.solid'))}${part(['free'], t('df.g.free'), t('df.g.free.x'))}${part(['common'], t('df.g.common'))}
     ${rest.length ? `<details class="df-rest"><summary>${esc(t('df.g.rest', { n: num(rest.length) }))}</summary><p class="muted">${esc(t('df.g.rest.x'))}</p><ul class="df-list">${rest.map((x) => dfRow(x, names, null, false)).join('')}</ul></details>` : ''}`;
 }
 /* The answer in one sentence, from the widest solid gap. */
@@ -2401,7 +2409,7 @@ function dfReport(report) {
   const names = report.companies.map((c) => c.name), part = report.companies.filter((c) => c.partial).map((c) => c.name);
   const read = report.promises, ai = DF().ai, busy = ai && ai.status === 'running';
   const can = IS_MCP_APP ? canAskMcp() : Boolean(S.link.quick && S.link.quick.claude);
-  const again = ai && ai.promises && !ai.promises.measurable ? t(`df.ai.${ai.promises.reason}`) : ai && ai.status === 'error' ? `${t('strat.ai.err')} ${ai.detail || ''}` : '';
+  const again = ai && ai.promises && !ai.promises.measurable ? t(`df.ai.${ai.promises.reason}`) : ai && ai.status === 'error' ? aiError(ai) : '';
   return `<p class="df-head">${esc(dfHead(report))}</p>
     <p class="df-key"><span><i class="dot"></i>${esc(names[0])}</span><span><i class="ring"></i>${esc(names.slice(1).join(', '))}</span><span>${esc(t('df.scale'))}</span></p>
     ${dfGroups(report.rows, names, true)}
@@ -2420,13 +2428,13 @@ function diffSection(r) {
   const on = (c) => d.picks.some((p) => p.page_id === String(c.page_id));
   const line = (c, extra) => `<label class="df-pick"><input type="checkbox" data-df-pick="${esc(c.page_id)}" data-name="${esc(c.name)}" ${on(c) ? 'checked' : ''} ${d.busy || (!on(c) && d.picks.length >= 4) ? 'disabled' : ''}><span>${esc(c.name)}</span>${extra ? `<small>${esc(extra)}</small>` : ''}</label>`;
   return `<section class="lv-part"><h2>${esc(t('df.title', { name: r.page.name || r.query }))}</h2><p class="lead">${esc(t('df.lead'))}</p>
-    <div class="df-choose"><h3>${esc(t('df.with'))}</h3><p class="muted">${esc(t('df.with.x'))}</p>
+    ${d.report && !d.choose && !d.busy && !d.error ? `<p class="df-vs">${esc(t('df.vs', { names: d.report.companies.slice(1).map((c) => c.name).join(', ') }))} <button type="button" class="linklike" data-action="df-choose">${esc(t('df.change'))}</button></p>` : `<div class="df-choose"><h3>${esc(t('df.with'))}</h3><p class="muted">${esc(t('df.with.x'))}</p>
       ${known.length ? `<div class="df-picks">${known.slice(0, 12).map((c) => line(c)).join('')}</div>` : ''}
       <div class="df-add"><input type="text" id="df-name" placeholder="${esc(t('df.add.hint'))}" aria-label="${esc(t('df.add'))}" autocomplete="off" ${d.busy ? 'disabled' : ''}><button type="button" class="btn quiet" data-action="df-find" ${d.busy ? 'disabled' : ''}>${esc(t('df.add'))}</button></div>
       ${d.found && d.found.length ? `<div class="df-picks found">${d.found.map((p) => line({ page_id: String(p.page_id), name: p.name }, p.followers ? `${t('pages.followers')} ${num(p.followers)}` : p.category)).join('')}</div>` : ''}
       ${d.busy ? `<div class="progress"><p id="df-now">${esc(d.busy === 'pages' ? t('df.busy.pages') : dfNow())}</p><div class="bar open"><i></i></div></div>`
     : `<button type="button" class="btn" data-action="df-run" ${d.picks.length ? '' : 'disabled'}>${esc(t(d.report ? 'df.again' : 'df.go'))}</button>`}
-      ${d.error ? `<p class="notice err">${esc(d.error)}</p>` : ''}</div>
+      ${d.error ? `<p class="notice err">${esc(d.error)}</p>` : ''}</div>`}
     ${d.report ? dfReport(d.report) : ''}</section>`;
 }
 
@@ -2451,7 +2459,7 @@ function tpInput(el) { const p = TP(); p.card[el.dataset.tp] = el.value; p.note 
 const tpDraw = () => { if (S.overlay && S.overlay.type === 'test') renderOverlay(); else renderResults(); };
 const tpIdeas = (n) => Array.from({ length: n }, (_, i) => {
   const from = S.ideas[i], own = TP().names[i] || {};
-  return { name: own.name ?? (from ? t(`df.k.${from.key}`) : ''), changes: own.changes ?? (from ? t(`tp.from.${from.status}`, { name: from.name }) : '') };
+  return { name: own.name ?? (from ? t(`df.k.${from.key}`) : ''), changes: own.changes ?? (from ? dfTest(from.key) : '') };
 });
 /* A hundred tests like this one: the filled ones close at a loss. */
 const tpDots = (loss) => `<div class="tp-dots" role="img" aria-label="${esc(t('tp.loss', { n: per100(loss) }))}">${Array.from({ length: 100 }, (_, i) => `<i${i < Math.round(loss * 100) ? ' class="lost"' : ''}></i>`).join('')}</div>`;
@@ -2541,7 +2549,7 @@ async function tpRead(id, csv = '') {
 function testSection() {
   const p = TP();
   if (!p.seen) { p.seen = { ok: false }; tpPreview(); }
-  if (!Object.keys(DF().studies).length && !p.asked) { p.asked = true; api(`/api/rivals?country=${encodeURIComponent(p.card.market || 'IT')}&page_id=0`).then((got) => { DF().studies = got.studies || {}; const el = $('#tp-sheet'); if (el) el.innerHTML = tpSheet(); }).catch(() => {}); }
+  if (!Object.keys(DF().studies).length && !p.asked) { p.asked = true; api(`/api/rivals?country=${encodeURIComponent(p.card.market || 'IT')}&page_id=0`).then((got) => { DF().studies = got.studies || {}; DF().tests = got.tests || {}; const el = $('#tp-sheet'); if (el) el.innerHTML = tpSheet(); }).catch(() => {}); }
   return `<section class="lv-part"><h2>${esc(t('tp.title'))}</h2><p class="lead">${esc(t('tp.lead'))}</p>
     <div class="tp-grid">${tpForm()}<div id="tp-sheet" aria-live="polite">${tpSheet()}</div></div></section>${tpTests()}`;
 }
@@ -2553,6 +2561,8 @@ async function mcpAsk(text) {
   try { await mcpApp.sendMessage({ role: 'user', content: [{ type: 'text', text }] }); S.mcpSent = true; } catch { S.mcpSent = false; }
   renderResults();
 }
+/* The usual reason is an expired sign-in: then say how to renew it. */
+const aiError = (job) => t(/authenticat|oauth|login|log in/i.test(job.detail || '') ? 'strat.ai.login' : 'strat.ai.err');
 /* How much of the assistant's allowance the request takes: an estimate, said before starting. */
 function aiUse(r, lvl) {
   const ads = (r.request && r.request.deep) || S.deep, frames = r.request && r.request.frames ? 1 : 0, key = `${lvl}:${ads}:${frames}`, had = S.aiUse[key];
@@ -2574,7 +2584,7 @@ function aiSection(r, lvl) {
   else if (IS_MCP_APP && S.mcpSent) out = `<p class="audit-pill ok">${esc(t('strat.ai.mcp_sent'))}</p>`;
   else if (S.aiJob && (S.aiJob.level || S.aiFor) === lvl) {
     if (running) out = `<div class="progress"><p><span>${esc(t('strat.ai.running'))}</span> <span class="muted num" id="ai-elapsed">${S.aiElapsed ? `${S.aiElapsed} s` : ''}</span></p><div class="bar open"><i></i></div></div>`;
-    else if (S.aiJob.status === 'error') out = `<p class="notice err">${esc(t('strat.ai.err'))} ${esc(S.aiJob.detail || S.aiJob.error || '')}</p>`;
+    else if (S.aiJob.status === 'error') out = `<p class="notice err">${esc(aiError(S.aiJob))}</p>`;
     else if (S.aiJob.markdown) {
       const a = S.aiJob.audit;
       out = `${a ? `<p class="audit-pill ${a.warning_count ? 'warn' : 'ok'}">${esc(a.warning_count ? t('strat.ai.audit.warn', { n: num(a.warning_count) }) : t('strat.ai.audit.ok', { n: num((a.checked_ad_ids || []).length) }))}</p>` : ''}<div class="ai-report-view">${renderMarkdownSafe(S.aiJob.markdown)}</div>
@@ -3556,7 +3566,7 @@ const ACTIONS = {
   deep(value) { S.deep = Number(value); renderSearch(); renderOverlay(); refreshEstimate(); },
   submit, guide() { S.overlay = { type: 'guide' }; renderOverlay(); },
   project() { S.pick = false; S.overlay = { type: 'test' }; renderOverlay(); },
-  'df-find': dfFind, 'df-run'() { dfRun(false); }, 'df-fresh'() { dfRun(true); }, 'df-promises': dfPromises,
+  'df-find': dfFind, 'df-run'() { dfRun(false); }, 'df-fresh'() { dfRun(true); }, 'df-choose'() { DF().choose = true; renderResults(); $('.df-choose input').focus(); }, 'df-promises': dfPromises,
   'df-idea'(value) {
     const at = S.ideas.findIndex((x) => x.key === value), report = DF().report;
     const row = [...report.rows, ...((report.promises && report.promises.rows) || [])].find((x) => x.key === value);

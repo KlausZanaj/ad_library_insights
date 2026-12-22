@@ -1,0 +1,91 @@
+{
+ "_about": "One concrete way to test each trait or promise of level 2. Suggestions of method, not claims about results.",
+ "price": {
+  "it": "Scrivi il prezzo nel testo di un annuncio e lascialo fuori dall'altro.",
+  "en": "Write the price in one ad and leave it out of the other."
+ },
+ "offer": {
+  "it": "Fai la stessa offerta in due annunci e in uno aggiungi il motivo per scegliere te.",
+  "en": "Make the same offer in two ads and add a reason to choose you in one of them."
+ },
+ "deadline": {
+  "it": "Aggiungi una scadenza vera alla stessa offerta e confrontala con la versione senza.",
+  "en": "Add a real deadline to the same offer and compare it with the version without."
+ },
+ "reviews": {
+  "it": "Apri con la frase di un cliente vero, poi presenta il prodotto.",
+  "en": "Open with the words of a real customer, then present the product."
+ },
+ "guarantee": {
+  "it": "Scrivi nella prima riga che cosa succede se il cliente non è soddisfatto.",
+  "en": "Say in the first line what happens if the customer is not satisfied."
+ },
+ "question": {
+  "it": "Apri con la domanda che i clienti ti fanno più spesso.",
+  "en": "Open with the question customers ask you most often."
+ },
+ "short": {
+  "it": "Riduci il testo a una sola idea, in 20 parole o meno.",
+  "en": "Cut the text to a single idea, in 20 words or fewer."
+ },
+ "video": {
+  "it": "Porta lo stesso messaggio in un video e confrontalo con l'immagine.",
+  "en": "Put the same message in a video and compare it with the picture."
+ },
+ "carousel": {
+  "it": "Dividi il messaggio in più immagini, una per ogni motivo d'acquisto.",
+  "en": "Split the message over several pictures, one for each reason to buy."
+ },
+ "button_buy": {
+  "it": "Porta un annuncio alla pagina d'acquisto e l'altro a quella che spiega il prodotto.",
+  "en": "Send one ad to the checkout page and the other to the page that explains the product."
+ },
+ "button_contact": {
+  "it": "Chiedi un messaggio invece di un acquisto, se puoi rispondere in giornata.",
+  "en": "Ask for a message instead of a purchase, if you can answer the same day."
+ },
+ "save_money": {
+  "it": "Scrivi in cifre quanto si risparmia.",
+  "en": "Write how much people save, in figures."
+ },
+ "save_time": {
+  "it": "Scrivi quanto tempo si risparmia e in quale momento della giornata.",
+  "en": "Write how much time people save and at what moment of the day."
+ },
+ "visible_result": {
+  "it": "Mostra il risultato e in quanto tempo arriva, solo se puoi dimostrarlo.",
+  "en": "Show the result and how long it takes, only if you can prove it."
+ },
+ "feel_good": {
+  "it": "Racconta il momento in cui si usa il prodotto e come ci si sente.",
+  "en": "Describe the moment the product is used and how it feels."
+ },
+ "status": {
+  "it": "Mostra chi lo usa e in quale occasione, senza parlare di prezzo.",
+  "en": "Show who uses it and on what occasion, without mentioning the price."
+ },
+ "safety": {
+  "it": "Nomina la preoccupazione più comune dei clienti e spiega come la risolvi.",
+  "en": "Name the customers' most common worry and explain how you solve it."
+ },
+ "people": {
+  "it": "Mostra la persona che segue il cliente e che cosa fa per lui.",
+  "en": "Show the person who looks after the customer and what they do."
+ },
+ "belonging": {
+  "it": "Mostra i tuoi clienti insieme invece del prodotto da solo.",
+  "en": "Show your customers together instead of the product alone."
+ },
+ "range": {
+  "it": "Scrivi quante scelte offri e per chi è ciascuna.",
+  "en": "Write how many choices you offer and who each one is for."
+ },
+ "novelty": {
+  "it": "Apri con quello che prima non c'era e perché serve.",
+  "en": "Open with what did not exist before and why it matters."
+ },
+ "ease": {
+  "it": "Mostra i passaggi per usarlo, uno per immagine.",
+  "en": "Show the steps to use it, one per picture."
+ }
+}

@@ -198,6 +198,8 @@ def test_from_comparison_to_promises_on_disk(tmp_path):
 
 def test_every_trait_promise_and_study_has_its_words():
     assert set(confronto.LABELS) == set(D.WORD_TRAITS + D.FORM_TRAITS + D.PROMISES[:-1])
+    assert set(D.suggestions()) == set(confronto.LABELS)
+    assert all(text["it"] and text["en"] for text in D.suggestions().values())
     for study in D.studies().values():
         assert study["url"].startswith("https://") and study["ref"] and study["read"]
         assert all(study[f"{part}{lang}"] for part in ("", "sample_", "limit_") for lang in ("it", "en"))
