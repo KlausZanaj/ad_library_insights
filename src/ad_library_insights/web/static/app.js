@@ -32,7 +32,7 @@ const _savedTheme = store.get('theme', 'light');
 const S = {
   lang: _savedLang === 'en' ? 'en' : 'it', theme: _savedTheme === 'dark' ? 'dark' : 'light',
   mode: 'company', level: START.level, levelOpen: START.open, deep: 10, frames: false, deepChoices: [10, 20, 50],
-  country: 'IT', query: '', company: '', companyB: '', cmp: null, resultMode: null,
+  country: 'EU', query: '', company: '', companyB: '', cmp: null, resultMode: null,
   pages: null, busy: null, busyMode: null, job: null, result: null, jobId: null, notice: null,
   project: null, overlay: null, estimate: null, pending: null,
   history: null, news: null, sort: 'score', filter: 'all', tableQuery: '',
@@ -355,11 +355,17 @@ function renderTop() {
 /* Meta publishes audience and reach for ads delivered in these countries. */
 const WITH_REACH = 'AT BE BG CY CZ DE DK EE ES FI FR GB GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK'.split(' ');
 const NO_ONE = 'AQ BV GS HM IO TF UM'.split(' ');
-function countryOptions(selected, area = false) {
+function setCountry(value) {
+  S.country = value;
+  if (S.simItFee !== null) return;
+  const italian = ((S.project && S.project.market) || homeMarket()) === 'IT', checks = document.querySelectorAll('[data-sim-check="itFee"]');
+  checks.forEach((el) => { el.checked = italian; });
+  if (checks.length) updateSimDom();
+}
+function countryOptions(selected) {
   const rows = (codes) => codes.map((code) => [region(code), code]).sort((a, b) => a[0].localeCompare(b[0], S.lang))
     .map(([name, code]) => `<option value="${code}"${code === selected ? ' selected' : ''}>${esc(name)}</option>`).join('');
-  const whole = area ? `<optgroup label="${esc(t('country.area'))}"><option value="EU"${selected === 'EU' ? ' selected' : ''}>${esc(t('country.eu'))}</option></optgroup>` : '';
-  return `${whole}<optgroup label="${esc(t('country.reach'))}">${rows(WITH_REACH)}</optgroup><optgroup label="${esc(t('country.rest'))}">${rows(ISO.filter((code) => !WITH_REACH.includes(code) && !NO_ONE.includes(code)))}</optgroup>`;
+  return `<optgroup label="${esc(t('country.reach'))}">${rows(WITH_REACH)}</optgroup><optgroup label="${esc(t('country.rest'))}">${rows(ISO.filter((code) => !WITH_REACH.includes(code) && !NO_ONE.includes(code)))}</optgroup>`;
 }
 /* A product is sold in one country: an area is not a market. */
 const homeMarket = () => (S.country === 'EU' ? 'IT' : S.country);
@@ -515,6 +521,7 @@ function stageMotion(top, height, dots = 0) {
 }
 /* What is lit: the ads of the company being typed, or a share of the wall while a search runs. */
 function wallLight(share) {
+/* web only */
   const box = $('#wall'), all = [...box.children];
   if (hasModeJob() || hasModeBusy()) {
     if (share != null) box.dataset.share = share;
@@ -526,19 +533,24 @@ function wallLight(share) {
   const words = (S.mode === 'company' ? [S.company] : S.mode === 'compare' ? [S.companyB, S.company] : []).map((name) => name.trim().toLowerCase()).filter((name) => name.length > 1);
   const ad = words.map((word) => wallAds.find((row) => row.name.toLowerCase().includes(word))).find(Boolean);
   wallSay(ad); peek(ad);
+/* end web only */
 }
 /* Under the field: what the drawing shows, or the saved ad of the company being typed. */
-const wallNote = (ad) => (ad ? t(ad.active ? 'wall.active' : 'wall.ran', { name: ad.name, days: days(ad.days), date: day(ad.taken_at) }) : S.drawn ? t(`scene.${S.drawn}`) : '');
+const wallNote = (ad) => (IS_MCP_APP ? '' : ad ? t(ad.active ? 'wall.active' : 'wall.ran', { name: ad.name, days: days(ad.days), date: day(ad.taken_at) }) : S.drawn ? t(`scene.${S.drawn}`) : '');
 function wallSay(ad) {
+/* web only */
   const note = $('.stage-note span'), text = wallNote(ad);
   if (note && note.textContent !== text) { note.textContent = text; if (text) appear('.stage-note span'); }
+/* end web only */
 }
 /* The picture of the saved ad of the company being typed rises from the drawing, which turns into a calm wave. */
 function peek(ad) {
+/* web only */
   const card = $('#peek'), strip = $('#scene');
   if (ad && card.dataset.value !== ad.src) { card.dataset.value = ad.src; card.innerHTML = `<img src="${esc(ad.src)}" alt="">`; }
   if (strip) { card.style.top = `${parseFloat(strip.style.top) + (parseFloat(strip.style.height) - 148) / 2}px`; Motion.hold(Boolean(ad)); }
   card.className = ad ? 'on' : '';
+/* end web only */
 }
 async function loadWall() {
   if (!IS_MCP_APP) try { wallAds = (await api('/api/wall')).ads; } catch { /* drawn products instead */ }
@@ -585,12 +597,12 @@ function optionsHtml(locked) {
 }
 /* What the chosen level gives back, in one sentence, with the one thing it still needs. */
 function askGetHtml() {
-  if (S.mode === 'compare') return `${esc(t('ask.get.compare'))}${S.country === 'EU' ? `<br>${esc(t('ask.eu'))}` : ''}`;
-  const time = S.estimate && S.estimate.seconds ? ` ${esc(t('ask.time', { time: about(S.estimate.seconds) }))}` : '', wide = S.country === 'EU' ? `<br>${esc(t('ask.eu'))}` : '';
-  const ready = S.link.quick && S.link.quick.claude && S.link.mcp === 'connected';
+  if (S.mode === 'compare') return esc(t('ask.get.compare'));
+  const time = S.estimate && S.estimate.seconds ? ` ${esc(t('ask.time', { time: about(S.estimate.seconds) }))}` : '';
+  const ready = linkReady();
   const need = S.level === 'plan' && !S.project ? `<button type="button" class="linklike" data-action="project">${esc(t('ask.need.project'))}</button>`
     : S.level !== 'data' && !IS_MCP_APP && !ready ? `<button type="button" class="linklike" data-action="conn-open">${esc(t('ask.need.link'))}</button>` : '';
-  return `${esc(t(`ask.get.${S.level}`))}${time} ${need}${wide}`;
+  return `${esc(t(`ask.get.${S.level}`))}${time} ${need}`;
 }
 const about = (seconds) => t(seconds < 90 ? 'time.one' : 'time.some', { n: num(Math.round(seconds / 60)) });
 /* How many ads are opened one by one: what that means, what it costs, and a picture of the share. */
@@ -598,12 +610,48 @@ function deepMenu() {
   return `<div class="lmenu" role="menu" aria-label="${esc(t('deep.ask'))}"><p class="lmenu-lead"><strong>${esc(t('deep.ask'))}</strong>${esc(t('deep.why'))}</p>${S.deepChoices.map((n, i) => `<div class="pick-row"><button type="button" role="menuitemradio" aria-checked="${S.deep === n}" data-action="deep-pick" data-value="${n}">
       <strong>${esc(t('deep.first', { n: num(n) }))}<span>${esc(t(`deep.kind.${Math.min(i, 2)}`))}</span></strong><i class="ticks" aria-hidden="true"><i style="width:${100 * n / Math.max(...S.deepChoices)}%"></i></i>${S.deepTimes[n] ? `<small>${esc(about(S.deepTimes[n]))}</small>` : ''}</button></div>`).join('')}</div>`;
 }
+/* web only */
+/* Three questions side by side: what a level answers, a drawing of what comes back, when it is the right one, what it needs. */
+function levelArt(level) {
+  const inside = level === 'data' ? [[5, 132, 96], [7, 104, 81], [4, 74, 66], [1, 44, 48]].map(([art, w, score], i) => `${wallDrawing(art, `x="0" y="${i * 26}" width="22" height="22"`)}<rect class="t" x="32" y="${i * 26 + 7}" width="140" height="8" rx="2"/><rect class="${i ? 'm' : 'a'} grow" style="--i:${i}" x="32" y="${i * 26 + 7}" width="${w}" height="8" rx="2"/><text x="182" y="${i * 26 + 15}">${score}</text>`).join('')
+    : level === 'analysis' ? `${wallDrawing(5, 'x="0" y="6" width="88" height="88"')}${['copy', 'image', 'people', 'test'].map((k, i) => `<g class="show" style="--i:${i}"><path d="M${[60, 78, 78, 60][i]} ${[24, 42, 62, 80][i]}L112 ${13 + i * 25}"/><circle cx="${[60, 78, 78, 60][i]}" cy="${[24, 42, 62, 80][i]}" r="3.5"/><text x="118" y="${17 + i * 25}">${esc(t(`lv.see.${k}`))}</text></g>`).join('')}`
+      : `${[0, 7, 4, 6, 1].map((art, i) => `<g class="show" style="--i:${i}">${wallDrawing(art, `x="${i * 42}" y="${i % 2 ? 0 : 8}" width="34" height="34"`)}</g>`).join('')}<rect class="t" x="0" y="70" width="202" height="8" rx="2"/><rect class="a grow" style="--i:3" x="0" y="70" width="138" height="8" rx="2"/><path class="stop" d="M138 60v28"/><text x="0" y="98">${esc(t('lv.see.spend'))}</text><text x="144" y="98">${esc(t('lv.see.stop'))}</text>`;
+  return `<svg class="lv-art" viewBox="0 0 206 104" aria-hidden="true">${inside}</svg>`;
+}
+/* end web only */
+/* The embedded page lists the countries in a plain field; the app opens its own menu. */
+const countryField = (locked) => (IS_MCP_APP ? `<label class="field"><span>${esc(t('field.country'))}</span><select data-bind="country" ${locked ? 'disabled' : ''}><option value="EU">${esc(t('country.eu'))}</option>${countryOptions(S.country)}</select></label>`
+  : `<div class="pick-wrap wide"><button type="button" class="ask-country" data-action="country-menu" aria-label="${esc(`${t('field.country')}: ${region(S.country)}`)}" aria-haspopup="dialog" aria-expanded="${S.pick === 'country'}" ${locked ? 'disabled' : ''}>${S.country === 'EU' ? FLAGS : ''}${esc(region(S.country))}</button>${S.pick === 'country' ? countryMenu() : ''}</div>`);
 function levelMenu() {
-  return `<div class="lmenu" role="menu" aria-label="${esc(t('lv.title'))}">${LEVELS.map((level) => `<div class="pick-row"><button type="button" role="menuitemradio" aria-checked="${S.level === level}" data-action="level-pick" data-value="${level}">
-      <strong>${esc(t(`level.${level}`))}<span>${esc(t(`ask.level.${level}`))}</span></strong><span>${esc(t(`lv.${level}.sub`))}</span><small>${esc(t(`lv.${level}.tag`))}</small></button>
-      <button type="button" class="pick-help" data-action="level-help" data-value="${level}" aria-label="${esc(t('ask.help', { level: t(`level.${level}`).toLowerCase() }))}">?</button></div>`).join('')}
+  const ready = !IS_MCP_APP && linkReady();
+  return `<div class="lmenu levels3" role="menu" aria-label="${esc(t('lv.ask'))}"><p class="lmenu-lead"><strong>${esc(t('lv.ask'))}</strong>${esc(t('lv.why'))}</p><div class="lv3">${LEVELS.map((level) => `<div class="pick-row"><button type="button" role="menuitemradio" aria-checked="${S.level === level}" data-action="level-pick" data-value="${level}">
+      <small>${esc(t(`level.${level}`))}, ${esc(t(`ask.level.${level}`).toLowerCase())}</small>${IS_MCP_APP ? '' : levelArt(level)}<strong>${esc(t(`lv.q.${level}`))}</strong><span>${esc(t(`lv.get.${level}`))}</span>
+      <span><b>${esc(t('lv.when'))}</b> ${esc(t(`lv.when.${level}`))}</span><span><b>${esc(t('lv.need'))}</b> ${esc(t(level === 'data' ? 'lv.need.data' : `lv.need.${level}${ready ? '.ready' : ''}`))}</span></button>
+      <button type="button" class="pick-help" data-action="level-help" data-value="${level}" aria-label="${esc(t('ask.help', { level: t(`level.${level}`).toLowerCase() }))}">?</button></div>`).join('')}</div>
     <button type="button" class="pick-more" data-action="opts">${esc(t('ask.more'))}</button></div>`;
 }
+const linkReady = () => Boolean(S.link.quick && S.link.quick.claude && S.link.mcp === 'connected');
+/* web only */
+/* The flags of the area: twelve stars, and the crosses of the United Kingdom. */
+const FLAGS = `<svg class="flags" viewBox="0 0 50 30" aria-hidden="true"><defs><clipPath id="uk"><circle cx="35" cy="15" r="13"/></clipPath></defs><g clip-path="url(#uk)"><path fill="#012169" d="M9 0h52v30H9z"/><path stroke="#fff" stroke-width="5.5" d="M9 0l52 30M61 0L9 30"/><path stroke="#c8102e" stroke-width="2" d="M9 0l52 30M61 0L9 30"/><path stroke="#fff" stroke-width="9" d="M35 0v30M9 15h52"/><path stroke="#c8102e" stroke-width="5" d="M35 0v30M9 15h52"/></g><circle class="cut" cx="15" cy="15" r="15"/><circle cx="15" cy="15" r="13" fill="#039"/><g fill="#fc0">${Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6, x = 15 + 8.4 * Math.sin(a), y = 15 - 8.4 * Math.cos(a); return `<path d="M${Array.from({ length: 10 }, (_, k) => { const b = k * Math.PI / 5, r = k % 2 ? .7 : 1.8; return `${(x + r * Math.sin(b)).toFixed(2)} ${(y - r * Math.cos(b)).toFixed(2)}`; }).join('L')}z"/>`; }).join('')}</g></svg>`;
+function countryMenu() {
+  const row = (code) => `<button type="button" aria-pressed="${S.country === code}" data-action="country-pick" data-value="${code}">${esc(region(code))}</button>`;
+  const rows = (codes) => codes.map((code) => [region(code), code]).sort((a, b) => a[0].localeCompare(b[0], S.lang)).map(([, code]) => row(code)).join('');
+  return `<div class="lmenu places" role="dialog" aria-label="${esc(t('field.country'))}">
+    <button type="button" class="area" aria-pressed="${S.country === 'EU'}" data-action="country-pick" data-value="EU">${FLAGS}<span><strong>${esc(t('country.eu.long'))}</strong><span>${esc(t('country.eu.d'))}</span></span></button>
+    <input type="text" id="place-find" placeholder="${esc(t('country.find'))}" aria-label="${esc(t('country.find'))}" autocomplete="off" spellcheck="false">
+    <div class="place-list"><section><h3>${esc(t('country.one'))}</h3><div>${rows(WITH_REACH)}</div></section>
+    <section><h3>${esc(t('country.world'))}</h3><p>${esc(t('country.world.d'))}</p><div>${rows(ISO.filter((code) => !WITH_REACH.includes(code) && !NO_ONE.includes(code)))}</div></section><p class="none" hidden>${esc(t('country.none'))}</p></div></div>`;
+}
+const plainName = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function filterPlaces(text) {
+  const want = plainName(text), menu = $('.places');
+  menu.querySelectorAll('.place-list button').forEach((el) => { el.hidden = Boolean(want) && !plainName(el.textContent).split(/[ -]/).some((word, i, all) => all.slice(i).join(' ').startsWith(want)); });
+  let left = 0;
+  menu.querySelectorAll('section').forEach((el) => { const some = el.querySelectorAll('button:not([hidden])').length; el.hidden = !some; left += some; });
+  menu.querySelector('.none').hidden = left > 0;
+}
+/* end web only */
 function renderSearch() {
   const held = document.activeElement, bound = held && $('#search').contains(held) && held.dataset.bind, caret = bound && held.selectionStart;
   renderSearchBand();
@@ -652,8 +700,8 @@ function renderSearchBand() {
   <div class="fields${two ? ' two' : ''}">
     <div class="ask-names">${two ? input('company', 'field.companyA') + input('companyB', 'field.companyB') : S.mode === 'company' ? input('company', 'field.company') : input('query', 'field.keyword', 'field.keyword.hint')}</div>
     <div class="ask-row">
-      <label class="field"><span>${esc(t('field.country'))}</span><select data-bind="country" ${locked ? 'disabled' : ''}>${countryOptions(S.country, true)}</select></label>
-      ${two ? '' : `<div class="pick-wrap"><button type="button" class="ask-level" data-action="level-menu" aria-haspopup="menu" aria-expanded="${S.pick === 'level'}" ${locked ? 'disabled' : ''}>${esc(t(`level.${S.level}`))} <span>${esc(t(`ask.level.${S.level}`))}</span></button>${S.pick === 'level' ? levelMenu() : ''}</div>`}
+      ${countryField(locked)}
+      ${two ? '' : `<div class="pick-wrap wide"><button type="button" class="ask-level" data-action="level-menu" aria-haspopup="menu" aria-expanded="${S.pick === 'level'}" ${locked ? 'disabled' : ''}>${esc(t(`level.${S.level}`))} <span>${esc(t(`ask.level.${S.level}`))}</span></button>${S.pick === 'level' ? levelMenu() : ''}</div>`}
       <div class="pick-wrap"><button type="button" class="ask-depth" data-action="deep-menu" aria-haspopup="menu" aria-expanded="${S.pick === 'deep'}" ${locked ? 'disabled' : ''}>${esc(t('deep.btn'))} <span>${esc(t('deep.first', { n: num(S.deep) }).toLowerCase())}</span></button>${S.pick === 'deep' ? deepMenu() : ''}</div>
       <button class="btn" data-action="submit" ${locked ? 'disabled' : ''}>${esc(t(two ? 'button.compare' : 'button.search'))}</button>
     </div>
@@ -675,7 +723,7 @@ function simNumbers() {
   const retPct = Math.min(99.9, Math.max(0, Number(S.simRetPct ?? (pr && pr.return_rate_pct) ?? 0)));
   const fixedPay = Math.max(0, Number((pr && pr.payment_fee_fixed) ?? 0));
   const otherCost = Math.max(0, Number((pr && pr.other_costs) ?? 0));
-  const market = (pr && pr.market) || S.country;
+  const market = (pr && pr.market) || homeMarket();
   const itFee = S.simItFee !== null ? S.simItFee : (pr && pr.ad_fee_pct != null ? pr.ad_fee_pct > 0 : market === 'IT');
   const adFeePct = itFee ? (pr && pr.ad_fee_pct > 0 ? Number(pr.ad_fee_pct) : 3) : 0;
 
@@ -1059,7 +1107,7 @@ function headSection(r) {
   const histPill = (r.request && r.request.active_status === 'all')
     ? `<span class="hist-pill">${esc(t('badge.history_all'))}</span>` : '';
   return `<section class="rhead">${company ? avatar(page.logo, page.name, true) : ''}
-    <div class="grow"><h1>${title}${histPill}</h1><p>${sub}</p></div>
+    <div class="grow"><h1>${title}${histPill}</h1><p>${sub}${r.country === 'EU' ? `<br>${esc(t('ask.eu'))}` : ''}</p></div>
     <div class="rlinks"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(t('link.meta'))}</a>
     <button class="linklike" data-action="kpi-open">${esc(t('kpi.btn'))}</button>
     <button class="linklike" data-action="guide">${esc(t('link.guide'))}</button></div></section>`;
@@ -3104,7 +3152,7 @@ function guideOutput(level) {
   return `<dl class="g-money">${['price', 'cost', 'cpa', 'stop'].map((k) => `<div><dt>${esc(t(`tut.money.${k}`))}</dt><dd>${esc(t(`tut.money.${k}.v`))}</dd></div>`).join('')}</dl>`;
 }
 function guideReads() {
-  const ad = wallAds && wallAds[0];
+  const ad = !IS_MCP_APP && wallAds && wallAds[0];
   return `<div class="g-ad"><figure>${ad ? `<img src="${esc(ad.src)}" alt="">` : wallDrawing(0)}<figcaption>${esc(ad ? wallNote(ad) : t('tut.example'))}</figcaption></figure>
     <dl>${['what', 'since', 'chosen', 'reached'].map((k) => `<div><dt>${esc(t(`tut.fact.${k}`))}</dt><dd>${esc(t(`tut.fact.${k}.d`))}</dd></div>`).join('')}</dl></div>`;
 }
@@ -3181,7 +3229,7 @@ function render() { renderTop(); renderSearch(); renderResults(); renderOverlay(
 async function openMenu(name) {
   S.pick = S.pick === name ? false : name; renderSearch();
   if (!S.pick) return;
-  $('.lmenu [aria-checked="true"]').focus();
+  $(name === 'country' ? '#place-find' : '.lmenu [aria-checked="true"]').focus({ preventScroll: name === 'country' });
   const unread = name === 'deep' ? S.deepChoices.filter((n) => S.deepTimes[n] === undefined) : [];
   if (!unread.length) return;
   await Promise.all(unread.map(async (n) => { try { S.deepTimes[n] = (await api(`/api/estimate?level=data&ads=${n}&frames=0`)).seconds || null; } catch { /* the menu does without */ } }));
@@ -3490,6 +3538,10 @@ const ACTIONS = {
   'opts-close'() { S.opts = false; renderSearch(); renderWall(); ($('.ask-level') || $('#search input')).focus(); },
   'choose-back'() { S.pages = null; S.cmp = null; render(); focusAsk(); },
   'level-menu'() { openMenu('level'); },
+/* web only */
+  'country-menu'() { openMenu('country'); },
+  'country-pick'(value) { setCountry(value); S.pick = false; renderSearch(); appear('.ask-country'); $('.ask-country').focus(); },
+/* end web only */
   'deep-menu'() { openMenu('deep'); },
   'deep-pick'(value) { S.pick = false; ACTIONS.deep(value); $('.ask-depth').focus(); },
   'level-pick'(value) {
@@ -3774,6 +3826,9 @@ window.addEventListener('scroll', (event) => {
 }, true);
 document.addEventListener('input', (event) => {
   const el = event.target;
+/* web only */
+  if (el.id === 'place-find') return filterPlaces(el.value);
+/* end web only */
   if (el.dataset.bind) {
     S[el.dataset.bind] = el.value;
     if (el.closest('.home') && document.body.dataset.scene === 'dots') { wallLight(); if (!IS_MCP_APP) Motion.kick(); }
@@ -3805,18 +3860,7 @@ document.addEventListener('change', (event) => {
   const el = event.target;
   if (el.dataset.change === 'frames') { S.frames = el.checked; refreshEstimate(); }
   if (el.dataset.change === 'brief-frames') makeBrief({ frames: el.checked });
-  if (el.dataset.bind === 'country') {
-    S.country = el.value;
-    if ($('.ask-get')) { $('.ask-get').innerHTML = askGetHtml(); renderWall(); }
-    if (S.simItFee === null) {
-      const wantIt = ((S.project && S.project.market) || S.country) === 'IT';
-      const checks = document.querySelectorAll('[data-sim-check="itFee"]');
-      if (checks.length) {
-        checks.forEach((cb) => { cb.checked = wantIt; });
-        updateSimDom();
-      }
-    }
-  }
+  if (el.dataset.bind === 'country') setCountry(el.value);
   if (el.dataset.simCheck === 'itFee') {
     S.simItFee = el.checked;
     document.querySelectorAll('[data-sim-check="itFee"]').forEach((other) => {
@@ -3829,14 +3873,17 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     if ($('.help-wrap.open')) { closeHelp(); return; }
     if (S.overlay) { ACTIONS.close(); return; }
-    if (S.pick) { const from = S.pick === 'deep' ? '.ask-depth' : '.ask-level'; S.pick = false; renderSearch(); $(from).focus(); return; }
+    if (S.pick) { const from = { deep: '.ask-depth', level: '.ask-level', country: '.ask-country' }[S.pick]; S.pick = false; renderSearch(); $(from).focus(); return; }
     if (S.opts && $('.opts')) { ACTIONS['opts-close'](); return; }
   }
   if (event.key === 'Enter' && event.target.dataset && ['query', 'company', 'companyB'].includes(event.target.dataset.bind) && !S.job && !S.busy) { submit(); return; }
+/* web only */
+  if (event.target.id === 'place-find' && event.key === 'Enter') { event.preventDefault(); const only = $('.place-list button:not([hidden])'); if (only && event.target.value.trim()) ACTIONS['country-pick'](only.dataset.value); return; }
+/* end web only */
   const inMenu = S.pick && event.target.closest && event.target.closest('.lmenu');
   if (inMenu && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
     event.preventDefault();
-    const items = [...inMenu.querySelectorAll('[role="menuitemradio"], .pick-more')], at = items.indexOf(event.target.closest('.pick-row') ? event.target.closest('.pick-row').firstElementChild : event.target);
+    const items = [...inMenu.querySelectorAll('#place-find, [data-action="country-pick"], [role="menuitemradio"], .pick-more')].filter((el) => el.offsetParent), row = event.target.closest('.pick-row'), at = items.indexOf(row ? row.firstElementChild : event.target);
     items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); return;
   }
   const editing = event.target && event.target.matches && event.target.matches('input, textarea, select, [contenteditable]');

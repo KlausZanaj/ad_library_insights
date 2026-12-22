@@ -1088,14 +1088,46 @@ def test_page_says_what_reading_in_depth_means_and_how_long_it_takes(site, page_
     assert _count(page, ".lmenu") == 0
 
 
-def test_page_europe_and_the_uk_can_be_searched_together(site, page_of):
+def test_page_opens_on_europe_and_the_uk_and_a_product_still_has_one_market(site, page_of):
     page = page_of("it")
-    page.select_option("#search [data-bind=country]", "EU")
-    assert "conta solo le persone raggiunte in UE e Regno Unito" in page.inner_text(".ask-get")
+    assert "UE e Regno Unito" in page.inner_text(".ask-country") and _count(page, ".ask-country .flags") == 1
+    sent = page.evaluate("""() => new Promise((done) => { const real = window.fetch;
+        window.fetch = (url, options) => { if (String(url).includes('/api/pages')) { done(String(url)); return new Promise(() => {}); } return real(url, options); };
+        S.company = 'Shop'; document.querySelector('.ask-row .btn').click(); })""")
+    assert sent.endswith("country=EU")
+    page = page_of("it")
     page.click(".ask-level")
     page.click(".lmenu [data-value=plan]")
     page.click(".ask-get [data-action=project]")
     assert page.input_value("[data-pf=market]") == "IT" and _count(page, "[data-pf=market] [value=EU]") == 0
+    page = page_of("it", {**_result(site), "country": "EU"})
+    assert "Meta non ha un filtro per l'Europa" in page.inner_text(".rhead")
+
+
+def test_page_country_menu_finds_a_country_by_typing_and_by_keyboard(site, page_of):
+    page = page_of("it")
+    page.click(".ask-country")
+    listed = page.evaluate("[...document.querySelectorAll('.place-list section')].map((el) => [el.querySelectorAll('button').length, Boolean(el.querySelector('[data-value=IT]'))])")
+    assert listed[0] == [28, True] and listed[1][0] > 180 and not listed[1][1]
+    assert page.get_attribute(".area", "aria-pressed") == "true"
+    shown = "[...document.querySelectorAll('.place-list button')].filter((el) => el.offsetParent).map((el) => el.textContent)"
+    page.fill("#place-find", "unito")
+    assert page.evaluate(shown) == ["Regno Unito"]
+    page.fill("#place-find", "zzz")
+    assert page.evaluate(shown) == [] and page.is_visible(".place-list .none")
+    page.keyboard.press("Enter")                                       # nothing found: nothing chosen
+    assert page.evaluate("S.country") == "EU"
+    page.fill("#place-find", "ital")
+    page.keyboard.press("Enter")
+    assert page.evaluate("S.country") == "IT" and _count(page, ".lmenu") == 0
+    assert page.evaluate("document.activeElement.className") == "ask-country"
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowUp")                                     # from the field up to the area
+    page.keyboard.press("Enter")
+    assert page.evaluate("S.country") == "EU"
+    page.click(".ask-country")
+    page.keyboard.press("Escape")
+    assert _count(page, ".lmenu") == 0 and page.evaluate("document.activeElement.className") == "ask-country"
 
 
 def test_page_shows_every_assistant_and_its_state_on_the_opening_screen(site, page_of):
@@ -1134,7 +1166,10 @@ def test_page_level_menu_sits_beside_the_country_and_explains_each_level(site, p
     page.wait_for_selector(".ask-level")
     before = page.locator("#search .fields").bounding_box()["y"]
     page.click(".ask-level")
-    assert _count(page, ".lmenu [role=menuitemradio]") == 3
+    assert _count(page, ".lmenu [role=menuitemradio]") == 3 and _count(page, ".lmenu .lv-art") == 3
+    for level, question, need in (("data", "annunci più forti", "gratis"), ("analysis", "costruisce", "assistente AI"), ("plan", "provare a me", "costi del prodotto")):
+        words = page.inner_text(f".lmenu [data-action=level-pick][data-value={level}]")
+        assert question in words and need in words and "Sceglilo se" in words
     assert page.locator("#search .fields").bounding_box()["y"] == before      # opening the menu moves nothing
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
@@ -1148,8 +1183,6 @@ def test_page_level_menu_sits_beside_the_country_and_explains_each_level(site, p
     assert _count(page, ".ask-get [data-action=project]") == 1                # what level 3 still needs
     page.click(".kinds [data-value=compare]")
     assert _count(page, ".ask-level") == 0 and _count(page, ".ask-names input") == 2
-    groups = page.evaluate("[...document.querySelectorAll('#search optgroup')].map((el) => [el.children.length, Boolean(el.querySelector('[value=IT]'))])")
-    assert groups[0] == [1, False] and groups[1] == [28, True] and groups[2][0] > 180 and not groups[2][1]
 
 
 def test_page_several_pages_with_one_name_are_chosen_on_the_opening_screen(site, page_of):

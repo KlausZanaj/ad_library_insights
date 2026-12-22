@@ -42,8 +42,8 @@ def _compact_css(raw: str) -> str:
     return re.sub(r";?\n}", "}", re.sub(r"([{},;])\n(?!})", r"\1", joined))
 
 
-# Texts of the screen that connects Claude Code, which the embedded page never draws.
-CONNECTION_TEXTS = re.compile(r"way\.|link\.(?!meta$|guide$)|how\.|tut\.6\.|tut\.link$|scene\.|ask\.need\.link$")
+# Texts of the connection screen and of the drawn menus, which the embedded page never shows.
+CONNECTION_TEXTS = re.compile(r"way\.|link\.(?!meta$|guide$)|how\.|tut\.6\.|tut\.link$|scene\.|ask\.need\.link$|lv\.see\.|wall\.(?:active|ran)$|country\.(?!eu$|reach$|rest$)")
 
 
 def _paired_strings(strings: dict) -> dict:

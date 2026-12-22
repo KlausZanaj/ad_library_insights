@@ -189,7 +189,7 @@ def test_embedded_page_carries_every_text_it_can_show_in_both_languages():
     # the texts left out are used only by the connection screen, which the embedded page never draws
     script = (mcp_app.STATIC_DIR / "app.js").read_text(encoding="utf-8")
     start, end = script.index("/* ---------- connection to Claude Code"), script.index("function updateProgress()")
-    outside = (script[:start] + script[end:]).split("\n")
-    left = [line for line in outside for key in re.findall(r"t\([`']((?:way|link|how)\.[\w.]*)", line)
+    outside = mcp_app._WEB_ONLY.sub("", script[:start] + script[end:]).split("\n")
+    left = [line for line in outside for key in re.findall(r"t\([`']((?:way|link|how|country|wall|lv\.see)\.[\w.]*)", line)
             if mcp_app.CONNECTION_TEXTS.match(key) and "IS_MCP_APP ? ''" not in line]
     assert left == []
