@@ -251,3 +251,18 @@ def test_snapshot_keeps_additive_reach_status_and_audience_distribution():
     assert dist["ads_with_breakdown"] == 1 and dist["total_cell_reach"] == 1000
     assert pytest.approx(sum(c["share"] for c in dist["cells"]), abs=1e-5) == 1.0
     assert history.snapshot_of(result(MONDAY, [ad("1", "Plain")]))["audience_distribution"] is None
+
+
+def test_longest_running_gives_one_picture_per_advertiser_and_no_stand_in(tmp_path):
+    def ad(name, days, picture):
+        path = tmp_path / f"{name}{days}.jpg"
+        path.write_bytes(picture * 7000)
+        return {"advertiser": name, "days_running": days, "status": "active", "thumbnail_path": str(path)}
+
+    ads = [ad("One", 10, b"a"), ad("One", 90, b"b"), ad("Two", 40, b"c"), ad("Three", 99, b"x"), ad("Four", 98, b"x")]
+    ads.append({"advertiser": "Five", "days_running": 70, "thumbnail_path": str(tmp_path / "gone.jpg")})
+    saved = [{"taken_at": "2026-11-16T10:00:00+00:00", "ads": ads}]
+    # the same picture under two names stands in for a missing one
+    assert [(row["name"], row["days"]) for row in history.longest_running(saved, enough=2)] == [("One", 90), ("Two", 40)]
+    assert [row["days"] for row in history.longest_running(saved, enough=3)] == [90, 40, 10]
+    assert history.longest_running([]) == []

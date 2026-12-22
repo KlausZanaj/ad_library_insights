@@ -624,7 +624,9 @@ def test_page_says_concepts_and_explains_the_ceiling(site, page_of):
             "restano chiusi 7 annunci: la loro copertura è un minimo.") in text
     assert "Stopped at the ceiling" not in page.content()
     page.click("[data-action=search-expand]")
+    _open_options(page)
     assert "concetti della classifica" in page.inner_text("#search")
+    page.keyboard.press("Escape")
     page.click("[data-action=rtab][data-value=ads]")
     ads_text = page.inner_text("#results")
     assert "Copertura letta per 18 concetti" in ads_text and "aprendo 40 annunci" in ads_text
@@ -774,6 +776,7 @@ def test_page_refused_project_card_shows_errors_without_a_failed_request(site, p
     page = page_of("it")
     failed = []
     page.on("response", lambda response: failed.append(response.url) if response.status >= 400 else None)
+    _open_options(page)
     page.click("[data-action=project]")
     page.click("[data-action=save-project]")
     page.wait_for_selector(".field.bad em")
@@ -846,8 +849,14 @@ def _serve_link(page, status, mcp, hold=False):
     page.route("**/api/link/connect", on_connect)
 
 
+def _open_options(page):
+    page.click("[data-action=opts]")
+    page.wait_for_selector(".opts .lvl")
+
+
 def _open_way(page):
-    """The connection section is folded until levels 2 or 3 are chosen."""
+    """The connection section is in the options, folded until levels 2 or 3 are chosen."""
+    _open_options(page)
     page.click(".way > summary")
     page.wait_for_selector(".ways")
 
@@ -862,7 +871,7 @@ def _count(page, selector):
 
 def test_page_opening_a_level_row_chooses_it_and_the_state_is_remembered(site, page_of):
     page = page_of("it")
-    page.wait_for_selector(".lvl")
+    _open_options(page)
     assert _open_rows(page) == [False, False, False] and page.evaluate("S.level") == "data"
     assert "Livello di approfondimento" in page.inner_text(".levels-head")
     assert _count(page, "#lv-plan li") == 4 and _count(page, "#lv-data li") == 4
@@ -873,12 +882,12 @@ def test_page_opening_a_level_row_chooses_it_and_the_state_is_remembered(site, p
     assert _open_rows(page) == [False, False, True] and page.evaluate("S.level") == "plan"
     assert page.evaluate("[...document.querySelectorAll('.lvl')].map((r) => r.classList.contains('chosen'))") == [False, False, True]
     page.reload()
-    page.wait_for_selector(".lvl")
+    _open_options(page)
     assert _open_rows(page) == [False, False, True] and page.evaluate("S.level") == "plan"
     page.click(".lvl-head[data-value=plan]")                           # the open row closes; the level stays chosen
     assert _open_rows(page) == [False, False, False] and page.evaluate("S.level") == "plan"
     page.reload()
-    page.wait_for_selector(".lvl")
+    _open_options(page)
     assert _open_rows(page) == [False, False, False] and page.evaluate("S.level") == "plan"
 
 
@@ -996,16 +1005,49 @@ def test_page_how_it_works_has_three_screens_and_the_plan_button_is_marked_soon(
     assert _count(page, ".dialog") == 0
 
 
-def test_page_start_has_the_search_first_and_is_one_click_away_from_a_result(site, page_of):
+def _saved_ad(i, name, days):
+    return {"name": name, "days": days, "active": True, "taken_at": "2026-11-16T10:00:00+00:00", "src": f"/media/{i}.jpg"}
+
+
+def test_page_opening_screen_hangs_saved_ads_larger_the_longer_they_ran(site, page_of):
+    page = page_of("it")
+    page.wait_for_function("wallAds !== null")
+    page.evaluate("(ads) => { wallAds = ads; document.querySelector('#wall').dataset.plan = ''; renderWall(); }",
+                  [_saved_ad(i, f"Shop {i}", 500 - i) for i in range(80)])
+    sizes = page.evaluate("[...document.querySelectorAll('#wall button')].map((el) => Math.round(el.offsetWidth))")
+    assert len(sizes) > 20 and sizes == sorted(sizes, reverse=True) and len(set(sizes)) == 3
+    overlap = page.evaluate("""() => { const p = document.querySelector('.home').getBoundingClientRect();
+        return [...document.querySelectorAll('#wall button')].filter((el) => { const r = el.getBoundingClientRect();
+          return r.left < p.right - 1 && r.right > p.left + 1 && r.top < p.bottom - 1 && r.bottom > p.top + 1; }).length; }""")
+    assert overlap == 0                                                   # no picture under the question
+    page.fill("#search input[data-bind=company]", "shop 7")
+    lit = page.evaluate("[...document.querySelectorAll('#wall .lit')].map((el) => wallAds[el.dataset.value].name)")
+    assert lit and all(name.startswith("Shop 7") for name in lit)
+    assert "Shop 7: annuncio attivo da 493 giorni" in page.inner_text(".stage-note")
+    page.fill("#search input[data-bind=company]", "")
+    page.locator("#wall button").first.click()
+    assert page.input_value("#search input[data-bind=company]") == "Shop 0"
+
+
+def test_page_opening_screen_without_saved_ads_shows_drawings_that_say_so(site, page_of):
+    page = page_of("it")
+    page.wait_for_function("wallAds !== null")
+    page.evaluate("() => { wallAds = []; S.history = []; document.querySelector('#wall').dataset.plan = ''; render(); }")
+    assert _count(page, "#wall svg") > 20 and _count(page, "#wall button") == 0
+    assert "Disegni di esempio" in page.inner_text(".stage-note")
+
+
+def test_page_start_is_one_click_away_from_a_result(site, page_of):
     page = page_of("it")
     page.wait_for_selector(".kinds")
-    order = page.evaluate("['.kinds', '.fields', '.inside', '.levels'].map((s) => document.querySelector(`#search ${s}`).getBoundingClientRect().top)")
-    assert order == sorted(order) and page.is_hidden(".ways")
     page.click(".kinds [data-value=keyword]")
     assert page.is_visible("input[data-bind=query]") and page.get_attribute(".kinds [data-value=keyword]", "aria-pressed") == "true"
-    assert not re.search(r"\d+%", page.inner_text(".inside"))              # drawings, no figure that looks like a result
+    _open_options(page)
+    assert page.is_hidden(".ways")
+    page.click(".opts header [data-action=opts-close]")
+    assert _count(page, ".opts") == 0
     page = page_of("it", _result(site))
-    assert page.is_visible(".search-compact") and _count(page, ".sheet") == 1
+    assert page.is_visible(".search-compact") and _count(page, ".sheet") == 1 and _count(page, "#wall > *") == 0
     page.click(".brand")
     assert page.is_visible(".kinds") and _count(page, ".sheet") == 0
     page.keyboard.press("3")                                              # no hidden tab opens from the start page
@@ -1013,8 +1055,8 @@ def test_page_start_has_the_search_first_and_is_one_click_away_from_a_result(sit
     page.click("[data-action=home-back]")
     assert page.is_visible(".search-compact") and _count(page, ".sheet") == 1
     page.click(".topbar [data-action=home]")
-    page.wait_for_selector(".saved [data-action=quick-reopen]")
-    page.click(".saved [data-action=quick-reopen]")
+    page.wait_for_selector(".stage-row [data-action=quick-reopen]")
+    page.click(".stage-row [data-action=quick-reopen]")
     page.wait_for_selector(".sheet")
 
 
@@ -1170,6 +1212,7 @@ def test_page_durata_section_renders_states_svg_and_runs_endpoint(site, page_of)
 
 def test_page_level3_prova_prima_di_spendere_updates_live_and_saves_optional_costs(site, page_of):
     page = page_of("it")
+    _open_options(page)
     page.click(".lvl-head[data-value=plan]")
     page.wait_for_selector(".precheck-box")
     assert _count(page, "#lv-plan li") == 4
@@ -1193,8 +1236,10 @@ def test_page_level3_prova_prima_di_spendere_updates_live_and_saves_optional_cos
     assert risk_it != risk_no_fee
 
     # English + Dark mode check
+    page.keyboard.press("Escape")
     page.click(".topbar [data-action=lang][data-value=en]")
     page.click(".topbar [data-action=theme][data-value=dark]")
+    _open_options(page)
     en_text = page.inner_text("#lv-plan .lvl-vis")
     assert "1.06" in en_text and "Skeptical jury" in en_text
 
@@ -1614,6 +1659,7 @@ def test_page_v05_i18n_singulars_currency_and_popover_scroll(site, page_of):
 
     # 5. Precheck simulator shows € for Eurozone markets (IT) and omits € for non-EUR markets (US)
     page = page_of("it")
+    _open_options(page)
     page.click(".lvl-head[data-value=plan]")
     page.wait_for_selector("#sim-cpc-rows")
     assert "€" in page.inner_text("#sim-cpc-rows") and "€" in page.inner_text("#sim-risk-line")
@@ -2006,7 +2052,7 @@ def test_job_active_status_all_and_partial_zero_compare(app):
 
 
 def test_page_zero_active_notice_above_fold_with_retry_all_button(site, page_of):
-    """When 0 active ads return, the notice banner sits right below .fields (above .levels) with a 1-click historic retry."""
+    """When 0 active ads return, the notice banner sits right below .fields (above the saved searches) with a 1-click historic retry."""
     page = page_of("it")
     page.evaluate("""() => {
       S.mode = 'company';
@@ -2023,9 +2069,9 @@ def test_page_zero_active_notice_above_fold_with_retry_all_button(site, page_of)
     page.wait_for_selector(".notice-banner [data-action=retry-all]")
     fields_box = page.locator("#search .fields").bounding_box()
     banner_box = page.locator("#search .notice-banner").bounding_box()
-    levels_box = page.locator("#search .levels").bounding_box()
-    assert fields_box and banner_box and levels_box
-    assert fields_box["y"] < banner_box["y"] < levels_box["y"]
+    saved_box = page.locator("#search .stage-row").bounding_box()
+    assert fields_box and banner_box and saved_box
+    assert fields_box["y"] < banner_box["y"] < saved_box["y"] < 900
 
 
 def test_page_single_concept_avoids_contradictory_score_and_unread_reach_label(site, page_of):

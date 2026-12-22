@@ -41,7 +41,7 @@ const S = {
   history: null, news: null, sort: 'score', filter: 'all', tableQuery: '',
   tab: 'overview', adsView: 'table', stratLevel: 'analysis', stratNeedProject: false,
   seismoWeek: null, archFocus: 'copy', aud: null,
-  searchExpandedManual: false, home: false, wayOpen: null, wayHint: false, mcpSent: false,
+  searchExpandedManual: false, home: false, opts: false, wayOpen: null, wayHint: false, mcpSent: false,
   aiJob: null, aiElapsed: 0, aiCopied: false, videoInspect: {},
   durataWindow: 90, durataBusy: false, durataError: false, durataCancelSeq: 0, durataElapsed: 0,
   searchSeq: 0, aiSeq: 0, newsSeq: 0, estSeq: 0,
@@ -383,24 +383,120 @@ function isSearchCollapsed() {
     && Boolean(hasModeBusy() || (S.pages && S.mode === 'company') || hasModeJob() || hasModeResult())
     && !S.searchExpandedManual;
 }
-/* Saved searches, as cards that open without a new request. */
-function savedHtml() {
-  const list = S.job || S.busy ? [] : (S.history || []).slice(0, 4);
-  if (!list.length) return '';
-  return `<section class="saved"><h2>${esc(t('search.quick.label'))}</h2><div>${list.map((row) => `<button type="button" data-action="quick-reopen" data-value="${esc(row.key)}">
-    <strong>${esc(row.label)}</strong><span>${esc([t(`news.kind.${row.mode}`), region(row.country)].join(', '))}</span><small>${esc([row.active_ads != null ? count(row.active_ads, 'n.ads') : '', day(row.last_taken_at)].filter(Boolean).join(', '))}</small></button>`).join('')}</div></section>`;
-}
-/* What a search gives back, drawn without figures so that nothing looks like a result. */
-function insideHtml() {
-  const bars = [92, 74, 51, 33].map((w) => `<i style="width:${w}%"></i>`).join('');
-  const beat = [6, 9, 5, 34, 12, 7, 5, 20, 8, 6, 46, 16, 7, 5, 10, 6].map((h, i) => `<path${h > 30 ? ' class="on"' : ''} d="M${8 + i * 13} ${30 - h / 2}v${h}"/>`).join('');
-  const art = {
-    audience: `<div class="art-aud"><span class="tags">${audTag('women', audGender('Women'))}${audTag('age', t('aud.age.tag', { range: '25–45' }))}</span><span class="aud-split"><i style="flex-grow:38"></i><i class="men" style="flex-grow:62"></i></span></div>`,
-    ads: `<div class="art-rank">${bars}</div>`,
-    durata: '<svg viewBox="0 0 210 60" aria-hidden="true"><path class="base" d="M4 56h202"/><path class="on" d="M4 6h22v10h26v9h30v8h38v7h44v5h42"/></svg>',
-    seismo: `<svg viewBox="0 0 210 60" aria-hidden="true">${beat}</svg>`,
+/* ---------- the opening screen: a wall of saved ads, larger the longer they ran ---------- */
+const onStage = () => (S.mode === 'compare' && !S.cmp && !hasModeResult()) || (S.mode === 'company' || S.mode === 'keyword') && !(S.pages && S.mode === 'company')
+  && (S.home || !hasModeResult());
+let wallAds = null;                          // null until the saved ads are read; [] when there are none
+/* Before the first search: drawn products, never real brands and never a figure. */
+const WALL_ART = ['<circle cx="29" cy="52" r="19"/><circle cx="71" cy="52" r="19"/><path class="l" d="M46 47q4-5 8 0M11 46 4 40M89 46l7-6"/>',
+  '<path d="M42 10h16v16q14 7 14 22v42H28V48q0-15 14-22z"/><path class="b" d="M28 56h44v20H28z"/>',
+  '<path d="M8 66V42q12 6 22-10l34 24q26 3 28 14v6H8z"/><path class="l" d="M36 37l-7 8M45 43l-7 8M54 50l-7 8M8 76h84"/>',
+  '<path d="M20 34h52v26q0 22-26 22T20 60z"/><path class="l" d="M72 42h8q9 0 9 9t-9 9h-9M36 14q-6 6 0 12M54 14q-6 6 0 12"/>',
+  '<path d="M38 4h24l3 24H35zM35 72h30l-3 24H38z"/><circle cx="50" cy="50" r="27"/><path class="l" d="M50 34v16l11 7"/>',
+  '<path d="M34 10h32l18 38H16z"/><path class="l" d="M50 48v38M32 88h36"/>',
+  '<path d="M14 38h72l-7 50H21z"/><path class="l" d="M34 48V30q0-18 16-18t16 18v18"/>',
+  '<path class="l" d="M16 62V50q0-34 34-34t34 34v12"/><rect x="8" y="54" width="20" height="32" rx="9"/><rect x="72" y="54" width="20" height="32" rx="9"/>',
+  '<path d="M26 12h11v34h31q7 0 7 8v12H26z"/><path class="l" d="M31 66v24M70 66v24"/>'];
+const WALL_INK = [['#1f4bd8', '#ffd2dd', '#f2688f'], ['#f7c948', '#17324d', '#e4572e'], ['#f3ece2', '#b5452c', '#17324d'], ['#0f5c4d', '#f7dfae', '#ef8354'],
+  ['#ee7a5b', '#fff1e0', '#4b1d3f'], ['#bfd7ea', '#0b3954', '#ff6663'], ['#4b1d3f', '#f6b8c8', '#f7c948'], ['#e8e4f3', '#4338a8', '#f2688f']];
+const wallDrawing = (i) => {
+  const [ground, ink, mark] = WALL_INK[i * 5 % 8];
+  return `<svg viewBox="-28 -28 156 156" preserveAspectRatio="xMidYMid slice" style="background:${ground};--i:${ink};--m:${mark}">${WALL_ART[(i * 4 + (i >> 3)) % 9]}</svg>`;
+};
+/* Places on a grid of cols x rows with a clear block for the panel: the longest-running ads take 3x3, then 2x2, then one cell. */
+function wallPlan(cols, rows, hole, n) {
+  const taken = new Uint8Array(cols * rows), out = [];
+  const fits = (x, y, k) => { for (let v = y; v < y + k; v++) for (let u = x; u < x + k; u++) if (u >= cols || v >= rows || taken[v * cols + u]) return false; return true; };
+  const take = (x, y, w, h) => { for (let v = y; v < y + h; v++) for (let u = x; u < x + w; u++) taken[v * cols + u] = 1; };
+  take(hole.x, hole.y, hole.w, hole.h);
+  let free = cols * rows - hole.w * hole.h;
+  const place = (k) => {
+    let best = null, far = -1;
+    for (let y = 0; y <= rows - k; y++) for (let x = 0; x <= cols - k; x++) {
+      if (!fits(x, y, k)) continue;
+      const gap = out.reduce((m, o) => Math.min(m, Math.hypot(o.x + o.k / 2 - x - k / 2, (o.y + o.k / 2 - y - k / 2) * 1.3)), 99) + ((x * 7 + y * 11) % 5) / 20;
+      if (gap > far) { far = gap; best = { x, y, k }; }
+    }
+    if (best) { out.push(best); take(best.x, best.y, k, k); free -= k * k; }
+    return best;
   };
-  return `<section class="inside"><h2>${esc(t('home.inside'))}</h2><div>${Object.keys(art).map((tab) => `<article>${art[tab]}<h3>${esc(t(`tab.${tab}`))}</h3><p>${esc(t(`home.${tab}`))}</p></article>`).join('')}</div></section>`;
+  for (let i = 0; i < Math.round(cols / 4) && place(3);) i++;
+  for (let i = 0; (i < cols * .7 || free > n - out.length) && place(2);) i++;
+  const small = [];
+  for (let v = 0; v < rows; v++) for (let u = 0; u < cols; u++) if (!taken[v * cols + u]) small.push({ x: u, y: v, k: 1 });
+  small.sort((a, b) => (a.x * 37 + a.y * 53) % 41 - (b.x * 37 + b.y * 53) % 41);
+  return out.concat(small).slice(0, n);
+}
+function renderWall() {
+  const box = $('#wall'), on = onStage();
+  document.body.classList.toggle('stage', on);
+  const panel = on && ($('#search .home') || $('.live-stepper'));
+  if (!panel || !wallAds) { box.innerHTML = ''; box.dataset.plan = ''; return; }
+  const top = $('.topbar').offsetHeight, width = document.documentElement.clientWidth;
+  const cols = width < 640 ? 6 : width < 1000 ? 10 : 16, cell = width / cols, wide = cols === 16 ? 10 : cols === 10 ? 8 : 6;
+  panel.style.width = `${cell * wide}px`;
+  // a search that starts keeps the wall as it is: its panel is shorter than the one it replaces
+  const kept = box.hole && box.hole.cols === cols && $('.live-stepper') ? box.hole.h : 0;
+  const need = Math.max(kept, Math.ceil((panel.offsetHeight + 8) / (cell * .94)));
+  const room = window.innerHeight - top, rows = Math.max(need + (cols === 6 ? 4 : 2), Math.round(room / cell)), tall = Math.max(cell * .94, room / rows);
+  const hole = box.hole = { x: (cols - wide) / 2, y: Math.floor((rows - need) / 2), w: wide, h: need, cols };
+  document.body.style.setProperty('--stage', `${tall * rows}px`);
+  panel.style.top = `${top + tall * hole.y + (tall * need - panel.offsetHeight) / 2}px`;
+  const key = [cols, rows, hole.y, need, Math.round(cell), Math.round(tall), S.lang].join();
+  if (box.dataset.plan === key) return wallLight();
+  const first = !box.dataset.plan && !box.dataset.seen;
+  box.dataset.plan = key; box.dataset.seen = 1; box.style.top = `${top}px`;
+  const plan = wallPlan(cols, rows, hole, wallAds.length || 999);
+  box.className = first ? 'enter' : '';
+  box.innerHTML = plan.map(({ x, y, k }, i) => {
+    const at = `left:${(x * cell).toFixed(1)}px;top:${(y * tall).toFixed(1)}px;width:${(k * cell).toFixed(1)}px;height:${(k * tall).toFixed(1)}px;--n:${i}`;
+    const ad = wallAds[i];
+    return ad ? `<button type="button" tabindex="-1" data-action="wall-pick" data-value="${i}" style="${at}"><img src="${esc(ad.src)}" alt="" decoding="async"></button>` : `<span style="${at}">${wallDrawing(i)}</span>`;
+  }).join('');
+  wallLight();
+}
+/* What is lit: the ads of the company being typed, or a share of the wall while a search runs. */
+function wallLight(share) {
+  const box = $('#wall'), all = [...box.children], busy = hasModeJob() || hasModeBusy();
+  if (busy) {
+    if (share != null) box.dataset.share = share;
+    const lit = all.length * (Number(box.dataset.share) || .06);
+    box.classList.add('dim'); all.forEach((el, i) => el.classList.toggle('lit', (i * 29) % all.length < lit));
+    return;
+  }
+  box.dataset.share = '';
+  const words = (S.mode === 'company' ? [S.company] : S.mode === 'compare' ? [S.company, S.companyB] : []).map((name) => name.trim().toLowerCase()).filter((name) => name.length > 1);
+  const hits = all.filter((el) => el.dataset.value && words.some((word) => wallAds[el.dataset.value].name.toLowerCase().includes(word)));
+  box.classList.toggle('dim', hits.length > 0);
+  all.forEach((el) => el.classList.toggle('lit', hits.includes(el)));
+  const note = $('.stage-note'); if (note) note.textContent = wallNote(hits.length && wallAds[hits[0].dataset.value]);
+}
+const wallNote = (ad) => (ad ? t(ad.active ? 'wall.active' : 'wall.ran', { name: ad.name, days: days(ad.days), date: day(ad.taken_at) }) : t(wallAds && wallAds.length ? 'wall.note' : 'wall.note.empty'));
+async function loadWall() {
+  if (!IS_MCP_APP) try { wallAds = (await api('/api/wall')).ads; } catch { /* drawn products instead */ }
+  wallAds = wallAds || [];
+  const note = $('.stage-note'); if (note) note.textContent = wallNote();
+  $('#wall').dataset.plan = ''; renderWall();
+}
+document.addEventListener('pointerover', (event) => {
+  const note = $('.stage-note'), tile = event.target.closest && event.target.closest('#wall button');
+  if (note && (tile || event.target.closest('.home'))) note.textContent = wallNote(tile && wallAds[tile.dataset.value]);
+});
+window.addEventListener('resize', () => { if (onStage()) renderWall(); });
+/* Everything that can stay as it is: depth, level, assistant. */
+function optionsHtml(locked) {
+  return `<div class="opts-back" data-action="opts-close"></div><aside class="opts" role="dialog" aria-label="${esc(t('home.opts'))}"><header><h2>${esc(t('home.opts'))}</h2><button type="button" class="btn quiet small" data-action="opts-close">${esc(t('button.close'))}</button></header>
+  <div class="options">
+    <span>${esc(t('deep.before'))}</span>
+    <div class="switch" role="group">${toggle('deep', S.deepChoices, S.deep, String)}</div>
+    <span>${esc(t('deep.after'))}${S.estimate && S.estimate.seconds ? ` · ${esc(t('deep.time', { time: dur(S.estimate.seconds) }))}` : ''}</span>
+    <span class="gap"></span>
+    ${S.level === 'analysis' ? '' : `<span class="proj-pill${S.level === 'plan' ? ' active' : ''}"><span>${esc(t('project.label'))}:</span> <button class="linklike" data-action="project">${esc(S.project
+      ? t('project.saved', { product: S.project.product, price: num(S.project.price) }) : t('project.missing'))}</button></span>`}
+  </div>
+  <div class="levels-head"><h2>${esc(t('lv.title'))}</h2><p>${esc(t('lv.sub'))}</p></div>
+  <div class="levels">${levelRows(locked)}</div>
+  ${IS_MCP_APP ? '' : `<details class="way" ${S.wayOpen ?? S.level !== 'data' ? 'open' : ''}><summary><h2 class="way-title">${esc(t('way.title'))}</h2><p class="way-lead">${esc(t('way.lead'))}</p></summary><section id="way"></section></details>`}</aside>`;
 }
 function renderSearch() {
   const active = S.mode === 'keyword' || S.mode === 'company';
@@ -427,11 +523,12 @@ function renderSearch() {
     </div>`;
     return;
   }
-  let html = `<div class="search-in${active ? ' home' : ''}"><div class="search-head"><div><h1>${esc(t(active ? 'home.title' : `mode.${S.mode}`))}</h1><p>${esc(t(active ? 'home.lead' : `${S.mode}.lead`))}</p></div></div>`;
+  let html = onStage() && !active ? `<div class="search-in home"><h1>${esc(t('home.ask.compare'))}</h1>`
+    : `<div class="search-in"><div class="search-head"><div><h1>${esc(t(`mode.${S.mode}`))}</h1><p>${esc(active ? '' : t(`${S.mode}.lead`))}</p></div></div>`;
   if (S.mode === 'compare') {
     const off = S.job || S.busy ? 'disabled' : '';
     const name = (bind, label) => `<label class="field"><span>${esc(t(label))}</span>
-      <input type="text" data-bind="${bind}" value="${esc(S[bind])}" placeholder="${esc(t('field.company.hint'))}" ${off} autocomplete="off"></label>`;
+      <input type="text" data-bind="${bind}" value="${esc(S[bind])}" placeholder="${esc(t(label))}" ${off} autocomplete="off"></label>`;
     html += `<div class="fields two">${name('company', 'field.companyA')}${name('companyB', 'field.companyB')}
       <label class="field"><span>${esc(t('field.country'))}</span><select data-bind="country" ${off}>${countryOptions(S.country)}</select></label>
       <button class="btn" data-action="submit" ${off}>${esc(t('button.compare'))}</button></div>
@@ -451,31 +548,24 @@ function renderSearch() {
   const company = S.mode === 'company';
   const locked = Boolean(S.job || S.busy);
   const back = S.home && hasModeResult() ? `<button type="button" class="linklike" data-action="home-back">${esc(t('home.back', { name: (S.result.page && S.result.page.name) || S.result.query || '' }))}</button>` : '';
-  html += `<div class="ask"><div class="kinds" role="group" aria-label="${esc(t('home.kind'))}">${['company', 'keyword'].map((mode) => `<button type="button" data-action="mode" data-value="${mode}" aria-pressed="${mode === S.mode}" ${locked ? 'disabled' : ''}><strong>${esc(t(`news.kind.${mode}`))}</strong><span>${esc(t(`home.kind.${mode}`))}</span></button>`).join('')}</div>
-<div class="fields">
+  const saved = locked ? [] : (S.history || []).slice(0, 3);
+  const scroll = $('.opts') ? $('.opts').scrollTop : 0;
+  $('#search').innerHTML = `<div class="search-in home">
+  <div class="kinds" role="group" aria-label="${esc(t('home.kind'))}">${['company', 'keyword'].map((mode) => `<button type="button" data-action="mode" data-value="${mode}" aria-pressed="${mode === S.mode}" ${locked ? 'disabled' : ''}>${esc(t(`news.kind.${mode}`))}</button>`).join('')}${back}</div>
+  <h1>${esc(t(`home.ask.${S.mode}`))}</h1>
+  <div class="fields">
     <label class="field"><span>${esc(t(company ? 'field.company' : 'field.keyword'))}</span>
       <input type="text" data-bind="${company ? 'company' : 'query'}" value="${esc(company ? S.company : S.query)}"
-        placeholder="${esc(t(company ? 'field.company.hint' : 'field.keyword.hint'))}" ${locked ? 'disabled' : ''} autocomplete="off"></label>
+        placeholder="${esc(t(company ? 'field.company' : 'field.keyword.hint'))}" ${locked ? 'disabled' : ''} autocomplete="off" spellcheck="false"></label>
     <label class="field"><span>${esc(t('field.country'))}</span>
       <select data-bind="country" ${locked ? 'disabled' : ''}>${countryOptions(S.country)}</select></label>
-    <button class="btn" data-action="submit" ${locked ? 'disabled' : ''}>${esc(t(company ? 'button.find' : 'button.search'))}</button>
+    <button class="btn" data-action="submit" ${locked ? 'disabled' : ''}>${esc(t('button.search'))}</button>
   </div>
-  <div class="options">
-    <span>${esc(t('deep.before'))}</span>
-    <div class="switch" role="group">${toggle('deep', S.deepChoices, S.deep, String)}</div>
-    <span>${esc(t('deep.after'))}${S.estimate && S.estimate.seconds ? ` · ${esc(t('deep.time', { time: dur(S.estimate.seconds) }))}` : ''}</span>
-    <span class="gap"></span>
-    ${S.level === 'analysis' ? '' : `<span class="proj-pill${S.level === 'plan' ? ' active' : ''}"><span>${esc(t('project.label'))}:</span> <button class="linklike" data-action="project">${esc(S.project
-      ? t('project.saved', { product: S.project.product, price: num(S.project.price) }) : t('project.missing'))}</button></span>`}
-  </div></div>
-  ${noticeBannerHtml()}${back}
-  ${savedHtml()}
-  ${hasModeResult() && !S.home ? '' : insideHtml()}
-  <div class="levels-head"><h2>${esc(t('lv.title'))}</h2><p>${esc(t('lv.sub'))}</p></div>
-  <div class="levels">${levelRows(locked)}</div>`;
-  html += IS_MCP_APP ? '' : `<details class="way" ${S.wayOpen ?? S.level !== 'data' ? 'open' : ''}><summary><h2 class="way-title">${esc(t('way.title'))}</h2><p class="way-lead">${esc(t('way.lead'))}</p></summary><section id="way"></section></details>`;
-  $('#search').innerHTML = `${html}</div>`;
-  if (!IS_MCP_APP) renderWay();
+  ${noticeBannerHtml()}
+  <div class="stage-row">${saved.length ? `<span>${esc(t('search.quick.label'))}</span>${saved.map((row) => `<button type="button" data-action="quick-reopen" data-value="${esc(row.key)}">${esc(row.label)}</button>`).join('')}` : ''}
+    <button type="button" class="stage-opts" data-action="opts">${esc(t('home.opts.now', { level: t(`level.${S.level}`), n: num(S.deep) }))}</button></div>
+  ${onStage() ? `<p class="stage-note">${esc(wallNote())}</p>` : ''}</div>${S.opts ? optionsHtml(locked) : ''}`;
+  if (S.opts) { $('.opts').scrollTop = scroll; if (!IS_MCP_APP) renderWay(); }
   updateProgress();
 }
 function simNumbers() {
@@ -622,6 +712,7 @@ function levelRows(locked) {
 }
 
 /* ---------- connection to Claude Code ---------- */
+/* web only: the embedded page is built without these lines */
 const INSTALL_URL = 'https://claude.com/product/claude-code';
 function linkStates() {
   const { quick, mcp } = S.link;
@@ -716,6 +807,7 @@ async function loadLink(connectedNow = false) {
   } else if (seq === linkSeq) L.mcp = 'no_claude';
   if (seq === linkSeq) { renderTop(); renderWay(); }
 }
+/* end web only */
 function newToken() {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
@@ -743,6 +835,7 @@ async function testLink() {
   } catch { L.test = 'unknown'; }
   renderWay();
 }
+/* web only */
 function linkDialog(overlay) {
   const q = S.link.quick || {};
   if (overlay.overwrite) {
@@ -768,6 +861,7 @@ function howDialog(overlay) {
     <div class="foot"><button class="btn quiet" data-action="how-prev" ${n === 1 ? 'disabled' : ''}>${esc(t('how.prev'))}</button>
       ${n === 3 ? `<button class="btn" data-action="close">${esc(t('button.close'))}</button>` : `<button class="btn" data-action="how-next">${esc(t('how.next'))}</button>`}</div></div>`;
 }
+/* end web only */
 function updateProgress() {
   const text = $('#ptext');
   if (!text) return;
@@ -797,6 +891,7 @@ function updateProgress() {
     if (detail.side) label = t('cmp.side', { n: detail.side }) + label;
   }
   text.textContent = label;
+  if (onStage() && $('#wall').childElementCount) wallLight(activeIdx === 2 ? .12 + .8 * (share || 0) : activeIdx === 3 ? .95 : .04 + .06 * activeIdx);
   if ($('#pleft')) $('#pleft').textContent = left;
   if (bar && bar.firstElementChild) {
     bar.classList.toggle('open', share === null);
@@ -2649,7 +2744,7 @@ function renderNews() {
 async function loadSaved() {
   if (IS_MCP_APP) return;
   try { S.history = (await api('/api/history')).subjects; } catch { return; }
-  if (S.home) renderSearch();
+  if (S.home) { renderSearch(); renderWall(); }
 }
 async function loadHistory() {
   try { S.history = (await api('/api/history')).subjects; } catch { S.history = []; }
@@ -2926,7 +3021,7 @@ function renderOverlay() {
   el.innerHTML = `<div class="scrim" data-action="close"></div>${inner}`;
   hydrateMcpImages();
 }
-function render() { renderTop(); renderSearch(); renderResults(); renderOverlay(); }
+function render() { renderTop(); renderSearch(); renderResults(); renderOverlay(); renderWall(); }
 
 /* ---------- actions ---------- */
 async function refreshEstimate() {
@@ -2939,12 +3034,13 @@ async function refreshEstimate() {
   const searchEl = $('#search');
   const typingInSearch = Boolean(searchEl && document.activeElement && searchEl.contains(document.activeElement)
     && document.activeElement.matches && document.activeElement.matches('input, textarea, select'));
-  if (!S.job && !S.busy && !typingInSearch) renderSearch();
+  if (!S.job && !S.busy && !typingInSearch) { renderSearch(); renderWall(); }
   if (S.overlay && S.overlay.type === 'confirm') renderOverlay();
 }
 function note(key, vars, err) { S.notice = { key, vars, err }; render(); }
 
 async function submit() {
+  S.opts = false;
   S.notice = null; S.home = false; S.searchExpandedManual = false; S.wayHint = false;
   if (S.mode === 'compare') return submitCompare();
   if (S.mode === 'keyword') {
@@ -2965,7 +3061,7 @@ async function submit() {
   } catch (error) { if (S.searchSeq === seq) { S.busy = null; S.busyMode = null; note('error.title', null, true); } }
 }
 function gate(request) {
-  S.home = false;
+  S.home = false; S.opts = false;
   S.searchExpandedManual = false;
   S.pending = { fresh: false, ...request, country: S.country };
   if (S.level === 'plan' && !S.project) return openProject(true);
@@ -2973,7 +3069,7 @@ function gate(request) {
   return launch();
 }
 async function launch() {
-  S.home = false;
+  S.home = false; S.opts = false;
   const seq = ++S.searchSeq;
   S.overlay = null; S.pages = null; S.result = null; S.resultMode = null; S.notice = null;
   S.searchExpandedManual = false;
@@ -3219,6 +3315,14 @@ const ACTIONS = {
     if (S.mode !== 'company' && S.mode !== 'keyword') S.mode = 'company';
     S.home = true; S.pages = null; S.notice = null; render(); loadSaved(); window.scrollTo({ top: 0, behavior: 'instant' });
   },
+  opts() { S.opts = true; renderSearch(); renderWall(); $('.opts header button').focus(); },
+  'opts-close'() { S.opts = false; renderSearch(); renderWall(); $('.stage-opts').focus(); },
+  'wall-pick'(value) {
+    if (S.job || S.busy) return;
+    const second = S.mode === 'compare' && S.company.trim();
+    if (S.mode === 'keyword') S.mode = 'company';
+    S[second ? 'companyB' : 'company'] = wallAds[value].name; render(); $(`#search [data-bind=${second ? 'companyB' : 'company'}]`).focus();
+  },
   'home-back'() { S.home = false; render(); },
   mode(value) {
     S.home = S.home && (value === 'company' || value === 'keyword'); S.mode = value; S.pages = null; S.cmp = null; S.notice = null;
@@ -3231,7 +3335,7 @@ const ACTIONS = {
   rtab: setTab,
   'ads-view'(value) { S.adsView = value === 'cards' ? 'cards' : 'table'; renderResults(); },
   'strat-level'(value) { S.stratLevel = value === 'plan' ? 'plan' : 'analysis'; S.stratNeedProject = false; renderResults(); },
-  'search-expand'() { S.searchExpandedManual = true; renderSearch(); const inp = $('#search input[type="text"]'); if (inp) inp.focus(); },
+  'search-expand'() { S.searchExpandedManual = true; renderSearch(); renderWall(); const inp = $('#search input[type="text"]'); if (inp) inp.focus(); },
   'search-fresh'() {
     const r = S.result;
     if (!r) return;
@@ -3240,8 +3344,9 @@ const ACTIONS = {
   },
   'conn-open'() {
     if (S.mode !== 'company' && S.mode !== 'keyword') { S.mode = 'company'; renderTop(); }
-    S.searchExpandedManual = true; S.wayOpen = true;
-    renderSearch();
+    if (!onStage()) S.searchExpandedManual = true;
+    S.wayOpen = true; S.opts = true;
+    render();
     const way = $('#way');
     if (way && way.scrollIntoView) way.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
@@ -3473,6 +3578,7 @@ document.addEventListener('input', (event) => {
   const el = event.target;
   if (el.dataset.bind) {
     S[el.dataset.bind] = el.value;
+    if (el.dataset.bind.startsWith('company') && $('#wall').childElementCount) wallLight();
     if (el.dataset.bind === 'tableQuery' && S.result) {
       const tbody = $('#ads-tbody');
       if (tbody) tbody.innerHTML = tableRowsHtml(S.result);
@@ -3524,6 +3630,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     if ($('.help-wrap.open')) { closeHelp(); return; }
     if (S.overlay) { ACTIONS.close(); return; }
+    if (S.opts && $('.opts')) { ACTIONS['opts-close'](); return; }
   }
   if (event.key === 'Enter' && event.target.dataset && ['query', 'company', 'companyB'].includes(event.target.dataset.bind) && !S.job && !S.busy) { submit(); return; }
   const editing = event.target && event.target.matches && event.target.matches('input, textarea, select, [contenteditable]');
@@ -3575,7 +3682,7 @@ function _applyHostCtx(ctx) {
       if (Array.isArray(state.deep_choices)) S.deepChoices = state.deep_choices;
       if (Array.isArray(state.subjects)) S.history = state.subjects;
     } catch { /* ignore */ }
-    render();
+    render(); loadWall();
     hydrateMcpImages();
     return;
   }
@@ -3590,7 +3697,7 @@ function _applyHostCtx(ctx) {
     const hist = await api('/api/history');
     S.history = hist.subjects || [];
   } catch { S.history = []; }
-  render();
+  render(); loadWall();
   refreshEstimate();
   loadLink();
 })();

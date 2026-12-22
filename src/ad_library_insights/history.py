@@ -20,6 +20,7 @@ from .storage import _read_json, _write_json, home_dir
 
 KEEP = 30                      # snapshots kept per company or keyword
 COMPLETE_SHARE = 0.9           # a list loaded at least this far counts as the whole list
+MIN_PICTURE_BYTES = 6_000      # a smaller file is a blank frame or a stand-in, not an ad worth showing
 AGE_GROUPS = (("under 7 days", 0, 7), ("7 to 29 days", 7, 30), ("30 to 89 days", 30, 90),
               ("90 days or more", 90, None))
 _OFFER = re.compile(r"\d+\s?%|[€$£]\s?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s?(?:€|\$|£|eur|usd)", re.I)
@@ -269,6 +270,34 @@ class History:
             rows.append({**last["subject"], "snapshots": len(files), "last_taken_at": last["taken_at"],
                          "active_ads": last.get("active_ads")})
         return sorted(rows, key=lambda row: row["last_taken_at"], reverse=True)
+
+
+def longest_running(snapshots: list[dict], limit: int = 96, enough: int = 48) -> list[dict]:
+    """Saved ads with a picture on disk, longest running first and no picture twice.
+
+    The same picture under two advertisers is a stand-in for a missing one, so it is left out altogether.
+    Each advertiser gives one ad; more only when that would leave fewer than ``enough``.
+    """
+    pictures: dict[str, list[dict]] = {}
+    for snapshot in snapshots:
+        for ad in snapshot["ads"]:
+            path = Path(ad.get("thumbnail_path") or "")
+            if ad.get("days_running") and ad.get("advertiser") and path.is_file() and path.stat().st_size >= MIN_PICTURE_BYTES:
+                pictures.setdefault(hashlib.sha256(path.read_bytes()).hexdigest(), []).append(
+                    {"file": path.name, "name": ad["advertiser"], "days": ad["days_running"],
+                     "active": ad.get("status") == "active", "taken_at": snapshot["taken_at"]})
+    rows = [max(same, key=lambda row: row["days"]) for same in pictures.values()
+            if len({row["name"] for row in same}) == 1]
+    rows.sort(key=lambda row: (-row["days"], row["file"]))
+    turn, seen = [], Counter()
+    for row in rows:
+        seen[row["name"]] += 1
+        turn.append(seen[row["name"]])
+    for most in range(1, max(turn, default=0) + 1):
+        kept = [row for row, nth in zip(rows, turn) if nth <= most]
+        if len(kept) >= enough:
+            return kept[:limit]
+    return rows[:limit]
 
 
 def summary(changes: dict) -> dict:

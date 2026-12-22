@@ -407,6 +407,15 @@ class Workspace:
     async def saved_searches(self, request: Request) -> Response:
         return JSONResponse({"subjects": self.history.subjects()})
 
+    async def wall(self, request: Request) -> Response:
+        """Ads already saved on this computer, for the opening screen. Nothing is requested from Meta."""
+        def read() -> list[dict]:
+            latest = [self.history.snapshots(row["key"])[-1:] for row in self.history.subjects()[:12]]
+            return history.longest_running([snapshot for found in latest for snapshot in found])
+        ads = await asyncio.to_thread(read)
+        return JSONResponse({"ads": [{**{k: ad[k] for k in ("name", "days", "active", "taken_at")},
+                                      "src": _media_url(ad["file"])} for ad in ads]})
+
     async def changes(self, request: Request) -> Response:
         found = self.history.changes(request.query_params.get("key", ""))
         for group in ("new", "stopped", "changed"):
@@ -714,6 +723,7 @@ def create_app(client: AdLibraryClient | None = None, home: Path | None = None,
         Route("/api/link/mcp", space.link_mcp),
         Route("/api/link/connect", space.link_connect, methods=["POST"]),
         Route("/api/history", space.saved_searches),
+        Route("/api/wall", space.wall),
         Route("/api/history/latest", space.history_latest),
         Route("/api/history/changes", space.changes),
         Route("/api/history/ritmo", space.ritmo_history),

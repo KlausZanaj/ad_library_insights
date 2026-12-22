@@ -28,6 +28,7 @@ _SCRIPT_CLOSE = re.compile(r"</(script)", re.IGNORECASE)
 _STYLE_CLOSE = re.compile(r"</(style)", re.IGNORECASE)
 _CSS_COMMENTS = re.compile(r"/\*.*?\*/", re.S)
 _CSS_SPACES = re.compile(r" ?([{};]) ?|([:,]) ")
+_WEB_ONLY = re.compile(r"^/\* web only.*?^/\* end web only \*/\n", re.S | re.M)       # the connection screen
 _JS_COMMENTS = re.compile(r"^(?:/\*.*?\*/|//[^\n]*)\n", re.S | re.M)      # only comments that fill whole lines
 # Both languages under each key once; the page rebuilds one table per language.
 _STRINGS_JS = ("(a=>{const r={it:{},en:{}};for(const k in a){[r.it[k],r.en[k]]=a[k].split('^')}return r})")
@@ -66,7 +67,7 @@ def build_studio_html(static_dir: Path | None = None) -> str:
     strings_raw = json.loads((root / "strings.json").read_text(encoding="utf-8"))
     strings_json = json.dumps(_paired_strings(strings_raw), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     sdk_js = _SCRIPT_CLOSE.sub(r"<\\/\1", (root / "mcp_ext_apps.min.js").read_text(encoding="utf-8"))
-    app_js = _SCRIPT_CLOSE.sub(r"<\\/\1", _compact_js((root / "app.js").read_text(encoding="utf-8")))
+    app_js = _SCRIPT_CLOSE.sub(r"<\\/\1", _compact_js(_WEB_ONLY.sub("", (root / "app.js").read_text(encoding="utf-8"))))
 
     return (
         '<!doctype html>\n'
@@ -91,6 +92,7 @@ def build_studio_html(static_dir: Path | None = None) -> str:
         '    <div class="switch" id="theme" role="group"></div>\n'
         '  </div>\n'
         '</header>\n'
+        '<div id="wall" aria-hidden="true"></div>\n'
         '<section class="search" id="search"></section>\n'
         '<main class="page" id="results"></main>\n'
         '<div id="overlay"></div>\n'
