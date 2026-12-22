@@ -37,8 +37,8 @@ ad-library-insights connect --claude --antigravity                 # connect an 
 |---|---|
 | `find_differences` | What a page does that up to four competitors do not |
 | `count_promises` | Counts the promises an assistant read without company names |
-| `plan_test` | How many ads, how much each, when to stop, how much is at risk |
-| `read_test` | Reads the results of a test: raise, wait, check or stop |
+| `plan_test` | How many ads, how much each, when to stop, what the test costs and how often it closes at a loss |
+| `read_test` | Reads the results of a test: raise, keep, wait, check or stop |
 | `check_breakeven_cpa` | The most a sale may cost, and which ads exceed it |
 | `get_project`, `save_project` | Your product, costs and test budget, kept on your computer |
 

@@ -8,9 +8,9 @@ sold online, contacts that become customers, and a subscription.
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 
+from . import amounts
 from .lab import prova
 from .storage import home_dir
 
@@ -35,14 +35,6 @@ def _path(directory: Path | None = None) -> Path:
     return (Path(directory) if directory else home_dir()) / "project.json"
 
 
-def _number(value) -> float | None:
-    try:
-        val = float(str(value).replace(",", ".").strip())
-    except (TypeError, ValueError):
-        return None
-    return val if math.isfinite(val) else None
-
-
 def clean(data: dict) -> tuple[dict, dict]:
     """Normalise a submitted card. Returns ``(card, errors)``; errors map field to a code."""
     data = data or {}
@@ -55,7 +47,7 @@ def clean(data: dict) -> tuple[dict, dict]:
     if kind not in NEEDED:
         return card, {"kind": "unknown"}
     for field in NEEDED[kind]:
-        card[field] = _number(data.get(field))
+        card[field] = amounts.read(data.get(field))
         if card[field] is None:
             errors[field] = "number"
         elif card[field] < 0 or (field != "product_cost" and card[field] == 0):
@@ -67,7 +59,7 @@ def clean(data: dict) -> tuple[dict, dict]:
         raw = data.get(field)
         if raw is None or (isinstance(raw, str) and not raw.strip()):
             continue
-        val = _number(raw)
+        val = amounts.read(raw)
         if val is None:
             errors[field] = "number"
         elif val < 0:

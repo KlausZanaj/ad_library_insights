@@ -23,7 +23,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .. import (__version__, ai_runner, briefs, compare, confronto, consumption, details, history, link, mcp_app, media,
+from .. import (amounts, __version__, ai_runner, briefs, compare, confronto, consumption, details, history, link, mcp_app, media,
                project, prossima, quaderno, rating, service, video)
 from ..client import AdLibraryClient, normalise_country
 from ..lab import precheck, ritmo
@@ -765,9 +765,10 @@ async def _json_object(request: Request) -> dict:
 def _opt_float(val, default: float | None, name: str) -> float | None:
     if val in (None, ""):
         return default
-    if isinstance(val, bool):
+    found = amounts.read(val)
+    if found is None:
         raise ValueError(f"{name} must be a number")
-    return float(val)
+    return found
 
 
 def _allowed_origin(request: Request) -> bool:

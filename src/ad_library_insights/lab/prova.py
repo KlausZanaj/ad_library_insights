@@ -32,6 +32,7 @@ MIN_PER_AD = 2.0               # below this an ad cannot even reach the lower st
 MAX_ADS = 6
 DRAWS = 6000
 RAISE_AT, DROP_AT = 0.8, 0.1
+LEVEL = 1.02                   # two ads whose expected costs are this close are level
 MIN_PAST_ADS, MIN_PAST_RESULTS = 5, 8
 
 
@@ -198,7 +199,8 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
     chance that the ad really brings results below the maximum cost, ``best`` the chance that it
     is the best of the group, ``expected`` the prudent cost of its next results. ``planned`` is the
     spend per ad of the plan: once every ad has reached it the test is over and nothing waits.
-    Verdicts: raise, stop, check, wait.
+    Verdicts: raise, keep, stop, check, wait. After the test the money of the plan goes to the best
+    ad, or to those level with it; one that also pays but is not the best is kept on as it is.
     """
     cost = _positive(cost, "max_cost")
     shape, clean = 1 / spread ** 2, []
@@ -240,9 +242,12 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
     clean.sort(key=lambda row: (row["expected"], -(row["best"] or 0)))
     over = bool(planned) and all(row["spend"] >= planned * 0.9 or row["verdict"] in ("stop", "check") for row in clean)
     if over:                                             # the rule of the plan: the best goes on if it pays
-        for place, row in enumerate(clean):
-            if row["verdict"] in ("raise", "wait"):
-                row["verdict"] = "raise" if row["expected"] < cost and (not place or row["beats"] >= RAISE_AT) else "stop"
+        running = [row for row in clean if row["verdict"] in ("raise", "wait")]
+        for row in running:
+            if row["expected"] >= cost:
+                row["verdict"] = "stop"
+            else:
+                row["verdict"] = "raise" if row["expected"] <= running[0]["expected"] * LEVEL else "keep"
     spend, results = sum(r["spend"] for r in clean), sum(r["results"] for r in clean)
     return {"max_cost": round(cost, 2), "ads": clean, "over": over, "spend": round(spend, 2), "results": results,
             "balance": round(results * cost - spend, 2), "leader": clean[0]["name"], "sure": clean[0]["best"],

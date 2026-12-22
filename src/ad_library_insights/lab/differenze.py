@@ -106,7 +106,7 @@ def company(source: dict) -> dict:
             "page_id": str(page.get("page_id") or subject.get("page_id") or ""),
             "country": source.get("country") or subject.get("country"),
             "taken_at": source.get("taken_at") or source.get("fetched_at"),
-            "loaded_share": share, "listed": total, "older": older,
+            "loaded_share": share, "listed": total, "older": older, "read": source.get("ads_read") or source.get("ads_parsed") or len(everything),
             "found": len(texts), "texts": texts[:MAX_TEXTS]}
 
 
@@ -151,9 +151,9 @@ def traits(item: dict) -> dict[str, bool]:
     kind = copy_analysis.cta_kind(item["cta"])
     percent_off = re.search(r"(?:-\s?|sconto del |fino al )\d{1,2}\s?%|\d{1,2}\s?% (?:off|di sconto|de descuento|de réduction|rabatt)", text, re.I)
     return {
-        "price": bool(copy_analysis._CURRENCY.search(text)),
+        "price": copy_analysis.states_price(text),                          # a discount is not a price
         "offer": bool(patterns["offer"].search(patterns["free_info"].sub(" ", text)) or percent_off),     # a free quiz is not a deal
-        "deadline": bool(patterns["deadline"].search(text)),
+        "deadline": bool(patterns["deadline"].search(patterns["opening"].sub(" ", text))),     # nor an exhibition an offer
         "reviews": bool(patterns["reviews"].search(text) or re.search("[★⭐]{3,}", text)),
         "guarantee": bool(patterns["guarantee"].search(text)),
         "question": "?" in first,
@@ -305,7 +305,7 @@ def analyze(subject: dict, rivals: list[dict]) -> dict:
         **head, "measurable": True,
         "companies": [{"name": c["name"], "page_id": c["page_id"], "texts": len(c["texts"]), "found": c["found"],
                        "families": len(set(g)), "partial": c["loaded_share"] is not None and c["loaded_share"] < 0.9,
-                       "loaded_share": c["loaded_share"], "listed": c["listed"], "older": c["older"],
+                       "loaded_share": c["loaded_share"], "listed": c["listed"], "read": c["read"], "older": c["older"],
                        "words_read": r, "taken_at": c["taken_at"]}
                       for c, g, r in zip(companies, groups, readable)],
         "rows": rows, "checked": sum(1 for row in rows if row["p"] is not None),
@@ -342,7 +342,8 @@ def label_sheet(subject: dict, rivals: list[dict], seed: int = 7) -> tuple[str, 
         text = " ".join(_mask(companies[index]["texts"][position]["body"], names).split())[:LABEL_CHARS]
         lines.append(f"{code} | {text.replace('<', '‹').replace('>', '›')}")
     groups = [families(c["texts"][:LABEL_TEXTS]) for c in companies]
-    return "\n".join(lines) + "\n", {"names": names, "codes": key, "groups": groups}
+    ids = [[t["id"] for t in c["texts"][:LABEL_TEXTS]] for c in companies]
+    return "\n".join(lines) + "\n", {"names": names, "codes": key, "groups": groups, "ids": ids}
 
 
 def read_labels(raw) -> dict[str, list[str]]:
@@ -386,14 +387,18 @@ def count_labels(key: dict, raw) -> dict:
         return {"measurable": False, "reason": "inconsistent", "agree": agree, "pairs": pairs}
     flags: list[list[dict]] = [[] for _ in key["names"]]
     groups: list[list[int]] = [[] for _ in key["names"]]
+    examples: dict[str, list[list[str]]] = {}
     for (index, position), code in sorted(first.items()):
         if code in labels:
             flags[index].append({name: True for name in labels[code]})
             groups[index].append(key["groups"][index][position])
+            for name in labels[code]:
+                examples.setdefault(name, [[] for _ in key["names"]])[index].append(((key.get("ids") or {index: {}})[index] or {position: ""})[position])
     companies = [{"name": name} for name in key["names"]]
     rows = _rows(PROMISES[:-1], companies, flags, groups, open_ground=PROMISES[:-1])
     for row in rows:
         row.update(_advice(row))
+        row["examples"] = [[i for i in ids if i][:3] for ids in examples.get(row["key"], [[] for _ in key["names"]])]
     rows.sort(key=_order)
     return {"measurable": True, "names": key["names"], "rows": rows, "texts": [len(f) for f in flags],
             "agree": agree, "pairs": pairs, "solid": sum(1 for row in rows if row["solid"])}

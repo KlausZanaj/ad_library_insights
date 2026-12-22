@@ -1402,13 +1402,16 @@ def test_page_level3_from_the_figures_to_the_reading_of_the_results(site, page_o
     page.fill("[data-tp-idea='0'][data-part=name]", "Video")
     page.click("[data-action=tp-save]")
     page.wait_for_selector(".tp-book [data-action=tp-open]")
-    page.click("[data-action=tp-open]")
+    assert page.evaluate("document.activeElement.dataset.action") == "tp-open"                 # after saving, the next step
+    page.keyboard.press("Enter")
+    assert page.evaluate("document.activeElement.dataset.part") == "spend"
     assert page.input_value("[data-tp-row='0'][data-part=name]") == "Video"
     for i, (spend, results) in enumerate((("94", "7"), ("94", "2"), ("94,50", "0"), ("94", "3"))):
         page.fill(f"[data-tp-row='{i}'][data-part=spend]", spend)
         page.fill(f"[data-tp-row='{i}'][data-part=results]", results)
     page.click("[data-action=tp-read]")
     page.wait_for_selector(".tp-read")
+    assert page.evaluate("document.activeElement.className") == "tp-next"
     read = page.inner_text(".tp-read").replace("\u00a0", " ")
     assert "Alza il budget" in read and "Spegni" in read and "«Video» è il migliore" in read
     assert "Aspetta" not in read and "La prova è finita. Metti i 3.000 € su «Video»" in read
@@ -1418,6 +1421,10 @@ def test_page_level3_from_the_figures_to_the_reading_of_the_results(site, page_o
     page.fill("[data-tp=customer_value]", "x")
     page.wait_for_function("document.querySelector('#tp-sheet').textContent.includes('Correct the marked field')")
     assert "€575" in page.inner_text("#tp-sheet") and page.is_disabled("[data-action=tp-save]")      # a typo does not empty the sheet
+    page.fill("[data-tp=customer_value]", "3.000")
+    page.wait_for_function("document.querySelector('[data-tp-say=customer_value]').textContent === 'Read as €3,000'")
+    page.fill("[data-tp=follow]", "")
+    page.wait_for_function("document.querySelector('[data-tp-say=follow]').textContent.includes('the app uses €1,125')")
     page.fill("[data-tp=customer_value]", "300")
     page.fill("[data-tp=test_budget]", "10")
     page.wait_for_function("document.querySelector('#tp-sheet').textContent.includes('too small')")
@@ -1509,9 +1516,14 @@ def test_page_level2_opens_an_example_and_the_guide_shows_the_plan_of_the_engine
         page.click("[data-action=df-choose]")
     page.check("[data-df-pick='22']")
     page.click("[data-action=df-run]")
-    page.click(".df-side [data-action=open-ad]")
+    page.focus(".df-side [data-action=open-ad]")
+    page.keyboard.press("Enter")
     page.wait_for_selector("#overlay [role=dialog]")
+    for _ in range(3):                                                    # the keyboard stays inside the window
+        assert page.evaluate("Boolean(document.activeElement.closest('#overlay')) || document.activeElement === document.body")
+        page.keyboard.press("Tab")
     page.keyboard.press("Escape")
+    assert page.evaluate("document.activeElement.dataset.action") == "open-ad"
     page.evaluate("S.overlay = { type: 'guide' }; S.guideLevel = 'plan'; renderOverlay()")
     plan = prova.plan(30, 375, 50, 3000)
     shown = page.evaluate("guideOutput('plan')")

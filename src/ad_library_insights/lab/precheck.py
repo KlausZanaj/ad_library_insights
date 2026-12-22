@@ -14,8 +14,12 @@ from Meta's auction, computes from the user's real unit economics:
 from __future__ import annotations
 
 import math
+from datetime import date
 
-META_AD_FEE_BY_MARKET = {"IT": 3.0}
+# What Meta adds to the bill for ads shown in these countries, since July 2026. It is not in the spend of Ads
+# Manager. Meta's page: https://www.facebook.com/business/help/1238737454289085 (rates checked in December 2026).
+META_AD_FEE_BY_MARKET = {"AT": 5.0, "ES": 3.0, "FR": 3.0, "GB": 2.0, "IT": 3.0, "TR": 5.0}
+_FEE_CHANGES = {"TR": (date(2027, 1, 1), 2.5)}
 _EUR_MARKETS = frozenset({
     "AT", "BE", "BG", "CY", "DE", "EE", "ES", "FI", "FR", "GR",
     "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK",
@@ -32,14 +36,18 @@ DEFAULT_IDEAS = 5
 DEFAULT_MULTIPLIER = 2.5
 
 
-def meta_ad_fee_pct(market: str | None, override: float | None = None) -> float:
+def meta_ad_fee_pct(market: str | None, override: float | None = None, today: date | None = None) -> float:
     """Market Meta regulatory/ad-spend fee percentage, or an explicit override."""
     if override is not None:
         fee = float(override)
         if not math.isfinite(fee) or fee < 0 or fee >= 100:
             raise ValueError("ad_fee_pct must be between 0 and 100")
         return fee
-    return META_AD_FEE_BY_MARKET.get((market or "").strip().upper(), 0.0)
+    code = (market or "").strip().upper()
+    since, rate = _FEE_CHANGES.get(code, (None, 0.0))
+    if since and (today or date.today()) >= since:
+        return rate
+    return META_AD_FEE_BY_MARKET.get(code, 0.0)
 
 
 def poisson_zero_prob(spend: float, breakeven_cpa: float) -> float:

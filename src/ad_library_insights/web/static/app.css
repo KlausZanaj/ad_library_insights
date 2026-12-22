@@ -1150,7 +1150,9 @@ body.mcp-host .page { padding-bottom: 40px; }
 .tp-field span { font-size: .95rem; font-weight: 560; }
 .tp-field small { color: var(--muted); font-size: .88rem; }
 .tp-field em { font-style: normal; color: var(--warn); font-size: .9rem; }
-.tp-field em:empty { display: none; }
+.tp-field :is(em, small):empty { display: none; }
+.tp-field .tp-say { color: var(--text); }
+.tp-next:focus { outline: none; }
 .tp-costs .tp-two { margin-top: 12px; }
 #tp-sheet { position: sticky; top: 90px; }
 #tp-sheet h3 { font-size: clamp(1.4rem, 2.3vw, 1.9rem); letter-spacing: -.026em; line-height: 1.2; }
@@ -1191,7 +1193,7 @@ body.mcp-host .page { padding-bottom: 40px; }
 .tp-track { margin: 0 8px; }
 .tp-track::after { content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: 100%; background: var(--text); }
 .tp-track i { z-index: 1; }
-.v-raise { color: var(--ok); }
+.v-raise, .v-keep { color: var(--ok); }
 .v-stop, .v-check { color: var(--warn); }
 .dialog.lv-dialog { width: 1080px; }
 .lv-dialog > .x { float: right; }

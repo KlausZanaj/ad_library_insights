@@ -21,9 +21,45 @@ _POINTER = re.compile("[\U0001F449\U0001F447➡⬇\U0001F517]")
 _URL = re.compile(r"https?://\S+|\bwww\.\S+", re.IGNORECASE)
 _CURRENCY = re.compile(r"[€$£]\s?\d|\d\s?(?:[€$£]|eur\b|usd\b|gbp\b)", re.IGNORECASE)
 _PERCENT = re.compile(r"\d\s?%")
+_AMOUNT = r"(?:[€$£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[€$£]|(?:euro?s?|usd|gbp)\b))"
+_ANY_AMOUNT = re.compile(rf"[-−–]?\s?{_AMOUNT}", re.I)
+# an amount that is not what the product costs: a discount, a gift, or the least one has to spend
+_NOT_A_PRICE = re.compile(
+    r"\b(?:scont\w*|risparmi\w*|regal\w*|omagg\w*|buon[oi] (?:da|di|sconto|regalo|spesa)|coupon|codice|bonus|credit[oi]?|"
+    r"rimbors\w*|minim[oa]\w*|almeno|ordin[ei]|spesa|spese (?:da|di|succ\w*|pross\w*)|spend\w+|carrell[oi]|consegn\w+|spedizion\w+|"
+    r"superior[ei]|oltre|sopra|premi[o]?|montepremi|vinc\w+|donat\w*|donazion\w+|raccol\w+|"
+    r"off|sav(?:e|ings?)|discounts?|gifts?|vouchers?|cashback|minimum|at least|orders? (?:over|above|of|from)|over|above|"
+    r"shipping|delivery|win|prizes?|refund\w*|donations?|raised|"
+    r"descuentos?|ahorr\w+|cup[oó]n|m[ií]nim[oa]|pedidos?|env[ií]os?|"
+    r"remises?|r[eé]ductions?|[eé]conomis\w+|offerts?|cadeaux?|d'achat|livraison|commandes?|"
+    r"rabatte?|spar\w*|gutschein\w*|geschenkt?|mindest\w*|bestellwert|versand\w*|lieferung)\b", re.I)
+_PRICE_BEFORE = re.compile(
+    r"(?:\b(?:a|per) sol[ioe]|\bsolo|\bsoltanto|\ba partire da|\bprezz\w+(?: \w+){0,2}|\bcosta\w*(?: solo)?|\binvece di|\banzich[eé]|"
+    r"\b(?:only|just|starting (?:at|from)|priced? at|costs?|instead of)|"
+    r"\b(?:por solo|desde|cuesta|en lugar de)|\b(?:seulement|[aà] partir de|co[uû]te|au lieu de)|\b(?:nur|kostet|statt))\s*:?\s*$", re.I)
+_PRICE_AFTER = re.compile(
+    r"^\s?(?:/|al |alla |all'|a (?:persona|notte|testa|settimana|bottiglia|confezione|pezzo)|per (?:person|month|week|night|year)|"
+    r"a (?:month|week|year)|al mes|por (?:persona|noche)|par (?:mois|personne)|pro (?:monat|person)|invece di|anzich[eé]|instead of|au lieu de|statt)", re.I)
+_BY_ORDER = re.compile(r"^\s?(?:di |d'|of |de )(?:ordin\w+|spesa|acquist\w+|orders?|purchase|compra|achat)", re.I)
 _STATISTIC = re.compile(r"\d[\d.,]*\s?(?:%|\+|/\s?5\b|x\b)|[★⭐]|\b\d{1,3}(?:[.,]\d{3})+\b")
 _HASHTAG = re.compile(r"#\w+")
 _LIST_LINE = re.compile(r"^\s*(?:[-•✓✔✅]|\d️?⃣|\d+[.)])")
+
+
+
+def states_price(text: str) -> bool:
+    """Whether a text says what the product costs. "€20 off" and "from €100 of spend" do not."""
+    for clause in re.split(r"[\n!?;|•]+|\.(?!\d)", text):
+        for found in _ANY_AMOUNT.finditer(clause):
+            before, after = clause[:found.start()], clause[found.end():]
+            if found.group()[0] in "-−–" or _BY_ORDER.match(after):
+                continue
+            if _PRICE_BEFORE.search(before) or _PRICE_AFTER.match(after):
+                return True
+            if not _NOT_A_PRICE.search(re.sub(r"\d+\s?% (?:di sconto|off)|sconto del \d+\s?%", " ", clause, flags=re.I)):
+                return True
+    return False
+
 
 CTA_KINDS = {
     "purchase": ("shop now", "buy now", "order now", "get offer", "buy tickets", "see menu"),
@@ -154,7 +190,7 @@ def analyze_ad(ad: dict) -> dict:
             "emoji": len(_EMOJI.findall(body)),
             "hashtags": len(_HASHTAG.findall(body)),
             "has_list": sum(bool(_LIST_LINE.match(line)) for line in body.splitlines()) >= 2,
-            "mentions_price": bool(_CURRENCY.search(body + " " + (ad.get("description") or ""))),
+            "mentions_price": states_price(body + "\n" + (ad.get("description") or "")),
             "mentions_offer": bool(_PERCENT.search(body)) or _has("offer", body),
         },
         "structure": " > ".join(structure),

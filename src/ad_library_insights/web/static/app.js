@@ -2381,11 +2381,11 @@ const dfRows = (report) => [...report.rows, ...((report.promises && report.promi
 const dfIdea = (key) => { const on = S.ideas.some((x) => x.key === key); return `<button type="button" class="linklike" data-action="df-idea" data-value="${esc(key)}" aria-pressed="${on}">${esc(t(on ? 'df.idea.on' : 'df.idea'))}</button>`; };
 const dfShare = (c) => (c.share == null ? esc(t('df.unknown')) : `<b>${per100(c.share)}%</b> ${esc(t('df.count', { n: num(c.count), all: num(c.texts) }))}`);
 /* One line from 0 to 100: a full dot for the company, a ring for each competitor. */
-function dfRow(row, names, ideas) {
+function dfRow(row, names, ideas, said) {
   const spots = row.cells.map((c, i) => (c.share == null ? '' : `<i class="${i ? 'ring' : 'dot'}" style="left:${c.share * 100}%"></i>`)).reverse().join('');
   const id = (row.examples && row.examples[0] && row.examples[0][0]) || null, study = row.status && DF().studies[row.study], can = row.action === 'try' || row.action === 'not_alone';
   return `<li class="df-row${row.status ? '' : ' plain'}">
-    <div class="df-what"><h4>${esc(t(`df.k.${row.key}`))}</h4>${row.action ? `<p>${esc(can ? dfTry(row.key) : t(`df.do.${row.action}`))}</p>` : ''}</div>
+    <div class="df-what"><h4>${esc(t(`df.k.${row.key}`))}</h4>${row.action && row.key !== said ? `<p>${esc(can ? dfTry(row.key) : t(`df.do.${row.action}`))}</p>` : ''}${row.read && row.status ? `<p><small>${esc(t('df.read'))}</small></p>` : ''}</div>
     <div class="df-line">${row.status === 'free' ? `<p class="me">${esc(t('df.none.of', { n: num(row.cells.reduce((sum, c) => sum + c.count, 0)), all: num(row.cells.reduce((sum, c) => sum + c.texts, 0)) }))}</p>` : `<div class="df-track" aria-hidden="true">${spots}</div>
       <p>${row.cells.map((c, i) => `<span${i ? '' : ' class="me"'}>${i ? `${esc(names[i])} ` : ''}${dfShare(c)}</span>`).join('')}</p>`}</div>
     ${row.status && ideas ? `<div class="df-side">${can ? dfIdea(row.key) : ''}${row.status === 'more' && id ? (findAd(id) ? `<button type="button" class="linklike" data-action="open-ad" data-value="${esc(id)}">${esc(t('df.see'))}</button>` : `<a href="https://www.facebook.com/ads/library/?id=${esc(id)}" target="_blank" rel="noopener">${esc(t('df.see'))}</a>`) : ''}</div>` : ''}
@@ -2393,14 +2393,14 @@ function dfRow(row, names, ideas) {
   </li>`;
 }
 const studyHtml = (s) => `<p>${esc(s[S.lang])} ${esc(t('study.on', { what: s[`sample_${S.lang}`] }))} ${esc(s[`limit_${S.lang}`])} <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.ref)}</a></p>`;
-function dfGroups(rows, names) {
-  const part = (keys, title, more) => { const got = rows.filter((x) => keys.includes(x.status)); return got.length ? `<h3>${esc(t(title(got)))}</h3>${more ? `<p class="muted">${esc(t(more))}</p>` : ''}<ul class="df-list">${got.map((x) => dfRow(x, names, true)).join('')}</ul>` : ''; };
+function dfGroups(rows, names, said) {
+  const part = (keys, title, more) => { const got = rows.filter((x) => keys.includes(x.status)); return got.length ? `<h3>${esc(t(title(got)))}</h3>${more ? `<p class="muted">${esc(t(more))}</p>` : ''}<ul class="df-list">${got.map((x) => dfRow(x, names, true, said)).join('')}</ul>` : ''; };
   const rest = rows.filter((x) => !x.status);
   return `${part(['more', 'less'], () => 'df.g.solid')}${part(['free'], (got) => (got.every((x) => x.cells.every((c) => !c.count)) ? 'df.g.nobody' : 'df.g.free'), 'df.g.free.x')}${part(['common'], () => 'df.g.common')}
     ${rest.length ? `<details class="df-rest"><summary>${esc(t('df.g.rest', { n: num(rest.length) }))}</summary><p class="muted">${esc(t('df.g.rest.x'))}</p><ul class="df-list">${rest.map((x) => dfRow(x, names, false)).join('')}</ul></details>` : ''}`;
 }
 /* The answer in one sentence, from the widest solid gap. */
-const dfTop = (report) => dfRows(report).filter((x) => x.solid).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))[0];
+const dfTop = (report) => dfRows(report).filter((x) => x.solid).sort((a, b) => Boolean(a.read) - Boolean(b.read) || Math.abs(b.gap) - Math.abs(a.gap))[0];        // what was counted comes before what was read
 function dfHead(report) {
   const top = dfTop(report);
   if (!top) return t('df.head.none', { name: report.subject });
@@ -2415,14 +2415,14 @@ function dfReport(report) {
   const again = ai && ai.promises && !ai.promises.measurable ? t(`df.ai.${ai.promises.reason}`) : ai && ai.status === 'error' ? aiError(ai) : '';
   const idea = top && top.status === 'more' ? top : rows.find((x) => x.status === 'more') || rows.find((x) => x.status === 'free');
   const note = [t('df.source', { list: report.companies.map((c) => `${c.name} ${num(c.texts)}`).join(', ') }),
-    ...list((c) => c.partial, (c) => (c.listed ? t('df.part', { name: c.name, share: per100(c.loaded_share), all: num(c.listed) }) : t('df.part.some', { name: c.name }))),
+    ...list((c) => c.partial, (c) => (c.listed ? t('df.part', { name: c.name, ads: num(c.read), covered: num(Math.round(c.loaded_share * c.listed / 10) * 10), all: num(c.listed) }) : t('df.part.some', { name: c.name }))),
     ...list((c) => c.older, (c) => t('df.older', { name: c.name })),
     (report.left_out || []).length ? t('df.left', { min: num(report.min_texts), names: report.left_out.map((c) => c.name).join(', ') }) : '',
     read ? t('df.p.done', { list: read.texts.map(num).join(', ').replace(/, ([^,]+)$/, ` ${t('df.and')} $1`), agree: num(read.agree), pairs: num(read.pairs) }) : '', t('df.meta')].filter(Boolean).join(' ');
   return `<h2 class="df-head">${esc(dfHead(report))}</h2>
     ${idea ? `<p class="df-next">${esc(dfTry(idea.key))} ${dfIdea(idea.key)}</p>` : ''}
     <p class="df-key"><span><i class="dot"></i>${esc(names[0])}</span><span><i class="ring"></i>${esc(names.slice(1).join(', '))}</span><span>${esc(t('df.scale'))}</span><button type="button" class="linklike" data-action="df-choose">${esc(t('df.change'))}</button></p>
-    ${dfGroups(rows, names)}
+    ${dfGroups(rows, names, idea && idea.key)}
     ${read ? '' : `<section class="df-promises"><h3>${esc(t('df.p.title'))}</h3><p>${esc(t('df.p.why'))}</p>${busy ? `<div class="progress"><p>${esc(t('df.p.busy'))}</p><div class="bar open"><i></i></div></div>`
     : can ? `<button type="button" class="btn quiet" data-action="df-promises">${esc(t(IS_MCP_APP ? 'df.p.ask' : 'df.p.go'))}</button>` : `<p class="muted">${esc(t('df.p.need'))}</p>`}
       ${S.mcpSent && IS_MCP_APP ? `<p class="muted">${esc(t('strat.ai.mcp_sent'))}</p>` : ''}${again ? `<p class="notice err">${esc(again)}</p>` : ''}</section>`}
@@ -2457,17 +2457,22 @@ const tpResult = (cost, n) => t(`tp.${cost && cost.result === 'contact' ? 'conta
 let tpTimer = null;
 async function tpPreview() {
   const p = TP(), seq = ++p.seq;
-  try { const got = await api('/api/tests/plan', { method: 'POST', body: { card: p.card } }); if (p.seq !== seq) return; p.seen = got.ok || !p.last ? got : { ...p.last, errors: got.errors, old: true }; if (got.ok) p.last = got; } catch { return; }
+  try { const got = await api('/api/tests/plan', { method: 'POST', body: { card: p.card } }); if (p.seq !== seq) return; p.seen = got.ok || !p.last ? got : { ...p.last, read: got.read, errors: got.errors, old: true }; if (got.ok) p.last = got; } catch { return; }
   const el = $('#tp-sheet');
   if (el) el.innerHTML = tpSheet();
+  document.querySelectorAll('[data-tp-say]').forEach((node) => {
+    const name = node.dataset.tpSay, given = String(p.card[name] ?? '').trim(), got = (p.seen.read || {})[name], used = name === 'test_budget' ? 'budget' : name;
+    node.textContent = given ? (got != null && (got >= 1000 || given.includes('.')) ? t('tp.say', { value: tpMoney(got) }) : '') : p.seen.plan && !p.seen.old && TP_MONEY.includes(name) ? t('tp.say.none', { value: tpMoney(p.seen.plan[used]) }) : '';
+  });
   document.querySelectorAll('[data-tp-err]').forEach((node) => { const code = (p.seen.errors || {})[node.dataset.tpErr], given = String(p.card[node.dataset.tpErr] ?? '').trim(); node.textContent = code && (given || p.seen.old) ? t(`proj.err.${code}`) : ''; });
 }
 async function tpBook() { const p = TP(); try { p.book = await api('/api/tests'); } catch { p.book = { tests: [] }; } tpDraw(); }
 function tpInput(el) { const p = TP(); p.card[el.dataset.tp] = el.value; p.note = null; clearTimeout(tpTimer); tpTimer = setTimeout(tpPreview, 350); }
 const tpDraw = () => { if (S.overlay && S.overlay.type === 'test') renderOverlay(); else renderResults(); };
+/* One idea per ad; the first free place, or the last, is for the ad the user already runs. */
 const tpIdeas = (n) => Array.from({ length: n }, (_, i) => {
-  const from = S.ideas[i], own = TP().names[i] || {};
-  return { name: own.name ?? (from ? t(`df.k.${from.key}`) : ''), changes: own.changes ?? (from ? dfTest(from.key) : '') };
+  const now = Math.min(S.ideas.length, n - 1), from = i === now ? null : S.ideas[i], own = TP().names[i] || {};
+  return { name: own.name ?? (from ? t(`df.k.${from.key}`) : i === now ? t('tp.idea.now') : ''), changes: own.changes ?? (from ? dfTest(from.key) : '') };
 });
 /* A hundred tests like this one: the filled ones close at a loss. */
 const tpDots = (loss) => `<div class="tp-dots" aria-hidden="true">${Array.from({ length: 100 }, (_, i) => `<i${i < Math.round(loss * 100) ? ' class="lost"' : ''}></i>`).join('')}</div>`;
@@ -2486,13 +2491,13 @@ function tpSheet() {
       ${fact(t('tp.after'), tpMoney(plan.follow), t('tp.after.x', { needs, n: per100(plan.goes_on) }))}</dl>
     <div class="tp-odds">${tpDots(plan.loss)}<div><p><b>${esc(t('tp.loss', { n: per100(plan.loss), follow: tpMoney(plan.follow) }))}</b></p><p>${esc(t('tp.loss.low', { n: per100(plan.loss_low), worst: tpMoney(plan.worst) }))}</p></div></div>
     <details class="df-study"><summary>${esc(t('tp.how'))}</summary><p>${esc(t(own ? 'tp.how.own' : 'tp.how.x', { mean: per100(plan.assumptions.mean), spread: per100(plan.assumptions.spread) }))}</p><p>${esc(t('tp.how.n', { list: plan.options.map((o) => `${num(o.ads)}: ${per100(o.loss)}`).join(', ') }))}</p>${['hard_to_predict', 'small_tests', 'same_creative'].map((k) => (DF().studies[k] ? studyHtml(DF().studies[k]) : '')).join('')}</details>
-    <h4>${esc(t('tp.ideas'))}</h4><p class="muted">${esc(t(S.ideas.length ? 'tp.ideas.x' : 'tp.ideas.none'))}</p>
-    <ol class="tp-ideas">${tpIdeas(plan.ads).map((x, i) => `<li><input type="text" data-tp-idea="${i}" data-part="name" value="${esc(x.name)}" placeholder="${esc(t(i === S.ideas.length ? 'tp.idea.now' : 'tp.idea.name'))}" aria-label="${esc(t('tp.idea.name'))} ${i + 1}"><input type="text" data-tp-idea="${i}" data-part="changes" value="${esc(x.changes)}" placeholder="${esc(t('tp.idea.changes'))}" aria-label="${esc(t('tp.idea.changes'))} ${i + 1}"></li>`).join('')}</ol>
+    <h4>${esc(t('tp.ideas'))}</h4><p class="muted">${esc(t(S.ideas.length ? 'tp.ideas.x' : 'tp.ideas.none'))}${S.ideas.length >= plan.ads ? ` ${esc(t('tp.ideas.more'))}` : ''}</p>
+    <ol class="tp-ideas">${tpIdeas(plan.ads).map((x, i) => `<li><input type="text" data-tp-idea="${i}" data-part="name" value="${esc(x.name)}" placeholder="${esc(t('tp.idea.name'))}" aria-label="${esc(t('tp.idea.name'))} ${i + 1}"><input type="text" data-tp-idea="${i}" data-part="changes" value="${esc(x.changes)}" placeholder="${esc(t('tp.idea.changes'))}" aria-label="${esc(t('tp.idea.changes'))} ${i + 1}"></li>`).join('')}</ol>
     <button type="button" class="btn" data-action="tp-save" ${seen.old ? 'disabled' : ''}>${esc(t('tp.save'))}</button> <span class="muted" role="status">${esc(p.note || '')}</span>`;
 }
 function tpForm() {
   const p = TP(), card = p.card;
-  const field = (name) => `<label class="tp-field"><span>${esc(t(`tp.f.${name}`))}</span>${name === 'market' ? `<select data-tp="market">${countryOptions(card.market || homeMarket())}</select>` : `<input type="text" ${name === 'product' ? '' : 'inputmode="decimal"'} data-tp="${name}" value="${esc(card[name] ?? '')}" autocomplete="off">`}<em data-tp-err="${name}"></em>${hasT(`tp.f.${name}.x`) ? `<small>${esc(t(`tp.f.${name}.x`))}</small>` : ''}</label>`;
+  const field = (name) => `<label class="tp-field"><span>${esc(t(`tp.f.${name}`))}</span>${name === 'market' ? `<select data-tp="market">${countryOptions(card.market || homeMarket())}</select>` : `<input type="text" ${name === 'product' ? '' : 'inputmode="decimal"'} data-tp="${name}" value="${esc(card[name] ?? '')}" autocomplete="off">`}<em data-tp-err="${name}"></em>${/^(product|market|months)$|_pct$/.test(name) ? '' : `<small class="tp-say" data-tp-say="${name}"></small>`}${hasT(`tp.f.${name}.x`) ? `<small>${esc(t(`tp.f.${name}.x`))}</small>` : ''}</label>`;
   return `<form class="tp-form" onsubmit="return false"><fieldset><legend>${esc(t('tp.kind'))}</legend><div class="tp-kinds">${Object.keys(TP_FIELDS).map((k) => `<label><input type="radio" name="tp-kind" data-tp-kind="${k}" ${card.kind === k ? 'checked' : ''}><span>${esc(t(`tp.kind.${k}`))}</span></label>`).join('')}</div></fieldset>
     ${field('product')}<div class="tp-two">${TP_FIELDS[card.kind].map(field).join('')}</div>
     ${card.kind === 'product' ? `<details class="tp-costs" ${TP_COSTS.some((k) => String(card[k] ?? '').trim()) ? 'open' : ''}><summary>${esc(t('tp.costs'))}</summary><div class="tp-two">${TP_COSTS.map(field).join('')}</div></details>` : ''}
@@ -2503,20 +2508,21 @@ function tpTests() {
   if (!p.book) { tpBook(); return ''; }
   if (!p.book.tests.length) return '';
   return `<section class="tp-book"><h2>${esc(t('tp.book'))}</h2><p class="lead">${esc(t(p.book.learned.own_data ? 'tp.book.own' : p.book.learned.ads ? 'tp.book.x' : 'tp.book.none', { ads: num(p.book.learned.ads), results: num(p.book.learned.results), needA: num(p.book.needs.ads), needR: num(p.book.needs.results) }))}</p>
-    <ul>${p.book.tests.slice(0, 8).map((x) => `<li><div class="tp-test"><div><h3>${esc(x.name)}</h3><p class="muted">${esc(t('tp.test', { date: day(x.created), n: num(x.ads), stop: tpMoney(x.stop) }))}</p></div><button type="button" class="btn quiet small" data-action="tp-open" data-value="${esc(x.id)}" aria-expanded="${p.open === x.id}">${esc(t(p.open === x.id ? 'button.close' : x.results.length ? 'tp.update' : 'tp.enter'))}</button></div>
+    <ul>${p.book.tests.slice(0, 8).map((x) => `<li id="tp-${esc(x.id)}"><div class="tp-test"><div><h3>${esc(x.name)}</h3><p class="muted">${esc(t('tp.test', { date: day(x.created), n: num(x.ads), stop: tpMoney(x.stop) }))}</p></div><button type="button" class="btn quiet small" data-action="tp-open" data-value="${esc(x.id)}" aria-expanded="${p.open === x.id}">${esc(t(p.open === x.id ? 'button.close' : x.results.length ? 'tp.update' : 'tp.enter'))}</button></div>
       ${p.open === x.id ? tpResults(x) : x.results.length ? tpVerdicts(x.results, x) : ''}</li>`).join('')}</ul></section>`;
 }
 function tpResults(test) {
-  const p = TP(), shop = test.kind === 'product', cols = ['name', 'spend', 'results', ...(shop ? ['add_to_cart'] : [])];
+  const p = TP(), shop = test.result === 'sale' || test.kind === 'product', cols = ['name', 'spend', 'results', ...(shop ? ['add_to_cart'] : [])];
   return `<div class="tp-enter"><table><thead><tr>${cols.map((c) => `<th>${esc(t(`tp.c.${c === 'results' ? (shop ? 'sales' : 'results') : c}`))}</th>`).join('')}</tr></thead><tbody>${p.rows.map((row, i) => `<tr>${cols.map((c) => `<td><input type="text" ${c === 'name' ? '' : 'inputmode="decimal"'} data-tp-row="${i}" data-part="${c}" value="${esc(row[c] ?? '')}" aria-label="${esc(t(`tp.c.${c}`))} ${i + 1}"></td>`).join('')}</tr>`).join('')}</tbody></table>
     <div class="ai-actions"><button type="button" class="btn" data-action="tp-read" data-value="${esc(test.id)}">${esc(t('tp.read'))}</button><button type="button" class="linklike" data-action="tp-more">${esc(t('tp.more'))}</button><label class="linklike tp-file">${esc(t('tp.csv'))}<input type="file" accept=".csv,text/csv" data-tp-csv="${esc(test.id)}"></label></div>
-    ${p.error ? `<p class="notice err">${esc(p.error)}</p>` : ''}</div>`;
+    ${p.error ? `<p class="notice err" role="alert">${esc(t(...p.error))}</p>` : ''}</div>`;
 }
 /* Ad by ad: what to do, and where the expected cost falls against the most a result may cost. */
 function tpVerdicts(rows, test) {
-  const raise = rows.filter((x) => x.verdict === 'raise'), most = tpMoney(test.max_cost), unit = t(test.kind === 'product' ? 'tp.c.sales' : 'tp.c.results').toLowerCase();
-  const next = raise.length ? t(test.over ? 'tp.next.over' : 'tp.next.raise', { name: raise[0].name, follow: tpMoney(test.follow || 0) }) : rows.every((x) => x.verdict === 'stop') ? t('tp.next.stop', { most }) : t('tp.next.wait', { each: tpMoney(test.per_ad) });
-  return `<div class="tp-read"><p class="tp-next">${esc(next)}</p><ul>${rows.map((x) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.results ? t('tp.cost', { cost: tpMoney(Math.round(x.spend / x.results * 100) / 100), n: num(x.results), unit }) : t('tp.nothing', { spend: tpMoney(x.spend), unit }))}</small></span>
+  const raise = rows.filter((x) => x.verdict === 'raise'), most = tpMoney(test.max_cost), kind = test.result === 'sale' || test.kind === 'product' ? 'sale' : 'contact', units = (n) => t(`tp.${kind}.${n === 1 ? 'unit' : 'many'}`);
+  const level = test.over && raise.length > 1;
+  const next = raise.length ? t(level ? 'tp.next.level' : test.over ? 'tp.next.over' : 'tp.next.raise', { name: level ? raise.map((x) => `«${x.name}»`).join(', ') : raise[0].name, follow: tpMoney(test.follow || 0) }) : rows.every((x) => x.verdict === 'stop') ? t('tp.next.stop', { most }) : t('tp.next.wait', { each: tpMoney(test.per_ad) });
+  return `<div class="tp-read"><p class="tp-next" tabindex="-1">${esc(next)}</p><ul>${rows.map((x) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.results ? t('tp.cost', { spend: tpMoney(x.spend), cost: tpMoney(Math.round(x.spend / x.results * 100) / 100), n: num(x.results), unit: units(x.results) }) : t('tp.nothing', { spend: tpMoney(x.spend), unit: units(0) }))}</small></span>
       <span class="df-track tp-track" aria-hidden="true"><i class="dot" style="left:${Math.min(100, x.expected / test.max_cost * 50)}%"></i></span><span>${esc(t('tp.expected', { cost: tpMoney(x.expected) }))}<small>${esc(t('tp.beats', { n: per100(x.beats), most }))}</small></span><strong class="v-${esc(x.verdict)}">${esc(t(`tp.v.${x.verdict}`))}</strong></li>`).join('')}</ul>
     <p class="muted">${esc(t('tp.tick', { most }))} ${rows.length > 1 ? esc(t('tp.best', { name: rows[0].name, n: per100(rows[0].best) })) : ''} ${esc(t('tp.people'))}</p></div>`;
 }
@@ -2538,21 +2544,25 @@ async function tpSave() {
     S.project = got.project; p.note = t('tp.saved'); p.names = {};
   } catch { p.note = t('error.title'); }
   await tpBook();
+  tpFocus('.tp-book [data-action="tp-open"]');
 }
+/* The page is drawn again after each step: the keyboard goes to what comes next. */
+const tpFocus = (selector) => { const el = $(selector); if (el) el.focus({ preventScroll: true }); };
 function tpOpen(id) {
   const p = TP(), test = p.book.tests.find((x) => x.id === id);
   p.error = null; p.open = p.open === id ? null : id;
   p.rows = test.results.length ? test.results.map((x) => ({ ...x })) : Array.from({ length: test.ads }, (_, i) => ({ name: (test.ideas[i] || {}).name || t('tp.ad', { n: i + 1 }) }));
   tpDraw();
+  tpFocus(p.open ? '[data-tp-row="0"][data-part="spend"]' : `#tp-${id} [data-action="tp-open"]`);
 }
 async function tpRead(id, csv = '') {
-  const p = TP(), clean = (v) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
+  const p = TP();
   try {
-    const got = await api(`/api/tests/${id}/results`, { method: 'POST', body: csv ? { csv } : { rows: p.rows.map((x) => ({ name: x.name, spend: clean(x.spend), results: clean(x.results), add_to_cart: String(x.add_to_cart ?? '') === '' ? null : clean(x.add_to_cart) })) } });
-    if (got.ok === false) throw new Error(got.error);
-    p.open = null; p.error = null;
-  } catch { p.error = t(csv ? 'tp.err.csv' : 'tp.err.rows'); }
+    const got = await api(`/api/tests/${id}/results`, { method: 'POST', body: csv ? { csv } : { rows: p.rows.map(({ name, spend, results, add_to_cart }) => ({ name, spend, results, add_to_cart })) } });        // the program reads the figures as they were typed
+    if (got.ok === false) p.error = [`tp.err.${got.error}`, { n: got.row }]; else { p.open = null; p.error = null; }
+  } catch { p.error = [csv ? 'tp.err.csv' : 'tp.err.rows']; }
   await tpBook(); tpPreview();
+  tpFocus(p.error ? '[data-action="tp-read"]' : `#tp-${id} .tp-next`);
 }
 function testSection() {
   const p = TP();
@@ -3125,7 +3135,21 @@ function watchGuide() {
   }), { root: page, rootMargin: '-22% 0px -68% 0px' });
   page.querySelectorAll('section[id^="g-"]').forEach((el) => guideWatch.observe(el));
 }
+let _opener = null;
+/* While a window is open the page behind cannot be reached; on closing, the keyboard goes back where it was. */
+function holdFocus(el, was) {
+  const open = Boolean(el.firstChild);
+  [...document.body.children].forEach((node) => { if (node !== el && !/SCRIPT|STYLE/.test(node.tagName)) node.inert = open; });
+  if (open && !was && !el.contains(document.activeElement)) { const x = $('[data-action="close"]:not(.scrim)', el); if (x) x.focus({ preventScroll: true }); }
+  if (!open && was && _opener) { const back = $(_opener); if (back) back.focus({ preventScroll: true }); _opener = null; }
+}
 function renderOverlay() {
+  const el = $('#overlay'), was = Boolean(el.firstChild), from = document.activeElement;
+  if (!was && S.overlay && from && from.dataset && from.dataset.action) _opener = `[data-action="${from.dataset.action}"]${from.dataset.value ? `[data-value="${CSS.escape(from.dataset.value)}"]` : ''}`;
+  drawOverlay();
+  holdFocus(el, was);
+}
+function drawOverlay() {
   const overlay = S.overlay, el = $('#overlay');
   document.body.classList.toggle('reading', Boolean(overlay && overlay.type === 'tutorial'));
 /* web only */

@@ -56,7 +56,7 @@ class Companies:
         found = differenze.company(result)
         item = {"subject": {"label": found["name"], "page_id": found["page_id"], "country": result["country"]},
                 "taken_at": result.get("fetched_at") or datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "loaded_share": found["loaded_share"], "listed": found["listed"], "category": page.get("category"),
+                "loaded_share": found["loaded_share"], "listed": found["listed"], "ads_read": found["read"], "category": page.get("category"),
                 "ads": [{key: ad.get(key) for key in ("library_id", "body", "headline", "cta", "media_type", "started", "ended")}
                         for ad in result["ads"][:differenze.MAX_TEXTS * 2]]}
         path = self._path(result["country"], found["page_id"])

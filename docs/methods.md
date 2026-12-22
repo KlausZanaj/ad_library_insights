@@ -43,6 +43,8 @@ The texts of one company are set against those of one to four competitors, on el
 3. A gap of at least 15 points between the company and the average of the competitors.
 4. The same direction against every competitor.
 
+Only ads on air in the last 12 months count, unless that leaves a company with fewer than 10 texts; the report then says that older ads are included. A free quiz, guide or consultation is not counted as an offer.
+
 A company needs at least 10 different texts. "Almost nobody does it" means at most 5% of the texts of every company, on at least 40 texts in all. Words are recognised in Italian, English, French, German and Spanish; when more than 20% of the texts are in other languages, the points based on words are not counted. Code: [`lab/differenze.py`](../src/ad_library_insights/lab/differenze.py).
 
 ### What the ads promise
@@ -55,11 +57,17 @@ Promises such as saving time or feeling safe cannot be read by rules, so an AI a
 
 **How many ads.** Ads differ from each other: their yield is drawn from a gamma distribution and results follow a Poisson distribution. The app computes the expected gain for two to six ads and picks the smallest number within 5% of the best.
 
-**When to stop.** After 2.5 times the highest cost with no result. An ad that would break even is stopped by mistake about 8 times in 100.
+**When to stop.** After 2.5 times the highest cost with no result, or at the planned spend of the ad when that is lower. At 2.5 times, an ad that would break even is stopped by mistake about 8 times in 100.
 
-**Risk.** The share of 6,000 simulated tests that close at a loss, also shown for ads that yield 30% less than expected.
+**Risk.** The share of 6,000 simulated tests that close at a loss, counting both the test and the money spent on the best ad afterwards. It is also shown for ads that yield 30% less than expected, together with the loss exceeded in the worst 5 tests out of 100.
 
-**Reading the results.** For each ad, the probability that it costs less than your limit. At 80% or more: raise. At 10% or less, with enough spend: stop. No sale but products in the cart: check the page. Otherwise: wait.
+**Going on with the best ad.** The plan and the reading of the results follow one rule: put more money on the best ad only when its expected cost is below your limit. The expected cost blends the results of the ad with the average ad, which weighs as much as about four results:
+
+`expected cost = limit × (3.84 + spend ÷ limit) ÷ (3.84 + results)`
+
+With a limit of €29.13, an ad that spent €94 and brought 6 contacts cost €15.67 each so far, and €20.92 is the cost to expect. With 3 contacts each has cost €31.33 so far and the expected cost is €30.10, still above the limit: that ad gets no more money.
+
+**While the test is running.** The app is more cautious, because more data is coming. It says raise when an ad is at least 80% likely to stay under your limit, and stop when it is at most 10% likely and has spent at least twice the limit. With no sale but products in the cart, it says to check the page. Otherwise it says wait. The test is over when every ad has spent at least 90% of its share or has been stopped; from then on nothing waits.
 
 **Two assumptions, always shown.** The average ad breaks even, and ads differ by about half of their average. After five ads and eight results of your own, both are replaced by your figures.
 

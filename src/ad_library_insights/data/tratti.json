@@ -12,10 +12,15 @@
     "(?:test|quiz|questionari\\w*|consulenz\\w+|preventiv\\w+|guid[ae]|webinar|e-?book|download|iscrizion\\w+|app|check-?up|valutazion\\w+|survey|assessment|consultation|quote|guide|cita|presupuesto|guía|devis|beratung|leitfaden)(?:\\W{1,3}\\w+){0,2}\\W{1,3}(?:gratis|gratuit\\w*|free|kostenlos\\w*)",
     "(?:gratis|gratuit\\w*|free|kostenlos\\w*)(?: \\w+){0,1} (?:test|quiz|questionari\\w*|consulenz\\w+|preventiv\\w+|guid[ae]|webinar|e-?book|download|check-?up|valutazion\\w+|survey|assessment|consultation|quote|guide|presupuesto|guía|devis|beratung|leitfaden)",
     "(?:niente|senza|nessuno|no|without) (?:sconti|sconto|discounts?)",
-    "(?:prenota|richiedi|scarica|fai|book|get|download)(?: \\w+){0,3} (?:gratis|gratuitamente|for free)"
+    "(?:prenota|richiedi|scarica|fai|book|get|download)(?: \\w+){0,3} (?:gratis|gratuitamente|for free)",
+    "in omaggio a(?:l|llo|lla|gli|lle)? (?!chi|client|prim)\\w+", "offerte (?:personalizzate|di lavoro|formative)"
+  ],
+  "opening": [
+    "(?:apert[oaie]|visitabil[ei]|in mostra|in scena|open|abiert[oa]|ouverte?|geöffnet)\\b[^.!?\\n]{0,30}?(?:fino al?|until|hasta el|jusqu'au|bis zum)[ '](?:\\d{1,2}|\\w+)(?: (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))?",
+    "(?:dalle|from) \\d{1,2}(?:[:.]\\d\\d)? (?:alle|to) \\d{1,2}(?:[:.]\\d\\d)?[^.!?\\n]{0,30}"
   ],
   "deadline": [
-    "entro il", "entro (?:domenica|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|\\d{1,2})", "fino al \\d{1,2}(?!\\s?[%€\\d])", "fino a mezzanotte", "\\d+ ore di (?:sconti|offerte)", "fino a esaurimento", "ultim[ie] (?:posti|giorni|ore|pezzi)", "posti (?:sono )?limitati", "tempo limitato", "primi \\d+(?: iscritti| clienti)?", "disponibilità limitata", "solo per (?:pochi|poche|\\d+)", "affrettati", "solo per oggi", "solo oggi", "scade", "ancora per poco",
+    "entro il", "entro (?:domenica|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|\\d{1,2})", "fino al \\d{1,2}(?!\\s?[%€\\d])", "fino all'(?:8|11|1)(?!\\s?[%€\\d])", "fino a (?:domani|stasera|domenica|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|fine (?:mese|settimana|anno))", "valid[oaie] (?:solo )?(?:dal|fino|da) (?:al )?\\d{1,2}", "fino a mezzanotte", "\\d+ ?(?:ore|h) di (?:sconti|offerte|promo\\w*)", "(?:promo|offert[ae]|sconti|sconto|promozion[ei])(?:\\W+\\w+){0,4} per \\d+ ?(?:ore|h)", "fino a esaurimento", "ultim[ie] (?:posti|giorni|ore|pezzi)", "posti (?:sono )?limitati", "tempo limitato", "primi \\d+ (?:iscritti|clienti|ordini|posti|arrivati)", "disponibilità limitata", "solo per (?:pochi|poche|altri|altre|\\d+) (?:giorni|ore)", "solo per pochi", "affrettati", "solo per oggi", "solo oggi", "scade", "ancora per poco",
     "ends (?:today|tonight|soon|on|in|sunday|monday|friday)", "last (?:chance|days|hours|spots)", "limited (?:time|spots|stock|seats)", "while stocks last", "today only", "until (?:midnight|sunday|\\d{1,2})", "only \\d+ (?:left|spots)",
     "hasta el \\d{1,2}", "últim[oa]s (?:días|horas|plazas|unidades)", "plazas limitadas", "solo hoy", "por tiempo limitado",
     "jusqu'au \\d{1,2}", "derni(?:er|ère)s (?:jours|heures|places)", "places limitées", "durée limitée",

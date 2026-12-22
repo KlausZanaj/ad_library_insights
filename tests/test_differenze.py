@@ -71,6 +71,20 @@ def test_companies_drawn_from_the_same_source_rarely_differ():
     ("Money-back guarantee on every order", "guarantee", True),
     ("Hai poco tempo? Vieni da noi", "question", True),
     ("A soli 29,90 € al mese", "price", True),
+    ("Da 29 € al mese, il primo in regalo", "price", True),
+    ("Aggiungi la box regalo a soli 0,99€", "price", True),
+    ("49€ invece di 79€", "price", True),
+    ("Only $29 a month", "price", True),
+    ("20€ di sconto sulla prima spesa e altri 40€ sulle due successive", "price", False),     # a discount is not a price
+    ("Consegna gratis da 109€", "price", False),
+    ("Sconto di 15€ a partire da 99€ di ordine", "price", False),
+    ("Champagne: -15€", "price", False),
+    ("Save $20 on orders over $100", "price", False),
+    ("Solo fino a domenica", "deadline", True),
+    ("Fino all'11 novembre trovi le etichette migliori", "deadline", True),
+    ("Le nostre bottiglie in promo per 24 ore", "deadline", True),
+    ("La mostra è aperta fino al 31 maggio", "deadline", False),       # an exhibition, not an offer
+    ("Dalle 18 alle 22 (o fino a esaurimento)", "deadline", False),
 ])
 def test_traits(body, key, expected):
     assert D.traits({"body": body, "headline": "", "cta": "", "media_type": ""})[key] is expected

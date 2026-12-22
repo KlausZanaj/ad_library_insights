@@ -15,6 +15,8 @@ import csv
 import re
 from pathlib import Path
 
+from . import amounts
+
 # Header fragments seen in Ads Manager exports (English and Italian), lower-case.
 COLUMN_ALIASES = {
     "name": ("ad name", "ad set name", "campaign name", "nome dell'inserzione",
@@ -78,16 +80,14 @@ def evaluate_ads(rows: list[dict], breakeven: float, multiplier: float = 2.5) ->
 
 
 def _number(value: str) -> float:
-    """Parse "1,234.50", "1.234,50", "€ 12" or "" into a float."""
+    """Parse "1,234.50", "1.234,50", "1.250", "€ 12" or "" into a float; words and dashes are zero."""
     text = re.sub(r"[^\d.,\-]", "", value or "")
-    if not text:
+    if not re.search(r"\d", text):
         return 0.0
-    if "," in text and "." in text:
-        decimal = "," if text.rfind(",") > text.rfind(".") else "."
-        text = text.replace("." if decimal == "," else ",", "").replace(decimal, ".")
-    elif "," in text:
-        text = text.replace(",", ".")
-    return float(text)
+    found = amounts.read(text)
+    if found is None:
+        raise ValueError(f"unreadable number: {value}")
+    return found
 
 
 def load_ads_csv(path: str | Path) -> list[dict]:

@@ -7,7 +7,7 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from . import breakeven, project, quaderno
+from . import amounts, breakeven, project, quaderno
 from .lab import prova
 
 
@@ -17,11 +17,12 @@ def preview(data: dict, home: Path | None = None) -> dict:
     Texts are not needed to compute, so a missing product name is not an error here.
     """
     card, errors = project.clean({**(data or {}), "product": (data or {}).get("product") or "-"})
+    read = {key: value for key, value in card.items() if isinstance(value, float)}      # shown beside the fields
     if errors:
-        return {"ok": False, "errors": errors}
+        return {"ok": False, "errors": errors, "read": read}
     known = quaderno.learned(home)
     cost = project.result_cost(card)
-    return {"ok": True, "cost": cost, "plan": project.test_plan(card, known), "learned": known}
+    return {"ok": True, "read": read, "cost": cost, "plan": project.test_plan(card, known), "learned": known}
 
 
 def start(data: dict, ads: list[dict] | None = None, name: str = "", home: Path | None = None) -> dict:
@@ -32,7 +33,8 @@ def start(data: dict, ads: list[dict] | None = None, name: str = "", home: Path 
     plan = project.test_plan(card, quaderno.learned(home))
     if not plan["enough"]:
         return {"ok": False, "error": "budget_too_small", "plan": plan}
-    test = quaderno.add(plan, ads, name or card["product"], card["kind"], home)
+    test = quaderno.add(plan, ads, name or card["product"], card["kind"], home,
+                        result=project.result_cost(card)["result"])
     return {"ok": True, "test": test, "plan": plan, "project": card}
 
 
@@ -51,7 +53,19 @@ def csv_rows(text: str) -> list[dict]:
 
 def finish(test_id: str, rows: list[dict] | None = None, csv: str = "", home: Path | None = None) -> dict:
     """Store the results of a test, read them and say what the next test starts from."""
-    found = quaderno.record(test_id, csv_rows(csv) if csv else (rows or []), home)
+    if not csv:
+        clean = []
+        for number, row in enumerate(rows or [], start=1):
+            given = {key: row.get(key) for key in ("spend", "results", "add_to_cart")}
+            typed = {key: value for key, value in given.items() if value is not None and str(value).strip()}
+            figures = {key: amounts.read(value) for key, value in typed.items()}
+            if any(value is None or value < 0 for value in figures.values()):
+                return {"ok": False, "error": "number", "row": number}
+            if figures.get("results") and not figures.get("spend"):
+                return {"ok": False, "error": "spend", "row": number}
+            clean.append({"name": row.get("name"), **figures})
+        rows = clean
+    found = quaderno.record(test_id, csv_rows(csv) if csv else rows, home)
     return {"ok": True, **found, "learned": quaderno.learned(home)}
 
 

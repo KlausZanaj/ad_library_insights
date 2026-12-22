@@ -529,6 +529,8 @@ def plan_test(budget: float | None = None, make_cost: float | None = None, follo
 def read_test(test_id: str = "", ads: list[dict] | None = None, csv_path: str = "") -> dict:
     """Read the results of a planned test: raise, wait or stop, ad by ad, with the odds.
 
+    When the test is over, "raise" goes to the best ad and "keep" to one that also pays but is not the best.
+
     Called without arguments it lists the saved tests. "beats" is the chance that an ad really
     stays under the most a result may cost, "best" the chance that it is the best of the group.
     The figures are stored and, after enough results, replace the general assumptions of

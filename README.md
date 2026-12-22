@@ -62,20 +62,20 @@ Every ad, one row per idea instead of one per copy, ranked by the people it reac
 
 ### 2. What does it do differently?
 
-A discount means little if every competitor offers one. Choose up to four competitors: the app compares the texts and formats of their ads and reports only the differences that hold against each of them. It also shows what almost nobody does, and one way to try each idea in your own ads.
+A discount means little if every competitor offers one. Choose up to four competitors: the app compares the texts and formats of their ads and reports only the differences that hold against each of them. It opens with the widest one, in a sentence, then lists the others with their counts. It also shows what almost nobody does, and one way to try each idea in your own ads.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-2-dark.png">
-  <img src="docs/images/level-2-light.png" alt="Comparison with two competitors. The company uses video in 68 texts out of 100, the competitors in 36 and 24. Almost nobody quotes reviews or gives a guarantee.">
+  <img src="docs/images/level-2-light.png" alt="Comparison with two competitors. The company uses video for 68% of its texts, 19 of 28, the competitors for 37% and 24%. It also promises to save time, which they never do. Nobody quotes reviews or gives a guarantee.">
 </picture>
 
 ### 3. What should I test?
 
-Enter what a customer is worth to you and how much you want to spend. You get the number of ads to test, the most a sale or a contact may cost, the point at which to turn an ad off, and the risk of closing at a loss. After the test, enter the results or upload the Ads Manager export: each ad gets one answer among raise, wait, check and stop.
+Enter what a customer is worth to you and how much you want to spend. You get the number of ads to test, the most a sale or a contact may cost, the point at which to turn an ad off, and the risk of closing at a loss. Then enter the results or upload the Ads Manager export: each ad gets one answer, such as raise the budget, wait or turn it off, with the cost to expect from it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-3-dark.png">
-  <img src="docs/images/level-3-light.png" alt="Test sheet: 4 ads at 93.75 euros each. A contact may cost up to 29.13 euros. Turn an ad off at 72.83 euros with no contact. 575 euros at risk. About 37 tests like this one in 100 close at a loss.">
+  <img src="docs/images/level-3-light.png" alt="Test sheet: 4 ads at 93.75 euros each. A contact may cost up to 29.13 euros. Turn an ad off at 72.83 euros with no contact. The test costs 575 euros. About 37 tests like this one in 100 close at a loss, counting the 3,000 euros spent afterwards.">
 </picture>
 
 ## How it decides
@@ -89,8 +89,9 @@ Every figure is computed by Python code you can read. No AI model counts, ranks 
 | Is a difference real? | Exact test on families of similar texts, corrected for the number of points checked, a gap of at least 15 points, same direction against every competitor | [`lab/differenze.py`](src/ad_library_insights/lab/differenze.py) |
 | How many ads should I test? | The smallest number whose expected gain is within 5% of the best | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 | When do I turn an ad off? | After 2.5 times the most a result may cost, with no result | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
+| Does the best ad deserve more money? | Only if its expected cost is below the most a result may cost. With few results the estimate stays close to the average ad, so a lucky start does not pass for a winner | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 
-The advice in levels 2 and 3 names the study it comes from, what was measured and where it does not apply. An example: the app assumes ads differ from each other by about half of their average, a spread measured on [617 ads in 146 experiments](https://alexandercoppock.com/hewitt_etal_2024.pdf). Those were political ads in the United States, and the app says so. After five ads and eight results of your own, it uses your figures.
+When advice rests on a study, the app names it, says what was measured and where it does not apply. An example: the app assumes ads differ from each other by about half of their average, a spread measured on [617 ads in 146 experiments](https://alexandercoppock.com/hewitt_etal_2024.pdf). Those were political ads in the United States, and the app says so. After five ads and eight results of your own, it uses your figures.
 
 All formulas, thresholds and studies are in [docs/methods.md](docs/methods.md).
 

@@ -120,6 +120,51 @@ def test_the_plan_and_the_reading_follow_one_rule():
     assert not early["over"] and {ad["verdict"] for ad in early["ads"]} == {"wait"}
 
 
+def test_after_the_test_an_ad_that_pays_is_never_turned_off():
+    level = prova.read([{"name": "a", "spend": 94, "results": 5}, {"name": "b", "spend": 94, "results": 5},
+                        {"name": "c", "spend": 94, "results": 0}], 29.13, planned=93.75)
+    assert [ad["verdict"] for ad in level["ads"]] == ["raise", "raise", "stop"]          # level: both get the money
+    apart = prova.read([{"name": "a", "spend": 94, "results": 8}, {"name": "b", "spend": 94, "results": 5},
+                        {"name": "c", "spend": 94, "results": 2}], 29.13, planned=93.75)
+    assert [ad["verdict"] for ad in apart["ads"]] == ["raise", "keep", "stop"]
+    assert all((ad["expected"] < 29.13) == (ad["verdict"] != "stop") for ad in apart["ads"])
+
+
+@pytest.mark.parametrize("typed,number", [
+    ("3.000", 3000), ("3,000", 3000), ("1.250", 1250), ("1.500,50", 1500.5), ("1,500.50", 1500.5), ("375 €", 375),
+    ("€ 93,75", 93.75), ("93.75", 93.75), ("1.250.000", 1250000), ("0.125", 0.125), ("1250.5", 1250.5), ("12,5 %", 12.5),
+    (12.5, 12.5), ("abc", None), ("1.2.3", None), ("1.50,2", None), ("", None), (True, None), (float("nan"), None)])
+def test_one_reader_for_every_figure(typed, number):
+    from ad_library_insights import amounts, breakeven, project
+    assert amounts.read(typed) == number
+    if isinstance(typed, str) and number is not None:
+        assert breakeven._number(typed) == number                                          # the Ads Manager file
+        card, errors = project.clean({"kind": "contact", "product": "x", "market": "IT", "customer_value": typed, "close_rate_pct": 10})
+        assert not errors and card["customer_value"] == number                             # the sheet
+
+
+def test_results_are_read_as_typed_and_a_doubt_is_reported(tmp_path):
+    from ad_library_insights import prossima
+    card = {"kind": "contact", "product": "Course", "market": "IT", "customer_value": "300", "close_rate_pct": "10",
+            "test_budget": "2.500", "make_cost": "50 €", "follow": "3.000"}
+    seen = prossima.preview(card, tmp_path)
+    assert seen["read"]["follow"] == 3000 and seen["plan"]["budget"] == 2500
+    test = prossima.start(card, home=tmp_path)["test"]
+    found = prossima.finish(test["id"], [{"name": "a", "spend": "1.250", "results": "4"}, {"name": "b", "spend": "93,75 €", "results": "3"}], home=tmp_path)
+    ads = {ad["name"]: ad for ad in found["ads"]}
+    assert ads["a"]["cost"] == 312.5 and ads["a"]["verdict"] == "stop" and ads["b"]["spend"] == 93.75
+    assert prossima.finish(test["id"], [{"name": "a", "spend": "12x", "results": "4"}], home=tmp_path) == {"ok": False, "error": "number", "row": 1}
+    assert prossima.finish(test["id"], [{"name": "a", "spend": "", "results": "4"}], home=tmp_path)["error"] == "spend"
+
+
+def test_the_fee_of_meta_follows_the_country_and_the_date():
+    from datetime import date
+    from ad_library_insights.lab.precheck import meta_ad_fee_pct as fee
+    now = date(2026, 12, 22)
+    assert [fee(code, today=now) for code in ("IT", "FR", "ES", "AT", "GB", "TR", "DE")] == [3, 3, 3, 5, 2, 5, 0]
+    assert fee("TR", today=date(2027, 1, 1)) == 2.5 and fee("IT", 0) == 0
+
+
 def test_a_lucky_start_is_not_a_winner():
     """Two results out of 30 of spend look cheap, but say little: the reading waits."""
     ad = prova.read([{"name": "a", "spend": 30, "results": 2}], 30)["ads"][0]

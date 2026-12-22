@@ -73,3 +73,22 @@ def test_a_missing_language_is_said_among_the_texts_recognised(folder):
             assert "lingua riconosciuta" in text and f"{unknown.group(1)} annunci" in text
         assert "nessun testo in italiano:" not in text and "non ha nessun testo in italiano" not in text
 
+
+
+def test_every_picture_and_link_of_the_readme_and_docs_works():
+    """A picture altered by a line-ending conversion, or a link to a moved file, would go unnoticed."""
+    root = Path(__file__).resolve().parent.parent
+    starts = {".png": b"\x89PNG\r\n\x1a\n", ".gif": b"GIF89a"}
+    found = 0
+    for page in (root / "README.md", *(root / "docs" / name for name in ("methods.md", "reference.md", "connect.md"))):
+        text = page.read_text(encoding="utf-8")
+        for target in re.findall(r'(?:src|srcset)="([^"]+)"|\]\(([^)\s]+)\)', text):
+            target = "".join(target).split("#")[0]
+            if not target or "://" in target:
+                continue
+            file = (page.parent / target).resolve()
+            assert file.exists(), (page.name, target)
+            if file.suffix in starts:
+                assert file.read_bytes().startswith(starts[file.suffix]), target
+                found += 1
+    assert found >= 8

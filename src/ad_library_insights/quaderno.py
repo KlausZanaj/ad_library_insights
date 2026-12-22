@@ -43,12 +43,13 @@ def learned(directory: Path | None = None) -> dict:
 
 
 def add(plan: dict, ads: list[dict] | None = None, name: str = "", kind: str = "product",
-        directory: Path | None = None, today: date | None = None) -> dict:
+        directory: Path | None = None, today: date | None = None, result: str = "") -> dict:
     """Save a planned test. ``ads`` are ``{"name", "changes"}``: what each ad tries."""
     if not plan.get("enough"):
         raise ValueError("the budget is too small to compare two ads")
     item = {"id": uuid.uuid4().hex[:10], "created": (today or date.today()).isoformat(),
             "name": " ".join(str(name).split())[:_TEXT], "kind": kind,
+            "result": result or ("sale" if kind == "product" else "contact"),
             **{key: plan[key] for key in ("max_cost", "budget", "ads", "per_ad", "stop", "at_risk", "loss", "follow")},
             "ideas": [{"name": str(ad.get("name") or "")[:_TEXT], "changes": str(ad.get("changes") or "")[:_TEXT]}
                       for ad in (ads or [])[:prova.MAX_ADS]], "results": []}
