@@ -110,7 +110,7 @@ def test_project_clean_preserves_backwards_compatibility_and_validates_optional_
     assert rich["vat_pct"] == 22.0 and rich["shipping_cost"] == 5.5 and rich["ad_fee_pct"] == 0.0
 
     _, bad = project.clean({**BASE_CARD, "vat_pct": "100", "shipping_cost": "-2", "return_rate_pct": "abc"})
-    assert bad == {"vat_pct": "below_100", "shipping_cost": "positive", "return_rate_pct": "number"}
+    assert bad == {"vat_pct": "below_100", "shipping_cost": "negative", "return_rate_pct": "number"}
 
     _, wipeout = project.clean({**BASE_CARD, "shipping_cost": "250"})
     assert wipeout == {"product_cost": "above_price"}

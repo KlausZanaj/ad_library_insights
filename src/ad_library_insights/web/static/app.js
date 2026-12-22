@@ -63,6 +63,7 @@ const hasT = (key) => Boolean((T[S.lang] && T[S.lang][key]) ?? (T.en && T.en[key
 const num = (value) => (value == null ? '—' : new Intl.NumberFormat(S.lang, { useGrouping: 'always' }).format(value));
 const pct = (share) => `${Math.round((share || 0) * 100)}%`;
 /* A number with its noun, singular for one: count(1, 'n.days') is "1 giorno" / "1 day". */
+const tOne = (key, vars) => t(vars.n === '1' && hasT(`${key}.one`) ? `${key}.one` : key, vars);
 const oneOrMore = (key, n) => t(n === 1 ? `${key}.one` : key, { n: num(n) });
 const count = (n, key) => t(`${key}.${n === 1 ? 'one' : 'other'}`, { n: num(n) });
 const days = (n) => (n == null ? '—' : count(n, 'n.days'));
@@ -666,7 +667,7 @@ function renderSearchBand() {
       <span class="compact-title">${esc(label || t(`mode.${S.mode}`))}</span>
       <div class="compact-pills">
         <span class="compact-pill">${esc(region(S.country))}</span>
-        <span class="compact-pill">${esc(t(`level.${S.tab === 'strategy' && S.level !== 'data' && S.stratLevel ? S.stratLevel : S.level}`))}</span>
+        <span class="compact-pill">${esc(t(`level.${S.tab === 'strategy' ? S.stratLevel : S.level}`))}</span>
         <span class="compact-pill">${esc(`${num(S.deep)} ${t('deep.after')}`)}</span>
         ${projBtn}
       </div>
@@ -2336,7 +2337,7 @@ async function dfFind() {
 async function dfRun(fresh) {
   const d = DF(), r = S.result, key = d.key;
   if (!d.picks.length || d.busy) return;
-  d.busy = 'compare'; d.error = null; d.detail = null; d.found = null; renderResults();
+  d.busy = 'compare'; d.error = null; d.detail = null; d.found = null; renderResults(); tpFocus('#df-now');
   try {
     let job = await api('/api/differences', { method: 'POST', body: { country: r.country, page_id: r.page.page_id, rivals: d.picks.map((p) => p.page_id), fresh } });
     while (job.status === 'running' && d.key === key) {
@@ -2351,7 +2352,9 @@ async function dfRun(fresh) {
     if (job.result.measurable) { d.report = job.result; d.choose = false; }
     else d.error = t(`df.err.${job.result.reason}`, { name: job.result.subject, n: num(job.result.texts), min: num(job.result.min_texts) });
   } catch { if (d.key === key) d.error = t('df.err'); }
+  const here = document.activeElement === document.body || document.activeElement === $('#df-now');
   d.busy = false; renderResults();
+  if (here) tpFocus(d.error ? '[data-action="df-run"]' : '.df-head');
 }
 function dfNow() {
   const d = DF(), at = d.detail && d.detail.side;
@@ -2373,6 +2376,10 @@ async function dfPromises() {
   renderResults();
 }
 const per100 = (share) => num(Math.round(share * 100));
+const dfAnd = (list) => list.join(', ').replace(/, ([^,]+)$/, ` ${t('df.and')} $1`);
+const dfUp = (row) => row.status === 'more' || (row.status === 'some' && row.gap > 0);
+/* Who does as much as the company, when it differs only from some. */
+const dfNear = (row, names) => ({ apart: dfAnd(row.apart.map((i) => names[i])), near: dfAnd(names.filter((_, i) => i && row.cells[i].share != null && !row.apart.includes(i))) });
 const others = (cells) => { const got = cells.slice(1).filter((c) => c.share != null); return got.reduce((sum, c) => sum + c.share, 0) / got.length; };
 /* One ad to make for a trait or a promise: a suggestion of method, written in data/prove.json. */
 const dfTest = (key) => (DF().tests[key] || {})[S.lang] || '';
@@ -2385,10 +2392,10 @@ function dfRow(row, names, ideas, said) {
   const spots = row.cells.map((c, i) => (c.share == null ? '' : `<i class="${i ? 'ring' : 'dot'}" style="left:${c.share * 100}%"></i>`)).reverse().join('');
   const id = (row.examples && row.examples[0] && row.examples[0][0]) || null, study = row.status && DF().studies[row.study], can = row.action === 'try' || row.action === 'not_alone';
   return `<li class="df-row${row.status ? '' : ' plain'}">
-    <div class="df-what"><h4>${esc(t(`df.k.${row.key}`))}</h4>${row.action && row.key !== said ? `<p>${esc(can ? dfTry(row.key) : t(`df.do.${row.action}`))}</p>` : ''}${row.read && row.status ? `<p><small>${esc(t('df.read'))}</small></p>` : ''}</div>
+    <div class="df-what"><h4>${esc(t(`df.k.${row.key}`))}</h4>${row.status === 'some' ? `<p>${esc(t(dfUp(row) ? 'df.some.more' : 'df.some.less', dfNear(row, names)))}</p>` : ''}${row.action && row.key !== said && !(row.status === 'some' && !can) ? `<p>${esc(can ? dfTry(row.key) : t(`df.do.${row.action}`))}</p>` : ''}${row.read && row.status ? `<p><small>${esc(t('df.read'))}</small></p>` : ''}</div>
     <div class="df-line">${row.status === 'free' ? `<p class="me">${esc(t('df.none.of', { n: num(row.cells.reduce((sum, c) => sum + c.count, 0)), all: num(row.cells.reduce((sum, c) => sum + c.texts, 0)) }))}</p>` : `<div class="df-track" aria-hidden="true">${spots}</div>
       <p>${row.cells.map((c, i) => `<span${i ? '' : ' class="me"'}>${i ? `${esc(names[i])} ` : ''}${dfShare(c)}</span>`).join('')}</p>`}</div>
-    ${row.status && ideas ? `<div class="df-side">${can ? dfIdea(row.key) : ''}${row.status === 'more' && id ? (findAd(id) ? `<button type="button" class="linklike" data-action="open-ad" data-value="${esc(id)}">${esc(t('df.see'))}</button>` : `<a href="https://www.facebook.com/ads/library/?id=${esc(id)}" target="_blank" rel="noopener">${esc(t('df.see'))}</a>`) : ''}</div>` : ''}
+    ${row.status && ideas ? `<div class="df-side">${can ? dfIdea(row.key) : ''}${dfUp(row) && id ? (findAd(id) ? `<button type="button" class="linklike" data-action="open-ad" data-value="${esc(id)}">${esc(t('df.see'))}</button>` : `<a href="https://www.facebook.com/ads/library/?id=${esc(id)}" target="_blank" rel="noopener">${esc(t('df.see'))}</a>`) : ''}</div>` : ''}
     ${study ? `<details class="df-study"><summary>${esc(t('df.study'))}</summary>${studyHtml(study)}</details>` : ''}
   </li>`;
 }
@@ -2396,31 +2403,33 @@ const studyHtml = (s) => `<p>${esc(s[S.lang])} ${esc(t('study.on', { what: s[`sa
 function dfGroups(rows, names, said) {
   const part = (keys, title, more) => { const got = rows.filter((x) => keys.includes(x.status)); return got.length ? `<h3>${esc(t(title(got)))}</h3>${more ? `<p class="muted">${esc(t(more))}</p>` : ''}<ul class="df-list">${got.map((x) => dfRow(x, names, true, said)).join('')}</ul>` : ''; };
   const rest = rows.filter((x) => !x.status);
-  return `${part(['more', 'less'], () => 'df.g.solid')}${part(['free'], (got) => (got.every((x) => x.cells.every((c) => !c.count)) ? 'df.g.nobody' : 'df.g.free'), 'df.g.free.x')}${part(['common'], () => 'df.g.common')}
+  return `${part(['more', 'less'], () => 'df.g.solid')}${part(['some'], () => 'df.g.some')}${part(['free'], (got) => (got.every((x) => x.cells.every((c) => !c.count)) ? 'df.g.nobody' : 'df.g.free'), 'df.g.free.x')}${part(['common'], () => 'df.g.common')}
     ${rest.length ? `<details class="df-rest"><summary>${esc(t('df.g.rest', { n: num(rest.length) }))}</summary><p class="muted">${esc(t('df.g.rest.x'))}</p><ul class="df-list">${rest.map((x) => dfRow(x, names, false)).join('')}</ul></details>` : ''}`;
 }
 /* The answer in one sentence, from the widest solid gap. */
-const dfTop = (report) => dfRows(report).filter((x) => x.solid).sort((a, b) => Boolean(a.read) - Boolean(b.read) || Math.abs(b.gap) - Math.abs(a.gap))[0];        // what was counted comes before what was read
+const dfTop = (report) => dfRows(report).filter((x) => x.solid || x.status === 'some').sort((a, b) => Boolean(b.solid) - Boolean(a.solid) || Boolean(a.read) - Boolean(b.read) || Math.abs(b.gap) - Math.abs(a.gap))[0];        // what was counted comes before what was read
 function dfHead(report) {
   const top = dfTop(report);
   if (!top) return t('df.head.none', { name: report.subject });
-  const rest = top.cells.slice(1).map((c, i) => [c.share, report.companies[i + 1].name]).filter((c) => c[0] != null);
-  const them = rest.length < 3 ? rest.map(([share, name]) => t('df.head.of', { n: per100(share), name })).join(` ${t('df.and')} `) : t('df.head.mean', { n: per100(others(top.cells)) });
-  return t(`df.head.${top.status}`, { name: report.subject, what: t(`df.v.${top.key}`), a: per100(top.cells[0].share), them });
+  const rest = top.cells.slice(1).map((c, i) => [c.share, report.companies[i + 1].name, i + 1]).filter((c) => c[0] != null && (top.solid || top.apart.includes(c[2])));
+  const them = !top.solid && rest.length === 1 ? `${per100(rest[0][0])}%` : rest.length < 3 ? rest.map(([share, name]) => t('df.head.of', { n: per100(share), name })).join(` ${t('df.and')} `) : t('df.head.mean', { n: per100(others(top.cells)) });
+  const names = report.companies.map((c) => c.name);
+  return t(`df.head.${top.solid ? '' : 'some.'}${top.gap > 0 ? 'more' : 'less'}`, { ...(top.solid ? {} : dfNear(top, names)), name: report.subject, what: t(`df.v.${top.key}`), a: per100(top.cells[0].share), them });
 }
 function dfReport(report) {
   const names = report.companies.map((c) => c.name), list = (keep, say) => report.companies.filter(keep).map(say);
   const read = report.promises && report.promises.measurable ? report.promises : null, ai = DF().ai, busy = ai && ai.status === 'running', top = dfTop(report), rows = dfRows(report);
   const can = IS_MCP_APP ? canAskMcp() : Boolean(S.link.quick && S.link.quick.claude);
   const again = ai && ai.promises && !ai.promises.measurable ? t(`df.ai.${ai.promises.reason}`) : ai && ai.status === 'error' ? aiError(ai) : '';
-  const idea = top && top.status === 'more' ? top : rows.find((x) => x.status === 'more') || rows.find((x) => x.status === 'free');
+  const idea = top && dfUp(top) ? top : rows.find((x) => x.status === 'more') || rows.find(dfUp) || rows.find((x) => x.status === 'free');
+  const why = !idea || idea === top ? '' : idea.status === 'free' ? t(idea.cells.some((c) => c.count) ? 'df.why.free' : 'df.why.nobody', { what: t(`df.v.${idea.key}`) }) : t(idea.status === 'some' ? 'df.why.some' : 'df.why.more', { ...(idea.status === 'some' ? dfNear(idea, names) : {}), name: names[0], what: t(`df.v.${idea.key}`) });
   const note = [t('df.source', { list: report.companies.map((c) => `${c.name} ${num(c.texts)}`).join(', ') }),
     ...list((c) => c.partial, (c) => (c.listed ? t('df.part', { name: c.name, ads: num(c.read), covered: num(Math.round(c.loaded_share * c.listed / 10) * 10), all: num(c.listed) }) : t('df.part.some', { name: c.name }))),
     ...list((c) => c.older, (c) => t('df.older', { name: c.name })),
     (report.left_out || []).length ? t('df.left', { min: num(report.min_texts), names: report.left_out.map((c) => c.name).join(', ') }) : '',
     read ? t('df.p.done', { list: read.texts.map(num).join(', ').replace(/, ([^,]+)$/, ` ${t('df.and')} $1`), agree: num(read.agree), pairs: num(read.pairs) }) : '', t('df.meta')].filter(Boolean).join(' ');
-  return `<h2 class="df-head">${esc(dfHead(report))}</h2>
-    ${idea ? `<p class="df-next">${esc(dfTry(idea.key))} ${dfIdea(idea.key)}</p>` : ''}
+  return `<h2 class="df-head" tabindex="-1">${esc(dfHead(report))}</h2>
+    ${idea ? `<p class="df-next">${why ? `${esc(why)} ` : ''}${esc(dfTry(idea.key))} ${dfIdea(idea.key)}</p>` : ''}
     <p class="df-key"><span><i class="dot"></i>${esc(names[0])}</span><span><i class="ring"></i>${esc(names.slice(1).join(', '))}</span><span>${esc(t('df.scale'))}</span><button type="button" class="linklike" data-action="df-choose">${esc(t('df.change'))}</button></p>
     ${dfGroups(rows, names, idea && idea.key)}
     ${read ? '' : `<section class="df-promises"><h3>${esc(t('df.p.title'))}</h3><p>${esc(t('df.p.why'))}</p>${busy ? `<div class="progress"><p>${esc(t('df.p.busy'))}</p><div class="bar open"><i></i></div></div>`
@@ -2441,7 +2450,7 @@ function diffSection(r) {
       ${known.length ? `<div class="df-picks">${known.slice(0, 12).map((c) => line(c)).join('')}</div>` : ''}
       <div class="df-add"><input type="text" id="df-name" placeholder="${esc(t('df.add.hint'))}" aria-label="${esc(t('df.add'))}" autocomplete="off" ${d.busy ? 'disabled' : ''}><button type="button" class="btn quiet" data-action="df-find" ${d.busy ? 'disabled' : ''}>${esc(t('df.add'))}</button></div>
       ${d.found && d.found.length ? `<div class="df-picks found">${d.found.map((p) => line({ page_id: String(p.page_id), name: p.name }, p.followers ? `${t('pages.followers')} ${num(p.followers)}` : p.category)).join('')}</div>` : ''}
-      ${d.busy ? `<div class="progress"><p id="df-now">${esc(d.busy === 'pages' ? t('df.busy.pages') : dfNow())}</p><div class="bar open"><i></i></div></div>`
+      ${d.busy ? `<div class="progress"><p id="df-now" tabindex="-1" role="status">${esc(d.busy === 'pages' ? t('df.busy.pages') : dfNow())}</p><div class="bar open"><i></i></div></div>`
     : `<button type="button" class="btn" data-action="df-run" ${d.picks.length ? '' : 'disabled'}>${esc(t(d.report ? 'df.again' : 'df.go'))}</button>`}
       ${d.error ? `<p class="notice err">${esc(d.error)}</p>` : ''}</div></section>`;
 }
@@ -2486,10 +2495,10 @@ function tpSheet() {
   const what = tpResult(cost, plan.needs === 1 ? 'one' : 'many'), needs = plan.needs === 1 ? what : `${num(plan.needs)} ${what}`, big = t('tp.big', { n: num(plan.ads), each: tpMoney(plan.per_ad) });
   return `${seen.old ? `<p class="notice err">${esc(t('tp.old'))}</p>` : ''}<h3>${esc(plan.worth ? big : t('tp.no'))}</h3>
     ${plan.worth ? '' : `<p>${esc(t('tp.worthless', { n: num(plan.ads), each: tpMoney(plan.per_ad) }))}</p>`}
-    <dl class="tp-facts">${most}${fact(t('tp.stop'), tpMoney(plan.stop), t('tp.stop.x', { none: tpResult(cost, 'none'), n: per100(plan.stop_error) }))}
+    <dl class="tp-facts">${most}${fact(t('tp.stop'), tpMoney(plan.stop), tOne('tp.stop.x', { none: tpResult(cost, 'none'), n: per100(plan.stop_error) }))}
       ${fact(t('tp.risk'), tpMoney(plan.at_risk), plan.making ? t('tp.risk.x', { ads: tpMoney(plan.budget), make: tpMoney(plan.making) }) : t('tp.risk.only'))}
-      ${fact(t('tp.after'), tpMoney(plan.follow), t('tp.after.x', { needs, n: per100(plan.goes_on) }))}</dl>
-    <div class="tp-odds">${tpDots(plan.loss)}<div><p><b>${esc(t('tp.loss', { n: per100(plan.loss), follow: tpMoney(plan.follow) }))}</b></p><p>${esc(t('tp.loss.low', { n: per100(plan.loss_low), worst: tpMoney(plan.worst) }))}</p></div></div>
+      ${fact(t('tp.after'), tpMoney(plan.follow), plan.follow ? tOne('tp.after.x', { needs, n: per100(plan.goes_on) }) : t('tp.after.0'))}</dl>
+    <div class="tp-odds">${tpDots(plan.loss)}<div><p><b>${esc(tOne(plan.follow ? 'tp.loss' : 'tp.loss.0', { n: per100(plan.loss), follow: tpMoney(plan.follow) }))}</b></p><p>${esc(t('tp.loss.low', { n: per100(plan.loss_low), worst: tpMoney(plan.worst) }))}</p></div></div>
     <details class="df-study"><summary>${esc(t('tp.how'))}</summary><p>${esc(t(own ? 'tp.how.own' : 'tp.how.x', { mean: per100(plan.assumptions.mean), spread: per100(plan.assumptions.spread) }))}</p><p>${esc(t('tp.how.n', { list: plan.options.map((o) => `${num(o.ads)}: ${per100(o.loss)}`).join(', ') }))}</p>${['hard_to_predict', 'small_tests', 'same_creative'].map((k) => (DF().studies[k] ? studyHtml(DF().studies[k]) : '')).join('')}</details>
     <h4>${esc(t('tp.ideas'))}</h4><p class="muted">${esc(t(S.ideas.length ? 'tp.ideas.x' : 'tp.ideas.none'))}${S.ideas.length >= plan.ads ? ` ${esc(t('tp.ideas.more'))}` : ''}</p>
     <ol class="tp-ideas">${tpIdeas(plan.ads).map((x, i) => `<li><input type="text" data-tp-idea="${i}" data-part="name" value="${esc(x.name)}" placeholder="${esc(t('tp.idea.name'))}" aria-label="${esc(t('tp.idea.name'))} ${i + 1}"><input type="text" data-tp-idea="${i}" data-part="changes" value="${esc(x.changes)}" placeholder="${esc(t('tp.idea.changes'))}" aria-label="${esc(t('tp.idea.changes'))} ${i + 1}"></li>`).join('')}</ol>
@@ -2507,7 +2516,7 @@ function tpTests() {
   const p = TP();
   if (!p.book) { tpBook(); return ''; }
   if (!p.book.tests.length) return '';
-  return `<section class="tp-book"><h2>${esc(t('tp.book'))}</h2><p class="lead">${esc(t(p.book.learned.own_data ? 'tp.book.own' : p.book.learned.ads ? 'tp.book.x' : 'tp.book.none', { ads: num(p.book.learned.ads), results: num(p.book.learned.results), needA: num(p.book.needs.ads), needR: num(p.book.needs.results) }))}</p>
+  return `<section class="tp-book"><h2>${esc(t('tp.book'))}</h2><p class="lead">${esc(t(p.book.learned.own_data ? 'tp.book.own' : p.book.learned.ads ? 'tp.book.x' : 'tp.book.none', { ads: p.book.learned.own_data ? num(p.book.learned.ads) : count(p.book.learned.ads, 'n.ads'), results: count(p.book.learned.results, 'tp.n.results'), needA: num(p.book.needs.ads), needR: num(p.book.needs.results) }))}</p>
     <ul>${p.book.tests.slice(0, 8).map((x) => `<li id="tp-${esc(x.id)}"><div class="tp-test"><div><h3>${esc(x.name)}</h3><p class="muted">${esc(t('tp.test', { date: day(x.created), n: num(x.ads), stop: tpMoney(x.stop) }))}</p></div><button type="button" class="btn quiet small" data-action="tp-open" data-value="${esc(x.id)}" aria-expanded="${p.open === x.id}">${esc(t(p.open === x.id ? 'button.close' : x.results.length ? 'tp.update' : 'tp.enter'))}</button></div>
       ${p.open === x.id ? tpResults(x) : x.results.length ? tpVerdicts(x.results, x) : ''}</li>`).join('')}</ul></section>`;
 }
@@ -2521,10 +2530,10 @@ function tpResults(test) {
 function tpVerdicts(rows, test) {
   const raise = rows.filter((x) => x.verdict === 'raise'), most = tpMoney(test.max_cost), kind = test.result === 'sale' || test.kind === 'product' ? 'sale' : 'contact', units = (n) => t(`tp.${kind}.${n === 1 ? 'unit' : 'many'}`);
   const level = test.over && raise.length > 1;
-  const next = raise.length ? t(level ? 'tp.next.level' : test.over ? 'tp.next.over' : 'tp.next.raise', { name: level ? raise.map((x) => `«${x.name}»`).join(', ') : raise[0].name, follow: tpMoney(test.follow || 0) }) : rows.every((x) => x.verdict === 'stop') ? t('tp.next.stop', { most }) : t('tp.next.wait', { each: tpMoney(test.per_ad) });
+  const next = raise.length ? t((level ? 'tp.next.level' : test.over ? 'tp.next.over' : 'tp.next.raise') + (test.over && test.follow === 0 ? '.0' : ''), { name: level ? raise.map((x) => `«${x.name}»`).join(', ') : raise[0].name, follow: tpMoney(test.follow || 0) }) : rows.every((x) => x.verdict === 'stop') ? t('tp.next.stop', { most }) : t('tp.next.wait', { each: tpMoney(test.per_ad) });
   return `<div class="tp-read"><p class="tp-next" tabindex="-1">${esc(next)}</p><ul>${rows.map((x) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.results ? t('tp.cost', { spend: tpMoney(x.spend), cost: tpMoney(Math.round(x.spend / x.results * 100) / 100), n: num(x.results), unit: units(x.results) }) : t('tp.nothing', { spend: tpMoney(x.spend), unit: units(0) }))}</small></span>
-      <span class="df-track tp-track" aria-hidden="true"><i class="dot" style="left:${Math.min(100, x.expected / test.max_cost * 50)}%"></i></span><span>${esc(t('tp.expected', { cost: tpMoney(x.expected) }))}<small>${esc(t('tp.beats', { n: per100(x.beats), most }))}</small></span><strong class="v-${esc(x.verdict)}">${esc(t(`tp.v.${x.verdict}`))}</strong></li>`).join('')}</ul>
-    <p class="muted">${esc(t('tp.tick', { most }))} ${rows.length > 1 ? esc(t('tp.best', { name: rows[0].name, n: per100(rows[0].best) })) : ''} ${esc(t('tp.people'))}</p></div>`;
+      <span class="df-track tp-track" aria-hidden="true"><i class="dot" style="left:${Math.min(100, x.expected / test.max_cost * 50)}%"></i></span><span>${esc(t('tp.expected', { cost: tpMoney(x.expected) }))}<small>${esc(tOne('tp.beats', { n: per100(x.beats), most }))}</small></span><strong class="v-${esc(x.verdict)}">${esc(t(`tp.v.${x.verdict}`))}</strong></li>`).join('')}</ul>
+    <p class="muted">${esc(t('tp.tick', { most }))} ${rows.length > 1 && !level ? esc(tOne('tp.best', { name: rows[0].name, n: per100(rows[0].best) })) : ''} ${esc(t('tp.people'))}</p></div>`;
 }
 /* The card on the sheet is the one the assistant works on: it is saved before asking. */
 async function tpKeep() {
@@ -3286,6 +3295,7 @@ async function launch() {
 function setTab(tab) {
   if (!STUDIO_TABS.includes(tab) || !hasModeResult()) return;
   S.tab = tab; S.stratNeedProject = false;
+  if (isSearchCollapsed()) renderSearch();         // the level in the header is the one on screen
   renderResults();
 }
 function stepAd(delta) {

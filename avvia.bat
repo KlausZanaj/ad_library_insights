@@ -25,7 +25,7 @@ if %errorlevel%==0 (
 
 if "%SYS_PY%"=="" (
     echo Python 3.10 or newer was not found on this PC.
-    echo Download it from https://www.python.org/downloads/ ^(check "Add python.exe to PATH"^), then run avvia.bat again.
+    echo Download it from https://www.python.org/downloads/ ^(choose the standalone installer and check "Add python.exe to PATH"^), then run avvia.bat again.
     pause
     exit /b 1
 )

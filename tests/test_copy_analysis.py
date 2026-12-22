@@ -88,3 +88,17 @@ def test_summary_aggregates(cards):
     assert summary["share_with_urgency"] == 0.67
     assert summary["median_characters"] > 0
     assert copy_analysis.summarize([])["ads_analyzed"] == 0
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Crema viso 24,90€, spedizione gratuita", True), ("Scarpe 89€, consegna in 24 ore", True), ("$29.99 with free delivery", True),
+    ("Risparmia: ora a soli 49€", True), ("Zaino 45 € anziché 60 €", True), ("Lampade da 19,95€ in negozio", True),
+    ("Kaffee nur 9,99 €", True), ("Seulement 39 € par mois", True), ("Online course - €37", True), ("𝟑𝟗€ al mese", True),
+    ("A partire da 39 euro le spese di spedizione sono GRATIS", False), ("Un buono speciale di 20€ con una spesa minima di 79€", False),
+    ("Un dipendente con RAL da 30.000€", False), ("L'azienda ha recuperato 25.000€", False), ("Spedizione gratuita da 49 €", False),
+    ("10€ di sconto sulla prima spesa e altri 40€", False), ("Ricevi 10€ da spendere sul primo ordine", False), ("Extra -20€", False), ("10€ + 40€ di sconto", False), ("Solo oggi 10€ + 5€ di spedizione", True),
+    ("Una borsa da €30 dura un anno", False), ("Get $20 off your first order", False), ("Livraison offerte dès 60 € d'achat", False),
+    ("The first visit was $312. " + "Then we waited for the results at home. " * 12, False),
+])
+def test_an_amount_is_a_price_only_when_the_words_beside_it_say_so(text, expected):
+    assert copy_analysis.states_price(text) is expected

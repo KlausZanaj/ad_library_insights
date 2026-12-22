@@ -459,8 +459,8 @@ async def find_differences(country: str, page_id: str, rival_page_ids: list[str]
     Loads the recent ads (active and ended) of the page and of one to four competitors, one
     page load each, and compares eleven traits of the texts and formats. `rows` with status
     "more" or "less" are solid differences (exact test on families of texts, corrected for
-    all the traits checked, same direction against every competitor); "common" is what
-    everyone does, "free" what nobody does. A row with no status is not a difference: do not
+    all the traits checked, 15 points or more against every competitor); "some" differs only
+    from the competitors listed in `apart`; "common" is what everyone does, "free" what nobody does. A row with no status is not a difference: do not
     report it as one. Nothing here proves that a trait sells.
 
     With `blind_sheet` the result also carries `sheet`: the texts shuffled and without names,

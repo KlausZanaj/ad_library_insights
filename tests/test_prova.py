@@ -203,6 +203,7 @@ def test_card_asks_only_what_the_kind_needs():
     assert project.clean({**GYM, "close_rate_pct": 140})[1] == {"close_rate_pct": "below_100"}
     assert project.clean({**GYM, "kind": "lottery"})[1] == {"kind": "unknown"}
     assert project.clean({**GYM, "test_budget": -5})[1] == {"test_budget": "positive"}
+    assert project.clean({**GYM, "follow": -100})[1] == {"follow": "negative"} and not project.clean({**GYM, "follow": 0})[1]
 
 
 def test_preview_saves_nothing_and_start_writes_the_notebook(tmp_path):

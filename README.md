@@ -13,29 +13,28 @@ Free and open source. It runs on your computer and needs no API key.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/opening-dark.gif">
-  <img src="docs/images/opening-light.gif" width="900" alt="The opening screen: a search field for a company name. Below it, thousands of dots form ads, then the people reached, then a ranking.">
+  <img src="docs/images/opening-light.gif" width="900" alt="First the answer for one company: it uses video more often than the others, for 68% of its texts against 37% and 24%. Then the opening screen: a search field for a company name, with drawings made of dots below it.">
 </picture>
 
 [Install](#install) · [Three questions](#three-questions) · [How it decides](#how-it-decides) · [Meta and Google](#meta-and-google) · [AI assistants](#use-it-with-an-ai-assistant) · [Limits](#what-it-cannot-tell-you)
 
 </div>
 
-The Meta Ad Library shows every ad a company is running, as one long wall: the same video twenty times, no ranking, no summary. Ad Library Insights reads that wall for you. It joins the copies, ranks what is left by the people it reaches, and compares one company with its competitors.
+The Meta Ad Library shows every ad a company is running in one long list: the same video twenty times, no rating, no summary. Ad Library Insights joins the copies, gives each idea a rating in which the people reached per day weigh most, and compares one company with its competitors.
 
 ## Install
 
-You need [Python 3.10 or newer](https://www.python.org/downloads/).
+1. Install [Python 3.10 or newer](https://www.python.org/downloads/). On Windows choose the standalone installer and tick **Add python.exe to PATH**.
+2. [Download the ZIP](https://github.com/KlausZanaj/ad_library_insights/archive/refs/heads/main.zip) and extract it.
+3. Open the folder and double-click **`avvia.bat`** on Windows or **`start.command`** on macOS.
 
-```bash
-git clone https://github.com/KlausZanaj/ad_library_insights.git
-```
-
-Then open the folder and double-click **`avvia.bat`** on Windows or **`start.command`** on macOS. The first start installs what is missing and takes a few minutes. The app opens in your browser.
+The first start installs what is missing and takes a few minutes. The app opens in your browser, under the name Ad Library Studio. Windows may ask you to confirm a file that comes from the internet. If macOS blocks it, allow it in System Settings, under Privacy & Security.
 
 <details>
 <summary>Install by hand, or on Linux</summary>
 
 ```bash
+git clone https://github.com/KlausZanaj/ad_library_insights.git
 cd ad_library_insights
 python3 -m venv .venv
 .venv/bin/python -m pip install -e .
@@ -49,11 +48,20 @@ On Windows use `py -3 -m venv .venv` and `.venv\Scripts\python.exe` in the other
 
 ## Three questions
 
-Type a company name and choose how far to go. The interface is in English and Italian. The figures in the pictures are real; the names are hidden.
+Type a company name and choose how far to go. The interface is in English and Italian. The pictures of questions 1 and 2 show real ads read in November and December 2026, with names and creatives hidden. The one of question 3 is an example with invented figures.
 
 ### 1. What does this company do?
 
-Every ad, one row per idea instead of one per copy, ranked by the people it reaches in a day. For ads shown in the EU and the UK you also see who the company asked Meta to reach and who was reached: age, gender and places.
+One row per idea instead of one per copy, with a rating from 0 to 100, days on air and people reached. Reach is read for the 10, 20 or 50 most shown ideas, as you choose; the others are placed by an estimate and marked as less reliable. Reading 50 takes about five minutes.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-1-ranking-dark.png">
+  <img src="docs/images/level-1-ranking-light.png" alt="Ranking of six ads on air with verdict, rating, days, creatives, people reached in Italy and people per day. The first is five days old and still testing: rating 76, 34 creatives, 7,838,703 people reached. The second is scaling: rating 65, 22 days on air, 147,976 people per day.">
+</picture>
+
+When an idea runs as several ads, their reach is added up, so one person can count more than once. How rating, daily reach and verdict are worked out: [docs/methods.md](docs/methods.md#rating-from-0-to-100).
+
+For ads shown in the EU and the UK you also see who the company asked Meta to reach and who was reached: age, gender and places.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-1-dark.png">
@@ -62,7 +70,7 @@ Every ad, one row per idea instead of one per copy, ranked by the people it reac
 
 ### 2. What does it do differently?
 
-A discount means little if every competitor offers one. Choose up to four competitors: the app compares the texts and formats of their ads and reports only the differences that hold against each of them. It opens with the widest one, in a sentence, then lists the others with their counts. It also shows what almost nobody does, and one way to try each idea in your own ads.
+A discount means little if every competitor offers one. Choose up to four competitors: the app compares the texts and formats of their ads and calls a difference solid only when it holds against every one of them. If one competitor does about the same, the app says which. It opens with one sentence, the widest difference among those counted by code, then lists the others. It also shows what almost nobody does, and one way to try each idea in your own ads. The rows about promises need an [AI assistant](#use-it-with-an-ai-assistant); the others do not.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-2-dark.png">
@@ -78,6 +86,8 @@ Enter what a customer is worth to you and how much you want to spend. You get th
   <img src="docs/images/level-3-light.png" alt="Test sheet: 4 ads at 93.75 euros each. A contact may cost up to 29.13 euros. Turn an ad off at 72.83 euros with no contact. The test costs 575 euros. About 37 tests like this one in 100 close at a loss, counting the 3,000 euros spent afterwards.">
 </picture>
 
+If this is useful to you, a star helps other people find it.
+
 ## How it decides
 
 Every figure is computed by Python code you can read. No AI model counts, ranks or does the math.
@@ -86,7 +96,7 @@ Every figure is computed by Python code you can read. No AI model counts, ranks 
 |---|---|---|
 | Which ads are the same idea? | Copies, translations and catalogue variants are joined into one row | [`rating.py`](src/ad_library_insights/rating.py) |
 | Which ad is pushed hardest? | Up to 60 points for people reached per day, 25 for time on air, 15 for number of creatives | [`rating.py`](src/ad_library_insights/rating.py) |
-| Is a difference real? | Exact test on families of similar texts, corrected for the number of points checked, a gap of at least 15 points, same direction against every competitor | [`lab/differenze.py`](src/ad_library_insights/lab/differenze.py) |
+| Is a difference real? | Exact test on families of similar texts, corrected for the number of points checked, a gap of at least 15 points against every competitor | [`lab/differenze.py`](src/ad_library_insights/lab/differenze.py) |
 | How many ads should I test? | The smallest number whose expected gain is within 5% of the best | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 | When do I turn an ad off? | After 2.5 times the most a result may cost, with no result | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 | Does the best ad deserve more money? | Only if its expected cost is below the most a result may cost. With few results the estimate stays close to the average ad, so a lucky start does not pass for a winner | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
@@ -99,34 +109,34 @@ All formulas, thresholds and studies are in [docs/methods.md](docs/methods.md).
 
 Both companies publish the ads they show, but the two archives measure different things. The app never adds them up.
 
-| | Meta Ad Library | Google Ads Transparency Center |
+| | [Meta Ad Library](https://transparency.meta.com/researchtools/ad-library-tools) | [Google Ads Transparency Center](https://support.google.com/adspolicy/answer/13733850) |
 |---|---|---|
-| Where the ads appear | Facebook, Instagram, Messenger and other Meta apps | Search, YouTube, Maps, Shopping, Play |
-| What is counted | People reached, once each (EU and UK) | Times shown, in ranges |
+| Where the ads appear | Facebook, Instagram, Messenger and other Meta apps | Search, YouTube, Display, Gmail and other Google services |
+| What is counted | People reached, once each within one ad | Times shown, in ranges, 90 days later |
+| Where that figure exists | Ads shown in the EU and the UK | Ads shown in the European Economic Area and Türkiye |
 | Audience | Age, gender and places, chosen and reached | Whether a criterion was used, not which one |
 | In this app | Read and analysed | A link that opens the company's ads on Google's site |
 
+How each line was checked: [docs/methods.md](docs/methods.md#meta-and-google).
+
 ## Use it with an AI assistant
 
-The app works without one. If you already use Claude Code, Google Antigravity, Codex or another assistant that supports MCP, it can run the searches for you, read what the ads promise and draft your ads. It uses your own plan; there is no key to enter.
-
-```bash
-.venv/bin/python -m ad_library_insights connect --claude --antigravity
-```
+The app works without one. If you already use Claude Code, Google Antigravity, Codex or another assistant that supports MCP, it can run the searches for you, read what the ads promise and draft your ads. It uses your own plan; there is no key to enter. Press **Connect assistant** at the top of the app and choose yours.
 
 Then ask, for example: *"Compare this company with its two main competitors in Italy and tell me which differences are solid."*
 
 When an assistant reads the promises, it gets the texts shuffled and without company names, and some texts appear twice to check that it answers the same way. The counting stays in the code.
 
-Setup for each assistant: [docs/connect.md](docs/connect.md). All tools and commands: [docs/reference.md](docs/reference.md).
+Setup by hand or from a terminal: [docs/connect.md](docs/connect.md). All tools and commands: [docs/reference.md](docs/reference.md).
 
 ## What it cannot tell you
 
-- **Spend and sales.** Meta publishes neither. An ad that has run for months is a clue that it pays, not proof.
-- **Reach outside the EU and the UK.** Meta does not publish it. There the ranking uses the order of Meta's list and says so.
+- **Spend and sales.** For commercial ads Meta publishes neither. An ad that has run for months is a clue that it pays, not proof.
+- **Reach and audience of every ad.** They are read for the 10, 20 or 50 most shown ideas. The rest has an estimated place and no audience.
+- **Reach outside the EU and the UK.** Meta does not publish it for commercial ads. There the ranking uses the order of Meta's list and says so.
 - **Why a difference exists.** The app says what a company does more often than others. Whether it works for you takes a test.
 - **Very large advertisers in full.** When a list is read only in part, the results say how much was read.
-- **Anything, for a while, if Meta changes the page.** The app reads the public page. When it cannot, it reports an error, never "0 ads".
+- **Anything, for a while, if Meta changes the page.** The app opens the public page in an automated browser and reads it. When it cannot, it reports an error, never "0 ads".
 
 ## Development
 
@@ -137,6 +147,6 @@ python -m pytest
 
 The tests run offline on recorded pages. See [CONTRIBUTING.md](CONTRIBUTING.md) to add one, and [docs/controllo-qualita.md](docs/controllo-qualita.md) (in Italian) for how each figure was checked against the raw data.
 
-If the app is useful to you, a star helps other people find it.
+This is an independent project, not affiliated with Meta or Google.
 
 MIT License. Copyright (c) 2026 Klaus Zanaj.

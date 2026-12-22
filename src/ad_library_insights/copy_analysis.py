@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 import statistics
 from collections import Counter
 from functools import lru_cache
@@ -23,24 +24,36 @@ _CURRENCY = re.compile(r"[€$£]\s?\d|\d\s?(?:[€$£]|eur\b|usd\b|gbp\b)", re.
 _PERCENT = re.compile(r"\d\s?%")
 _AMOUNT = r"(?:[€$£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[€$£]|(?:euro?s?|usd|gbp)\b))"
 _ANY_AMOUNT = re.compile(rf"[-−–]?\s?{_AMOUNT}", re.I)
-# an amount that is not what the product costs: a discount, a gift, or the least one has to spend
-_NOT_A_PRICE = re.compile(
-    r"\b(?:scont\w*|risparmi\w*|regal\w*|omagg\w*|buon[oi] (?:da|di|sconto|regalo|spesa)|coupon|codice|bonus|credit[oi]?|"
-    r"rimbors\w*|minim[oa]\w*|almeno|ordin[ei]|spesa|spese (?:da|di|succ\w*|pross\w*)|spend\w+|carrell[oi]|consegn\w+|spedizion\w+|"
-    r"superior[ei]|oltre|sopra|premi[o]?|montepremi|vinc\w+|donat\w*|donazion\w+|raccol\w+|"
-    r"off|sav(?:e|ings?)|discounts?|gifts?|vouchers?|cashback|minimum|at least|orders? (?:over|above|of|from)|over|above|"
-    r"shipping|delivery|win|prizes?|refund\w*|donations?|raised|"
-    r"descuentos?|ahorr\w+|cup[oó]n|m[ií]nim[oa]|pedidos?|env[ií]os?|"
-    r"remises?|r[eé]ductions?|[eé]conomis\w+|offerts?|cadeaux?|d'achat|livraison|commandes?|"
-    r"rabatte?|spar\w*|gutschein\w*|geschenkt?|mindest\w*|bestellwert|versand\w*|lieferung)\b", re.I)
-_PRICE_BEFORE = re.compile(
-    r"(?:\b(?:a|per) sol[ioe]|\bsolo|\bsoltanto|\ba partire da|\bprezz\w+(?: \w+){0,2}|\bcosta\w*(?: solo)?|\binvece di|\banzich[eé]|"
-    r"\b(?:only|just|starting (?:at|from)|priced? at|costs?|instead of)|"
-    r"\b(?:por solo|desde|cuesta|en lugar de)|\b(?:seulement|[aà] partir de|co[uû]te|au lieu de)|\b(?:nur|kostet|statt))\s*:?\s*$", re.I)
-_PRICE_AFTER = re.compile(
-    r"^\s?(?:/|al |alla |all'|a (?:persona|notte|testa|settimana|bottiglia|confezione|pezzo)|per (?:person|month|week|night|year)|"
-    r"a (?:month|week|year)|al mes|por (?:persona|noche)|par (?:mois|personne)|pro (?:monat|person)|invece di|anzich[eé]|instead of|au lieu de|statt)", re.I)
-_BY_ORDER = re.compile(r"^\s?(?:di |d'|of |de )(?:ordin\w+|spesa|acquist\w+|orders?|purchase|compra|achat)", re.I)
+# What an amount is, told by the words that touch it. Not the whole sentence: "€24.90, free
+# delivery" is a price, "free delivery from €24.90" is not.
+_SURE_PRICE = re.compile(                    # right before the amount: this is what it costs
+    r"(?:\b(?:a|per|con|da) sol[ioae]|\bsol[oi]|\bsoltanto|\bprezz\w+(?: \w+){0,2}|\bcosta(?: solo)?|\bpaghi|\binvece di|\banzich[eé]|"
+    r"\b(?:only|just|priced? (?:at|from)|costs|instead of)|"
+    r"\b(?:por s[oó]lo|cuesta|en lugar de)|\b(?:seulement|co[uû]te|au lieu de)|\b(?:nur|kostet|statt))\s*:?\s*$", re.I)
+_PRICE_AFTER = re.compile(                   # right after it
+    r"^\s?(?:/|al (?:mese|giorno|kg|litro|pezzo)|alla settimana|all'or[ao]|a (?:persona|notte|testa|settimana|bottiglia|confezione|pezzo|coppia|prodotto)|"
+    r"l'un[oa]\b|cad\b|per (?:person|month|week|night|year)|a (?:month|week|year)\b|al mes|por (?:persona|noche)|par (?:mois|personne)|"
+    r"pro (?:monat|person)|\(?(?:invece di|anzich[eé]|instead of|au lieu de|en lugar de|statt)\b)", re.I)
+_OTHER_BEFORE = re.compile(                  # up to three words before it: a discount, a gift, a threshold, a salary, a sum of a story
+    r"(?:\b(?:scont\w*|risparmi\w*|regal\w*|omagg\w*|buon[oi]|coupon|voucher|codice|bonus|cashback|credit[oi]?|rimbors\w*|valore|val[ei]|"
+    r"minim[oa]\w*|almeno|altr[ie]|ulterior[ei]|ordin[ei]|spes[ae]|spend\w+|carrell[oi]|consegn\w+|spedizion\w+|superior[ei]|oltre|più di|sopra|premi[o]?|montepremi|"
+    r"vin(?:c\w+|t[oaie])|donat\w*|donazion\w+|raccol\w+|incass\w+|guadagn\w+|recuper\w+|troviamo|ral|stipendi\w*|pension[ei]|fattur\w+|"
+    r"benvenuto|raggiungimento|pagat[oa]|pagav\w+|pagando\w*|spes[oi]|costat[oa]|costava\w*|"
+    r"sav(?:e|ed|ings?)|discounts?|gifts?|vouchers?|minimum|at least|orders?|over|above|more than|up to|shipping|delivery|win|won|prizes?|"
+    r"refund\w*|donations?|raised|worth|valued?|spen[dt]\w*|paid|paying|lost|bills?|fees?|was|were|cost|charged|quoted|salary|income|get|"
+    r"descuentos?|ahorr\w+|cup[oó]n|m[ií]nim[oa]|pedidos?|env[ií]os?|valor|"
+    r"remises?|r[eé]ductions?|[eé]conomis\w+|offerts?|cadeaux?|achat|livraison|commandes?|valeur|"
+    r"rabatte?|spar\w*|gutschein\w*|geschenkt?|mindest\w*|bestellwert|versand\w*|lieferung|wert)\b)(?:\W+\w+){0,3}\W*$", re.I)
+_OTHER_AFTER = re.compile(                   # right after it
+    r"^\s?(?:(?:di|d'|of|de|in|en)\s?)?(?:scont\w+|buon[oi]|regalo|omaggio|bonus|cashback|credit[oi]?|rimborso|ordin\w+|spesa|acquist\w+|cumulat\w+|"
+    r"risparmi\w*|borsa di studio|premi[oi]|off\b|discount|savings?|credit|cash\b|fees?\b|gift|orders?|purchase|copay|note\b|bill\b|"
+    r"descuento|regalo|compra|r[eé]duction|remise|achat|cadeau|rabatt|gutschein|geschenkt)|"
+    r"^\s?(?:da spendere|to spend|le spese|la spedizione|la consegna|spedizione|consegna|di benvenuto|più|or more|e oltre)\b", re.I)
+_AND_ANOTHER = re.compile(rf"^\s?(?:\+|e|o|a|and|or|to)\s?{_AMOUNT}", re.I)            # "€10 + €40 off": what follows holds for both
+_KIND_OF_THING = re.compile(r"\b(?:un[ao]?|il|lo|la|i|gli|le|zero|senza|nessun\w*) \w+ d[ai]\s*$", re.I)      # "a €30 bag" describes a bag
+STORY_WORDS = 90                             # in a long story an amount is a price only when it is said to be one
+
+
 _STATISTIC = re.compile(r"\d[\d.,]*\s?(?:%|\+|/\s?5\b|x\b)|[★⭐]|\b\d{1,3}(?:[.,]\d{3})+\b")
 _HASHTAG = re.compile(r"#\w+")
 _LIST_LINE = re.compile(r"^\s*(?:[-•✓✔✅]|\d️?⃣|\d+[.)])")
@@ -49,15 +62,22 @@ _LIST_LINE = re.compile(r"^\s*(?:[-•✓✔✅]|\d️?⃣|\d+[.)])")
 
 def states_price(text: str) -> bool:
     """Whether a text says what the product costs. "€20 off" and "from €100 of spend" do not."""
-    for clause in re.split(r"[\n!?;|•]+|\.(?!\d)", text):
-        for found in _ANY_AMOUNT.finditer(clause):
-            before, after = clause[:found.start()], clause[found.end():]
-            if found.group()[0] in "-−–" or _BY_ORDER.match(after):
-                continue
-            if _PRICE_BEFORE.search(before) or _PRICE_AFTER.match(after):
-                return True
-            if not _NOT_A_PRICE.search(re.sub(r"\d+\s?% (?:di sconto|off)|sconto del \d+\s?%", " ", clause, flags=re.I)):
-                return True
+    text = unicodedata.normalize("NFKC", text)                # some ads write in mathematical letters
+    story = len(text.split()) > STORY_WORDS
+    for line in text.splitlines():
+        for clause in re.split(r"[!?;|•]+|\.(?!\d)", line):
+            for found in _ANY_AMOUNT.finditer(clause):
+                near = re.split(r",\s|\s[-–—]\s|[:(](?=\s|$)|->|→|\be\b(?= (?:a|solo|da)\b)", clause[:found.start()])[-1]
+                before, after = clause[:found.start()], clause[found.end():]
+                if re.match(r"[-−–](?!\s)", found.group()) or _OTHER_AFTER.match(_AND_ANOTHER.sub("", after)):        # "-€20" is a discount, "Course - €20" is not
+                    continue
+                if _SURE_PRICE.search(before) or _PRICE_AFTER.match(after):
+                    return True
+                if _OTHER_BEFORE.search(near) or _OTHER_BEFORE.search(before[-14:]) or _KIND_OF_THING.search(before):
+                    continue
+                if not story or len(line.split()) <= 8 or (
+                        found.group().strip()[0].isdigit() and re.search(r"\b(?:da|a)\s*$", before, re.I)):      # "a 48 €", not "a $90 formula"
+                    return True
     return False
 
 

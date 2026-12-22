@@ -7,7 +7,10 @@ difference is reported only when it is solid:
 * one vote per family of texts, not per text: ten rewrites of one script are one choice;
 * Fisher's exact test on the families, corrected (Holm) for the number of traits checked;
 * a gap of at least fifteen points between the shares of texts;
-* the same direction against every single competitor with enough texts.
+* at least fifteen points, in the same direction, against every single competitor.
+
+When the group as a whole is different but one competitor does about the same, the row is kept
+apart as "some": it names the competitors the company differs from and the ones it resembles.
 
 What nobody writes and what everybody does are reported too. Nothing here says that a trait
 sells: Meta publishes no sales. The advice attached to a row is "try", "keep" or "not alone",
@@ -210,7 +213,7 @@ def _rows(keys, companies: list[dict], flags: list[list[dict]], groups: list[lis
             n = len(flags[i])
             cells.append({"count": hits, "texts": n, "share": round(hits / n, 3) if n else None} if i in used
                          else {"count": None, "texts": n, "share": None})
-        row = {"key": key, "cells": cells, "p": None, "solid": False, "status": None, "gap": None}
+        row = {"key": key, "cells": cells, "p": None, "solid": False, "status": None, "gap": None, "apart": []}
         rivals = [i for i in used if i]
         if 0 in used and rivals:
             yes, n = _votes([bool(f.get(key)) for f in flags[0]], groups[0])
@@ -219,20 +222,34 @@ def _rows(keys, companies: list[dict], flags: list[list[dict]], groups: list[lis
             mean = sum(cells[i]["share"] for i in rivals) / len(rivals)      # each company weighs the same
             row["gap"] = round(cells[0]["share"] - mean, 3)
             up = row["gap"] > 0
-            row["_same"] = all((cells[0]["share"] > cells[i]["share"]) == up and cells[0]["share"] != cells[i]["share"]
-                               for i in rivals) and (yes / n > sum(o[0] for o in others) / sum(o[1] for o in others)) == up
+            sign = 1 if up else -1
+            row["_same"] = (yes / n > sum(o[0] for o in others) / sum(o[1] for o in others)) == up
+            far = [(i, o) for i, o in zip(rivals, others) if sign * (cells[0]["share"] - cells[i]["share"]) >= MIN_GAP
+                   and sign * (yes / n - o[0] / o[1]) > 0]
+            row["_all"] = len(far) == len(rivals)
+            row["apart"] = [i for i, o in far if row["_all"] or fisher(yes, n, *o) < ALPHA]
+            row["_against"] = any(sign * (cells[0]["share"] - cells[i]["share"]) <= -MIN_GAP for i in rivals)
         row["_used"] = used
         rows.append(row)
     tested = [row for row in rows if row["p"] is not None]
     for row, p in zip(tested, holm([row["p"] for row in tested])):
         row["p"] = round(p, 4)
-        row["solid"] = p < ALPHA and abs(row["gap"]) >= MIN_GAP and row["_same"]
-    for row in rows:
-        same, used = row.pop("_same", False), row.pop("_used")      # noqa: F841
-        shares = [row["cells"][i]["share"] for i in used]
+        real = p < ALPHA and abs(row["gap"]) >= MIN_GAP and row["_same"]
+        row["solid"] = real and row["_all"]
         if row["solid"]:
             row["status"] = "more" if row["gap"] > 0 else "less"
-        elif len(used) == len(companies) and min(shares) >= COMMON_SHARE:
+        elif real and row["apart"] and not row["_against"]:
+            row["status"] = "some"
+    for row in rows:
+        used = row.pop("_used")
+        for name in ("_same", "_all", "_against"):
+            row.pop(name, None)
+        if not row["status"]:
+            row["apart"] = []
+        shares = [row["cells"][i]["share"] for i in used]
+        if row["status"]:
+            continue
+        if len(used) == len(companies) and min(shares) >= COMMON_SHARE:
             row["status"] = "common"
         elif (row["key"] in open_ground and len(used) == len(companies) and max(shares) <= FREE_SHARE
               and sum(c["texts"] for c in row["cells"]) >= FREE_TEXTS):
@@ -243,6 +260,8 @@ def _rows(keys, companies: list[dict], flags: list[list[dict]], groups: list[lis
 def _advice(row: dict) -> dict:
     """What to do with a row, and the study it leans on (None when no study was found)."""
     status, key = row["status"], row["key"]
+    if status == "some":                             # some do as much as the company: it is known ground
+        status = "more" if row["gap"] > 0 else "less"
     if status == "common":
         return {"action": "keep", "study": "similar_category"}
     if status in ("more", "free") and key in ("offer", "deadline"):
@@ -255,7 +274,7 @@ def _advice(row: dict) -> dict:
 
 
 def _order(row: dict) -> tuple:
-    return ({"more": 0, "less": 0, "free": 1, "common": 2}.get(row["status"], 3), -abs(row["gap"] or 0))
+    return ({"more": 0, "less": 0, "some": 1, "free": 2, "common": 3}.get(row["status"], 4), -abs(row["gap"] or 0))
 
 
 def analyze(subject: dict, rivals: list[dict]) -> dict:

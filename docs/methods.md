@@ -14,9 +14,28 @@ Copies of one ad, versions of a dynamic ad, catalogue ads and translations are j
 |---|---|---:|
 | Scale | People reached per day in the country searched, against the best ad of the search, on a logarithmic scale | 60 |
 | Staying power | Days on air, full marks at 90 | 25 |
-| Creative investment | Different creatives of the same concept, full marks at 10 | 15 |
+| Creative investment | Different creatives of the same concept, on a logarithmic scale, full marks at 10 | 15 |
 
-Reach is divided by the days on air and never by fewer than 7. Where Meta publishes no reach, scale comes from the position in Meta's own list, which is ordered by impressions, and an ad that was not read never scores above one that was for lack of data. Every rating carries a reliability: high when reach was read, medium when it rests on the position, low otherwise. Three real searches before and after this rule: [valutazione.md](valutazione.md) (in Italian).
+`scale points = 60 × (1 − ln(best ÷ reach per day) ÷ ln(1000))`, so an ad that reaches a thousand times fewer people than the best gets zero.
+
+`creative points = 15 × ln(creatives) ÷ ln(10)`, so one creative gets zero and three get about 7.
+
+The reach of each ad is divided by its own days on air, never by fewer than 7, and then the ads of one concept are added up. The daily figure can therefore be higher than the total divided by the days of the concept, and a person who saw two of its ads counts twice. An ad on air for fewer than 7 days does not set the best of the search, unless all are that recent. Where Meta publishes no reach, scale comes from the position in Meta's own list, which is ordered by impressions, as set out below. The ads opened are those of the 10, 20 or 50 most shown concepts, as chosen before the search. Every rating carries a reliability: high when reach was read, medium when it rests on the position, low otherwise. Three real searches before and after this rule: [valutazione.md](valutazione.md) (in Italian).
+
+**When reach was not read.** An ad that was not opened gets the lowest reach read among the ads listed before it, divided by its own days on air (never by fewer than 7), and never more than the weakest ad that was read. Past the last ad read, the estimate falls in proportion to the position. With no reach, or with fewer than three ads that have it: `scale points = 60 × (1 − ln(position) ÷ ln(ads listed))`.
+
+### Verdict
+
+| Verdict | When |
+|---|---|
+| Scaling | 14 to 89 days on air, scale of at least 70 out of 100 and in the top third by scale |
+| Holding up | At least 90 days on air, scale of at least 40 |
+| Testing | Fewer than 30 days on air and not scaling |
+| Worth checking | At least 90 days on air, no newer ad added in the last 90, scale of 25 or less, total reach below the middle of the search |
+| Average | Every other active ad |
+| Ended | No longer on air |
+
+Scaling and worth checking are given only to ads whose reach was read, and only when at least 5 were read. Below 7 days an ad is always testing.
 
 ### Audience chosen and reached
 
@@ -28,7 +47,7 @@ Ads of one page are compared only when they share the same chosen audience and s
 |---|---|---|
 | Lifespan: how long ideas stay on air | Kaplan-Meier survival with confidence band; Weibull shape; chance of lasting on | Less than 90% of the ads loaded, or fewer than 10 concepts |
 | Launch pace: is this week unusual? | Last week against the previous eight, with an exact binomial test | Partial list or keyword search |
-| Format change: when did video take over? | CUSUM on the order of launches | Same |
+| Format change: when did video take over? | CUSUM on the order of launches | Same, or fewer than 16 concepts over 14 days |
 | Structure: how many ads carry the account? | Concentration of reach (HHI, Gini); families of similar texts by compression distance | Fewer than 3 concepts with reach |
 | Shared audience between two companies | Pianka index on country, age and gender | No reach published |
 
@@ -41,9 +60,11 @@ The texts of one company are set against those of one to four competitors, on el
 1. Fisher's exact test, with one vote per family of similar texts, so that ten rewrites of one script count once.
 2. Holm's correction for the number of points checked, at 5%.
 3. A gap of at least 15 points between the company and the average of the competitors.
-4. The same direction against every competitor.
+4. A gap of at least 15 points, in the same direction, against every single competitor.
 
-Only ads on air in the last 12 months count, unless that leaves a company with fewer than 10 texts; the report then says that older ads are included. A free quiz, guide or consultation is not counted as an offer.
+When the first three hold and one competitor does about the same, the row goes under "Differences from some only". It names the competitors from which the company differs, each with a test of its own at 5%, and the ones it resembles.
+
+Only ads on air in the last 12 months count, unless that leaves a company with fewer than 10 texts; the report then says that older ads are included. A free quiz, guide or consultation is not counted as an offer. A discount, a gift, a minimum spend or a salary is not counted as a price: the rule was checked by hand on 177 texts with an amount, from 72 other companies, and was right on 172.
 
 A company needs at least 10 different texts. "Almost nobody does it" means at most 5% of the texts of every company, on at least 40 texts in all. Words are recognised in Italian, English, French, German and Spanish; when more than 20% of the texts are in other languages, the points based on words are not counted. Code: [`lab/differenze.py`](../src/ad_library_insights/lab/differenze.py).
 
@@ -53,9 +74,9 @@ Promises such as saving time or feeling safe cannot be read by rules, so an AI a
 
 ## Level 3: the next test
 
-**Highest cost of a result.** For a product, the margin of one order after VAT, shipping, fees and returns. For a contact, what a customer leaves times the share of contacts that become customers. For a subscription, the monthly margin times the months a customer stays. Where Meta adds a fee to the ad bill, as the 3% in Italy, it is taken off.
+**Highest cost of a result.** For a product, the margin of one order after VAT, shipping, fees and returns. For a contact, what a customer leaves times the share of contacts that become customers. For a subscription, the monthly margin times the months a customer stays. Meta adds a fee to the bill for ads shown in some countries, and it does not appear in Ads Manager: 2% in the United Kingdom, 3% in France, Italy and Spain, 5% in Austria and Türkiye (2.5% in Türkiye from 1 January 2027). It is taken off. The rates come from three guides updated in 2026 ([1](https://www.digitalapplied.com/blog/meta-europe-location-fees-july-2026-advertiser-guide), [2](https://powerads.group/hub/meta-location-fees-explained/), [3](https://www.threasury.io/blog/meta-location-fees-digital-service-tax-guide)) that cite [Meta's page](https://www.facebook.com/business/help/1238737454289085), which could not be read directly.
 
-**How many ads.** Ads differ from each other: their yield is drawn from a gamma distribution and results follow a Poisson distribution. The app computes the expected gain for two to six ads and picks the smallest number within 5% of the best.
+**How many ads.** Ads differ from each other: their yield is drawn from a gamma distribution and results follow a Poisson distribution. The app computes the expected gain for two to six ads and picks the smallest number within 5% of the best. Below four times the highest cost of a result there is no plan: the budget cannot tell two ads apart.
 
 **When to stop.** After 2.5 times the highest cost with no result, or at the planned spend of the ad when that is lower. At 2.5 times, an ad that would break even is stopped by mistake about 8 times in 100.
 
@@ -73,6 +94,19 @@ With a limit of €29.13, an ad that spent €94 and brought 6 contacts cost €
 
 Code: [`lab/prova.py`](../src/ad_library_insights/lab/prova.py).
 
+## Meta and Google
+
+The app reads the Meta Ad Library only. For Google it opens the Ads Transparency Center on the company's website, and adds nothing to the figures of Meta.
+
+- **Meta.** Reach and audience are read on the detail page of each ad, where Meta shows them for ads delivered in the EU and in the UK. Reach counts accounts once within one ad. The apps are those named on each ad. Meta's [page about the Library](https://transparency.meta.com/researchtools/ad-library-tools) could not be read directly.
+- **Where the ads appear on Google.** Google's [guide](https://support.google.com/adspolicy/answer/13733850) names Search, Display, Gmail and YouTube. The Center also has filters for Maps, Shopping and Play.
+- **What is counted.** The guide speaks of recipients. The page of each ad explains that one person may have seen it more than once, and its data call the figure impressions. So it counts times shown, and it cannot be set beside the people reached by Meta.
+- **Where that figure exists.** Ads shown in the European Economic Area and in Türkiye. This is the coverage stated for the copy of the archive that Google publishes on BigQuery.
+- **When.** The figures come out 90 days after the ad is shown, in ranges such as 1,000 to 2,000.
+- **Audience.** The page says whether age, gender, place or other criteria were used, not which ones.
+
+What is counted, when and how the audience is described were read on the pages of the Center in December 2026. The guide only says that the number of recipients is given for certain countries.
+
 ## The studies behind the advice
 
 What was read of each one is stated in [`data/studi.json`](../src/ad_library_insights/data/studi.json), along with its limit.
@@ -81,9 +115,9 @@ What was read of each one is stated in [`data/studi.json`](../src/ad_library_ins
 |---|---|---|
 | Small brands gain from resembling their category. [Becker, Gijsenberg 2023, International Journal of Research in Marketing](https://ideas.repec.org/a/eee/ijrema/v40y2023i1p128-145.html) | 247 TV ads from 33 brands | TV ads for consumer goods, not Meta ads. |
 | A deal alone brings clicks but fewer reactions; with brand personality it does better. [Lee, Hosanagar, Nair 2018, Management Science](https://mackinstitute.wharton.upenn.edu/2018/advertising-content-and-consumer-engagement-on-social-media/) | 106,316 Facebook messages from 782 companies | It measures clicks and reactions, not sales. |
-| Headlines written simply get more clicks. [Shulman, Markowitz, Rogers 2024, Science Advances](https://www.hks.harvard.edu/publications/reading-dies-complexity-online-news-consumers-prefer-simple-writing) | Over 30,000 experiments | News headlines, and the effect is small. |
+| Headlines written simply get more clicks. [Shulman, Markowitz, Rogers 2024, Science Advances](https://www.hks.harvard.edu/publications/reading-dies-complexity-online-news-consumers-prefer-simple-writing) | Over 30,000 experiments | News headlines, not ads. |
 | In videos, showing the product in the most watched moments sells more. [Yang, Zhang, Zhang 2021, MIT Initiative on the Digital Economy](https://ide.mit.edu/wp-content/uploads/2021/07/Research-Brief_07-02-21.pdf) | TikTok influencer videos matched to sales | Influencer videos and impulse purchases. |
 | Which ad will work is hard to predict: testing pays. [Hewitt, Broockman, Coppock and others 2024, American Political Science Review](https://alexandercoppock.com/hewitt_etal_2024.pdf) | 617 ads in 146 experiments | Political ads in the United States. |
 | With a limited budget, tests can be smaller than the classic ones. [Feit, Berman 2019, Test & Roll](https://arxiv.org/abs/1811.00457) | A formula and three applications, one on online ads | The exact formula covers two ads. |
-| In a Meta test two ads can reach different people: check age and gender before choosing. [Burtch and others 2025](https://arxiv.org/abs/2508.21251) | 181,890 A/B tests on Meta | Three authors work at Meta. |
+| In a Meta test two ads can reach different people: check age and gender before choosing. [Burtch and others 2025](https://arxiv.org/abs/2508.21251) | 181,890 A/B tests on Meta | Four of the five authors work at Meta, one of them part-time. |
 | Meta treats look-alike ads as variations of one creative: the ads of a test must really differ. [Meta for Business, 16 December 2025](https://www.facebook.com/business/news/demystifying-creative-diversification) | Official page | Meta says so, and Meta sells the ads. |

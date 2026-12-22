@@ -16,7 +16,7 @@
     "ref": "Shulman, Markowitz, Rogers 2024, Science Advances", "url": "https://www.hks.harvard.edu/publications/reading-dies-complexity-online-news-consumers-prefer-simple-writing", "read": "abstract",
     "it": "I titoli scritti in modo semplice ricevono più clic.", "en": "Headlines written simply get more clicks.",
     "sample_it": "oltre 30.000 esperimenti", "sample_en": "over 30,000 experiments",
-    "limit_it": "Sono titoli di giornale e l'effetto è piccolo.", "limit_en": "News headlines, and the effect is small."
+    "limit_it": "Sono titoli di giornale, non annunci.", "limit_en": "News headlines, not ads."
   },
   "product_moment": {
     "ref": "Yang, Zhang, Zhang 2021, MIT Initiative on the Digital Economy", "url": "https://ide.mit.edu/wp-content/uploads/2021/07/Research-Brief_07-02-21.pdf", "read": "paper",
@@ -40,7 +40,7 @@
     "ref": "Burtch e altri 2025", "url": "https://arxiv.org/abs/2508.21251", "read": "paper",
     "it": "In una prova su Meta due annunci possono essere mostrati a persone diverse: controlla età e genere prima di scegliere.", "en": "In a Meta test two ads can reach different people: check age and gender before choosing.",
     "sample_it": "181.890 prove A/B su Meta", "sample_en": "181,890 A/B tests on Meta",
-    "limit_it": "Tre autori lavorano in Meta.", "limit_en": "Three authors work at Meta."
+    "limit_it": "Quattro autori su cinque lavorano in Meta, uno a tempo parziale.", "limit_en": "Four of the five authors work at Meta, one of them part-time."
   },
   "same_creative": {
     "ref": "Meta for Business, 16 dicembre 2025", "url": "https://www.facebook.com/business/news/demystifying-creative-diversification", "read": "official",

@@ -63,7 +63,7 @@ def clean(data: dict) -> tuple[dict, dict]:
         if val is None:
             errors[field] = "number"
         elif val < 0:
-            errors[field] = "positive"
+            errors[field] = "positive" if field in (*NEEDED[kind], "test_budget") else "negative"
         elif field.endswith("_pct") and field != "close_rate_pct" and val >= 100:
             errors[field] = "below_100"
         else:

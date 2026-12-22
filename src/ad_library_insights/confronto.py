@@ -116,7 +116,8 @@ LABELS = {
 }
 _ACTIONS = {"keep": "keep it: everyone in the group does it", "not_alone": "do not copy it alone: pair it with a reason to choose the brand",
             "weigh": "the others do it more: weigh whether it fits", "try": "worth a test"}
-_STATUS = {"more": "does it more", "less": "does it less", "common": "everyone does it", "free": "nobody does it"}
+_STATUS = {"more": "does it more", "less": "does it less", "common": "everyone does it", "free": "nobody does it",
+           "some": "differs only from some"}
 
 
 def markdown(report: dict) -> str:
@@ -126,7 +127,7 @@ def markdown(report: dict) -> str:
     lines = ["# Differences", "",
              f"{first['name']} against {', '.join(c['name'] for c in others)}. Recent ads, active and ended. {texts}.",
              "Counted by code. A difference is solid when it passes Fisher's exact test on families of texts, corrected for "
-             "all the traits checked, with a gap of 15 points or more and the same direction against every competitor. "
+             "all the traits checked, with a gap of 15 points or more, in the same direction, against every competitor. A row that differs only from some names them: the company resembles the others there. "
              "Rows without a reading are not differences: do not present them as such. No row proves that a trait sells."]
     partial = [c["name"] for c in report["companies"] if c["partial"]]
     if partial:
@@ -139,7 +140,7 @@ def markdown(report: dict) -> str:
             study = differenze.studies().get(row.get("study") or "")
             note = f"{study['en']} {study['sample_en']}. {study['limit_en']} ({study['ref']})" if study and row["status"] else ""
             out.append(f"| {LABELS[row['key']]} | " + " | ".join(cells)
-                       + f" | {_STATUS.get(row['status'], '')} | {_ACTIONS.get(row['action'], '')} | {note} |")
+                       + f" | {_STATUS.get(row['status'], '')}{': ' + ', '.join(names[i] for i in row['apart']) if row['status'] == 'some' else ''} | {_ACTIONS.get(row['action'], '')} | {note} |")
         return out
 
     lines += table(report["rows"], [c["name"] for c in report["companies"]])

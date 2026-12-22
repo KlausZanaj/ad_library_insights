@@ -83,6 +83,10 @@ def test_companies_drawn_from_the_same_source_rarely_differ():
     ("Solo fino a domenica", "deadline", True),
     ("Fino all'11 novembre trovi le etichette migliori", "deadline", True),
     ("Le nostre bottiglie in promo per 24 ore", "deadline", True),
+    ("Per sole 24 ore: spedizione inclusa", "deadline", True),
+    ("Dal 22 ottobre al 26 novembre, ricevi in regalo un calice", "deadline", True),
+    ("Questa settimana ricevi una bottiglia in omaggio", "deadline", True),
+    ("Il festival va dal 3 al 7 luglio", "deadline", False),
     ("La mostra è aperta fino al 31 maggio", "deadline", False),       # an exhibition, not an offer
     ("Dalle 18 alle 22 (o fino a esaurimento)", "deadline", False),
 ])
@@ -109,7 +113,10 @@ def test_a_real_difference_is_found_and_says_what_to_do():
 def test_one_rival_that_does_the_same_cancels_the_difference():
     many = lambda i: "Free trial" if i % 10 < 8 else ""        # noqa: E731
     found = D.analyze(page("Alfa", texts(30, 1, many)), [page("Beta", texts(90, 2)), page("Gamma", texts(20, 3, lambda i: "Free trial" if i % 10 < 9 else ""))])
-    assert not row(found, "offer")["solid"] and row(found, "offer")["status"] is None
+    offer = row(found, "offer")
+    assert not offer["solid"] and offer["status"] == "some" and offer["apart"] == [1]       # it differs from Beta only
+    close = D.analyze(page("Alfa", texts(40, 1, many)), [page("Beta", texts(90, 2)), page("Gamma", texts(40, 3, lambda i: "Free trial" if i % 10 < 7 else ""))])
+    assert row(close, "offer")["apart"] == [1] and not close["solid"]                       # 80% against 70% is not a difference
 
 
 def test_rewrites_of_one_script_count_as_one_choice():
