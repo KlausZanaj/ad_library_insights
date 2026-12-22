@@ -349,7 +349,8 @@ def save_project(product: str, market: str, price: float | None = None, product_
             be spent afterwards on the best ad.
         goal: optional, what they want to reach.
         main_problem: optional, e.g. high cost per purchase, too few creatives, low reach.
-        vat_pct: optional VAT percentage included in price.
+        vat_pct: VAT percentage included in price. When missing, the standard rate of the country is used:
+            ask for it when the product has a reduced rate, and send 0 when the price is without VAT.
         shipping_cost: optional per-order shipping cost.
         payment_fee_pct: optional payment gateway percentage fee.
         payment_fee_fixed: optional fixed payment fee per order.
@@ -538,6 +539,10 @@ def read_test(test_id: str = "", ads: list[dict] | None = None, csv_path: str = 
     stays under the most a result may cost, "best" the chance that it is the best of the group.
     The figures are stored and, after enough results, replace the general assumptions of
     plan_test with the user's own.
+
+    A CSV may hold other campaigns. When its names do not cover the planned ads, nothing is read: the
+    answer is error "choose" with the rows; call again with ads set to the rows that belong to the test.
+    A row with a spend and no results counts as missing: send 0 when there were none.
 
     Args:
         ads: rows like {"name": str, "spend": number, "results": number, "add_to_cart": number}.

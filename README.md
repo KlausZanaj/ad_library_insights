@@ -24,7 +24,7 @@ The Meta Ad Library shows every ad a company is running in one long list: the sa
 
 ## Install
 
-1. Install [Python 3.13](https://www.python.org/downloads/latest/python3.13/), the version the app is tested with on Windows; 3.10 is the oldest that works. In the Windows installer tick **Add python.exe to PATH**.
+1. Install [Python 3.13](https://www.python.org/downloads/release/python-31317/): the installers for Windows and macOS are at the bottom of that page. The app is tested with 3.13 on Windows; 3.10 is the oldest that works. In the Windows installer tick **Add python.exe to PATH**.
 2. [Download the ZIP](https://github.com/KlausZanaj/ad_library_insights/archive/refs/heads/main.zip) and extract it.
 3. Open the folder and double-click **`avvia.bat`** on Windows or **`start.command`** on macOS.
 
@@ -59,7 +59,7 @@ One row per idea instead of one per copy, with a rating from 0 to 100, days on a
   <img src="docs/images/level-1-ranking-light.png" alt="Ranking of six ads on air with verdict, rating, days, creatives, people reached in Italy and people per day. The first is five days old and still testing: rating 76, 34 creatives, 7,838,703 people reached. The second is scaling: rating 65, 22 days on air, 147,976 people per day.">
 </picture>
 
-**Scaling** means 14 to 89 days on air and in the top third by people per day; **testing** means too recent to tell. When an idea runs as several ads, up to three are read and added up: the real total can be higher, and one person can count more than once. In the first row 3 ads of 39 were read. Reach is never divided by fewer than 7 days. How rating, daily reach and verdict are worked out: [docs/methods.md](docs/methods.md#rating-from-0-to-100).
+**Scaling** means 14 to 89 days on air and in the top third by people per day; **testing** means under 30 days on air and not scaling: too early to tell. When an idea runs as several ads, up to three are read and added up: the real total can be higher, and one person can count more than once. In the first row 3 ads of 39 were read. Reach is never divided by fewer than 7 days. How rating, daily reach and verdict are worked out: [docs/methods.md](docs/methods.md#rating-from-0-to-100).
 
 For ads shown in the EU and the UK you also see who the company asked Meta to reach and who was reached: age, gender and places.
 
@@ -76,6 +76,8 @@ A discount means little if every competitor offers one. Choose up to four compet
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-2-dark.png">
   <img src="docs/images/level-2-light.png" alt="Comparison with two competitors. The company makes an offer in 26% of its texts, 37 of 140, the competitors in 68% and 76%. It uses pictures to swipe in 37%, the competitors in 0% and 5%. It uses video less than one competitor, with no clear difference from the other. Nobody quotes reviews or gives a guarantee.">
 </picture>
+
+About two thirds of the ads of Competitor A had been read, and the app says so below the table.
 
 ### 3. What should I test?
 
@@ -134,6 +136,7 @@ Setup by hand or from a terminal: [docs/connect.md](docs/connect.md). All tools 
 - **Spend and sales.** For commercial ads Meta publishes neither. An ad that has run for months is a clue that it pays, not proof.
 - **Reach and audience of every ad.** They are read for the 10, 20 or 50 most shown ideas. The rest has an estimated place and no audience.
 - **Reach outside the EU and the UK.** Meta does not publish it for commercial ads. There the ranking uses the order of Meta's list and says so.
+- **Offers and prices without mistakes.** The app recognises them by their wording and sometimes gets one wrong: the offer rule was right on 133 of 149 real ads picked at random, the price rule on 189 of 200 invented sentences. [How this was checked](docs/methods.md#level-2-differences).
 - **Why a difference exists.** The app says what a company does more often than others. Whether it works for you takes a test.
 - **Very large advertisers in full.** When a list is read only in part, the results say how much was read.
 - **Anything, for a while, if Meta changes the page.** The app opens the public page in an automated browser and reads it. When it cannot, it reports an error, never "0 ads".

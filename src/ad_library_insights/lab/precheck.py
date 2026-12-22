@@ -208,6 +208,8 @@ def format_markdown(report: dict, lang: str = "en") -> list[str]:
     """Bilingual Markdown bullets for ``project.md`` and the Level 3 brief."""
     lang = "it" if lang == "it" else "en"
     market = report["inputs"].get("market") or "—"
+    only_vat = report["has_real_costs"] and not any(
+        report["inputs"][key] for key in ("shipping_cost", "payment_fee_pct", "payment_fee_fixed", "return_rate_pct", "other_costs"))
     fee_pct = report["ad_fee_pct"]
     c1, c2, c3 = report["cpc_scenarios"]
     stop = report["stop_rule"]
@@ -252,6 +254,8 @@ def format_markdown(report: dict, lang: str = "en") -> list[str]:
                 "- Attenzione: IVA, spedizione, commissioni di pagamento e resi sono impostati a 0. "
                 "Inserisci i costi reali per evitare un margine gonfiato."
             )
+        elif only_vat:
+            lines.append("- Attenzione: spedizione, commissioni di pagamento e resi sono impostati a 0. Inseriscili per evitare un margine gonfiato.")
         lines += [
             f"- CPC massimo necessario per andare in pari: a 1% conv. <= {_fmt(c1['max_cpc'], lang)}, "
             f"a 2% conv. <= {_fmt(c2['max_cpc'], lang)} ({zone_labels[c2['zone']]}), "
@@ -284,6 +288,8 @@ def format_markdown(report: dict, lang: str = "en") -> list[str]:
             "- Warning: VAT, shipping, payment fees and returns are set to 0. "
             "Enter your real costs to avoid an inflated break-even."
         )
+    elif only_vat:
+        lines.append("- Warning: shipping, payment fees and returns are set to 0. Enter them to avoid an inflated break-even.")
     lines += [
         f"- Reverse breakeven max CPC: at 1% CVR <= {_fmt(c1['max_cpc'], lang)}, "
         f"at 2% CVR <= {_fmt(c2['max_cpc'], lang)} ({zone_labels[c2['zone']]}), "

@@ -12,7 +12,7 @@ from ad_library_insights import briefs, packs, server, service
 from test_company import PAGE_ID, Studio
 
 ROOT = Path(__file__).resolve().parents[1]
-CARD = {"product": "Standing desk", "price": 349.0, "product_cost": 120.0, "market": "DE",
+CARD = {"product": "Standing desk", "price": 349.0, "product_cost": 120.0, "market": "DE", "vat_pct": 0.0,
         "goal": "30 orders a day", "main_problem": "High cost per purchase"}
 TODAY = date(2026, 11, 13)
 

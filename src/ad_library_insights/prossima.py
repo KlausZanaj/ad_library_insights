@@ -46,14 +46,36 @@ def csv_rows(text: str) -> list[dict]:
         path = Path(folder) / "export.csv"
         path.write_text(text, encoding="utf-8")
         found = breakeven.load_ads_csv(path)
-    named = [row for row in found if (row["name"] or "").strip()]
-    return [{"name": row["name"], "spend": row["spend"], "results": row["purchases"],
-             "add_to_cart": row["add_to_cart"] or None} for row in named or found]
+    named, rows = [row for row in found if (row["name"] or "").strip()], {}
+    for number, row in enumerate(named or found, start=1):          # an ad in several ad sets, or day by day, is one ad
+        name = (row["name"] or "").strip() or str(number)
+        one = rows.setdefault(name, {"name": name, "spend": 0.0, "results": 0.0, "add_to_cart": None})
+        one["spend"], one["results"] = round(one["spend"] + row["spend"], 2), one["results"] + row["purchases"]
+        one["add_to_cart"] = (one["add_to_cart"] or 0) + row["add_to_cart"] or None
+    return list(rows.values())
+
+
+def _of_the_test(test: dict, rows: list[dict]) -> tuple[list[dict], bool]:
+    """The rows of a file that carry the name of a planned ad, and whether they are all there."""
+    def key(name) -> str:
+        return " ".join(str(name or "").split()).casefold()
+    planned = {key(ad.get("name")) for ad in [*(test.get("results") or []), *(test.get("left") or []), *(test.get("ideas") or [])]} - {""}
+    mine = [row for row in rows if key(row["name"]) in planned]
+    return mine, len(mine) >= int(test.get("ads") or 0)
 
 
 def finish(test_id: str, rows: list[dict] | None = None, csv: str = "", home: Path | None = None) -> dict:
     """Store the results of a test, read them and say what the next test starts from."""
-    if not csv:
+    if csv:
+        test = next((t for t in quaderno.load(home) if t["id"] == test_id), None)
+        rows = csv_rows(csv)
+        mine, complete = _of_the_test(test or {}, rows) if test else (rows, True)
+        if not complete:                                          # other campaigns in the file, or other names: ask, do not guess
+            names = {row["name"] for row in mine} or ({row["name"] for row in rows} if len(rows) <= int(test["ads"]) else set())
+            rows.sort(key=lambda row: (row["name"] not in names, -row["spend"]))
+            return {"ok": False, "error": "choose", "rows": [{**row, "planned": row["name"] in names} for row in rows[:200]]}
+        rows = mine
+    else:
         clean = []
         for number, row in enumerate(rows or [], start=1):
             given = {key: row.get(key) for key in ("spend", "results", "add_to_cart")}
@@ -65,7 +87,9 @@ def finish(test_id: str, rows: list[dict] | None = None, csv: str = "", home: Pa
                 return {"ok": False, "error": "spend", "row": number}
             clean.append({"name": row.get("name"), **figures})
         rows = clean
-    found = quaderno.record(test_id, csv_rows(csv) if csv else rows, home)
+    if not any(row.get("spend") and row.get("results") is not None for row in rows):
+        return {"ok": False, "error": "empty"}
+    found = quaderno.record(test_id, rows, home)
     return {"ok": True, **found, "learned": quaderno.learned(home)}
 
 

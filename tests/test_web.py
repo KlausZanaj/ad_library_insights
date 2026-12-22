@@ -11,7 +11,7 @@ from ad_library_insights import ai_runner, briefs, consumption, project, video
 from ad_library_insights.web.app import STATIC, create_app
 from test_company import PAGE_ID, Studio
 
-CARD = {"product": "Standing desk", "price": "349", "product_cost": "120", "market": "de",
+CARD = {"product": "Standing desk", "price": "349", "product_cost": "120", "market": "de", "vat_pct": "0",
         "goal": "30 orders a day", "main_problem": "High cost per purchase"}
 
 

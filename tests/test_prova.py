@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from ad_library_insights import project, prossima, quaderno
+from ad_library_insights import briefs, project, prossima, quaderno
 from ad_library_insights.lab import prova
 
 GYM = {"kind": "contact", "product": "Gym", "customer_value": 300, "close_rate_pct": 10, "market": "DE",
@@ -253,6 +253,51 @@ def test_csv_of_ads_manager_in_italian_without_the_totals_row():
     text = ("Nome dell'inserzione,Risultati,Importo speso (EUR)\nTrainer,5,\"75,00\"\nPrezzo,2,\"75,50\"\n,7,\"150,50\"\n")
     assert prossima.csv_rows(text) == [{"name": "Trainer", "spend": 75.0, "results": 5.0, "add_to_cart": None},
                                        {"name": "Prezzo", "spend": 75.5, "results": 2.0, "add_to_cart": None}]
+
+
+def test_a_file_with_other_campaigns_does_not_close_the_test(tmp_path):
+    names = [f"Idea {i}" for i in range(1, 5)]
+    test = prossima.start(GYM, [{"name": name} for name in names], home=tmp_path)["test"]
+    head = "Ad name,Results,Amount spent (EUR)\n"
+    other = "Retargeting,1,300\nBrand,9,400\nOld carousel,0,95\n"
+    asked = prossima.finish(test["id"], csv=head + "idea 1,6,95\nIdea 2,2,95\n" + other, home=tmp_path)
+    assert asked["ok"] is False and asked["error"] == "choose"
+    assert [row["name"] for row in asked["rows"] if row["planned"]] == ["idea 1", "Idea 2"] and len(asked["rows"]) == 5
+    assert quaderno.load(tmp_path)[0]["results"] == []                                          # nothing is read before the answer
+    found = prossima.finish(test["id"], [row for row in asked["rows"] if row["planned"]], home=tmp_path)
+    assert found["over"] is False and found["missing"] == test["ads"] - 2
+    every = head + "".join(f"{name},3,48\n{name},3,47\n" for name in names[:test["ads"]]) + other     # two ad sets for each ad
+    done = prossima.finish(test["id"], csv=every, home=tmp_path)
+    assert done["over"] and [row["spend"] for row in done["ads"]] == [95.0] * test["ads"] and "Brand" not in str(done["ads"])
+
+
+def test_a_spend_without_results_is_not_zero_results(tmp_path):
+    test = prossima.start(GYM, [{"name": f"Idea {i}"} for i in range(1, 5)], home=tmp_path)["test"]
+    rows = [{"name": f"Idea {i}", "spend": "95", "results": ""} for i in range(1, test["ads"] + 1)]
+    assert prossima.finish(test["id"], rows, home=tmp_path) == {"ok": False, "error": "empty"}
+    rows[0]["results"] = "4"
+    found = prossima.finish(test["id"], rows, home=tmp_path)
+    assert found["over"] is False and found["missing"] == test["ads"] - 1
+    assert found["test"]["left"][0] == {"name": "Idea 2", "spend": 95.0}                         # what was typed stays
+    extra = [*({"name": f"Idea {i}", "spend": "95", "results": "3"} for i in range(1, test["ads"])), {"name": "New", "spend": "95", "results": "2"},
+             {"name": f"Idea {test['ads']}", "spend": "", "results": ""}]
+    assert prossima.finish(test["id"], extra, home=tmp_path)["missing"] == 1                     # one more ad does not fill the gap
+
+
+def test_vat_of_the_country_counts_when_the_card_has_none():
+    shop = {"product": "Lamp", "price": 89.9, "product_cost": 38, "market": "IT"}
+    card, errors = project.clean(shop)
+    found = project.result_cost(card)
+    assert errors == {} and "vat_pct" not in card and found["vat_pct"] == 22 and found["max_cost"] == 34.65
+    assert round(found["price"] - sum(part["value"] for part in found["parts"]), 2) == found["max_cost"]
+    assert found["unsaid"] == ["shipping_cost", "payment_fee_pct", "return_rate_pct"]
+    assert project.result_cost(project.clean({**shop, "vat_pct": 0})[0])["max_cost"] == 50.39       # a price without VAT
+    assert project.result_cost(project.clean({**shop, "vat_pct": 10})[0])["max_cost"] == 42.45      # a reduced rate
+    full = project.result_cost(project.clean({**shop, "shipping_cost": 5, "payment_fee_pct": 2, "return_rate_pct": 10, "other_costs": 1})[0])
+    assert round(full["price"] - sum(part["value"] for part in full["parts"]), 2) == full["max_cost"] and full["unsaid"] == []
+    assert project.result_cost(project.clean({**shop, "market": "US"})[0])["vat_pct"] == 0
+    assert project.clean({**shop, "product_cost": 80})[1] == {"product_cost": "no_margin"}
+    assert "22 (standard rate" in briefs.project_section(card, "en")
 
 
 def test_a_damaged_notebook_is_empty_not_fatal(tmp_path):

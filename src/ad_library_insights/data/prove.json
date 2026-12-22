@@ -13,16 +13,16 @@
   "en": "Your offer with a real end date."
  },
  "reviews": {
-  "it": "La prima riga è la frase di un cliente vero.",
-  "en": "The first line is the sentence of a real customer."
+  "it": "Un annuncio in cui la prima riga è la frase di un cliente vero.",
+  "en": "An ad whose first line is the sentence of a real customer."
  },
  "guarantee": {
-  "it": "La prima riga dice che cosa succede se il cliente non è soddisfatto.",
-  "en": "The first line says what happens if the customer is not satisfied."
+  "it": "Un annuncio in cui la prima riga dice che cosa succede se il cliente non è soddisfatto.",
+  "en": "An ad whose first line says what happens if the customer is not satisfied."
  },
  "question": {
-  "it": "La prima riga è la domanda che i clienti ti fanno più spesso.",
-  "en": "The first line is the question customers ask you most often."
+  "it": "Un annuncio in cui la prima riga è la domanda che i clienti ti fanno più spesso.",
+  "en": "An ad whose first line is the question customers ask you most often."
  },
  "short": {
   "it": "Una sola idea, in 20 parole o meno.",
@@ -37,55 +37,55 @@
   "en": "Pictures to swipe, one reason to buy for each."
  },
  "button_buy": {
-  "it": "Il pulsante porta direttamente alla pagina d'acquisto.",
-  "en": "The button leads straight to the checkout page."
+  "it": "Un annuncio con il pulsante che porta direttamente alla pagina d'acquisto.",
+  "en": "An ad with a button that leads straight to the checkout page."
  },
  "button_contact": {
-  "it": "Chiede un messaggio invece di un acquisto, se rispondi in giornata.",
-  "en": "It asks for a message instead of a purchase, if you answer the same day."
+  "it": "Un annuncio che chiede un messaggio invece di un acquisto, se rispondi in giornata.",
+  "en": "An ad that asks for a message instead of a purchase, if you answer the same day."
  },
  "save_money": {
-  "it": "Dice in cifre quanto si risparmia.",
-  "en": "It says how much people save, in figures."
+  "it": "Un annuncio che dice in cifre quanto si risparmia.",
+  "en": "An ad that says how much people save, in figures."
  },
  "save_time": {
-  "it": "Dice quanto tempo si risparmia e in quale momento della giornata.",
-  "en": "It says how much time people save and at what moment of the day."
+  "it": "Un annuncio che dice quanto tempo si risparmia e in quale momento della giornata.",
+  "en": "An ad that says how much time people save and at what moment of the day."
  },
  "visible_result": {
-  "it": "Mostra il risultato e in quanto tempo arriva, se puoi dimostrarlo.",
-  "en": "It shows the result and how long it takes, if you can prove it."
+  "it": "Un annuncio che mostra il risultato e in quanto tempo arriva, se puoi dimostrarlo.",
+  "en": "An ad that shows the result and how long it takes, if you can prove it."
  },
  "feel_good": {
-  "it": "Racconta il momento in cui si usa il prodotto e come ci si sente.",
-  "en": "It describes the moment the product is used and how it feels."
+  "it": "Un annuncio che racconta il momento in cui si usa il prodotto e come ci si sente.",
+  "en": "An ad that describes the moment the product is used and how it feels."
  },
  "status": {
-  "it": "Mostra chi lo usa e in quale occasione, senza parlare di prezzo.",
-  "en": "It shows who uses it and on what occasion, without mentioning the price."
+  "it": "Un annuncio che mostra chi lo usa e in quale occasione, senza parlare di prezzo.",
+  "en": "An ad that shows who uses it and on what occasion, without mentioning the price."
  },
  "safety": {
-  "it": "Nomina la preoccupazione più comune dei clienti e dice come la risolvi.",
-  "en": "It names the customers' most common worry and says how you solve it."
+  "it": "Un annuncio che nomina la preoccupazione più comune dei clienti e dice come la risolvi.",
+  "en": "An ad that names the customers' most common worry and says how you solve it."
  },
  "people": {
-  "it": "Mostra la persona che segue il cliente e che cosa fa per lui.",
-  "en": "It shows the person who looks after the customer and what they do."
+  "it": "Un annuncio che mostra la persona che segue il cliente e che cosa fa per lui.",
+  "en": "An ad that shows the person who looks after the customer and what they do."
  },
  "belonging": {
-  "it": "Mostra i tuoi clienti insieme, non il prodotto da solo.",
-  "en": "It shows your customers together, not the product alone."
+  "it": "Un annuncio che mostra i tuoi clienti insieme, non il prodotto da solo.",
+  "en": "An ad that shows your customers together, not the product alone."
  },
  "range": {
-  "it": "Dice quante scelte offri e per chi è ciascuna.",
-  "en": "It says how many choices you offer and who each one is for."
+  "it": "Un annuncio che dice quante scelte offri e per chi è ciascuna.",
+  "en": "An ad that says how many choices you offer and who each one is for."
  },
  "novelty": {
-  "it": "La prima riga dice che cosa prima non c'era.",
-  "en": "The first line says what did not exist before."
+  "it": "Un annuncio in cui la prima riga dice che cosa prima non c'era.",
+  "en": "An ad whose first line says what did not exist before."
  },
  "ease": {
-  "it": "Mostra i passaggi per usarlo, uno per immagine.",
-  "en": "It shows the steps to use it, one per picture."
+  "it": "Un annuncio che mostra i passaggi per usarlo, uno per immagine.",
+  "en": "An ad that shows the steps to use it, one per picture."
  }
 }

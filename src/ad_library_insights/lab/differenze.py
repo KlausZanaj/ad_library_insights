@@ -27,6 +27,7 @@ import json
 import math
 import random
 import re
+import unicodedata
 from datetime import date, timedelta
 from functools import lru_cache
 from importlib import resources
@@ -149,7 +150,7 @@ def families(texts: list[dict]) -> list[int]:
 def traits(item: dict) -> dict[str, bool]:
     """Which traits one ad has. Words are looked up in five languages, the rest is structure."""
     patterns, _ = _patterns()
-    text = f"{item['body']}\n{item['headline']}".replace("’", "'")
+    text = unicodedata.normalize("NFKC", f"{item['body']}\n{item['headline']}").replace("’", "'")     # some write in mathematical letters
     body = item["body"]
     first = (copy_analysis.split_segments(body) or [""])[0]
     kind = copy_analysis.cta_kind(item["cta"])

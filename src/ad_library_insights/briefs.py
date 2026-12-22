@@ -179,6 +179,7 @@ _T = {
             "ad_fee_pct": "Meta ad fee (%)",
         },
         "numbers.title": "Numbers for the test",
+        "project.vat": " (standard rate of the country, not confirmed by the user)",
         "precheck.title": "Test before spending",
         "numbers.intro": "Computed by the app from the card, by arithmetic. Use them as they are. Amounts are "
                          "in the currency of the price on the card.",
@@ -360,6 +361,7 @@ _T = {
             "ad_fee_pct": "Maggiorazione Meta (%)",
         },
         "numbers.title": "Numeri per il test",
+        "project.vat": " (aliquota ordinaria del paese, non confermata dall'utente)",
         "precheck.title": "Prova prima di spendere",
         "numbers.intro": "Calcolati dall'app a partire dalla scheda, con semplice aritmetica. Usali così come "
                          "sono. Gli importi sono nella valuta del prezzo scritto nella scheda.",
@@ -485,7 +487,7 @@ def precheck_numbers(project: dict) -> dict:
     numbers = test_numbers(project)
     return precheck.analyze(
         price=project["price"], product_cost=project["product_cost"], market=project.get("market") or "",
-        **{field: project[field] for field in cards.OPTIONAL_COST_FIELDS if project.get(field) is not None},
+        **cards.costs(project),
         ideas=numbers.get("ideas") or 2, multiplier=prova.STOP_AT, test_budget=numbers["round_total"])
 
 
@@ -520,10 +522,11 @@ def project_section(project: dict, lang: str, result: dict | None = None, known:
     def shown(value):
         return _money(float(value), lang) if isinstance(value, (int, float)) else value
 
+    paid = {**cards.costs(project), **project} if product else project
     lines = [f"## {words['project.title']}",
              *[f"- {label}: {shown(project[key])}" for key, label in words["project"].items() if project.get(key) not in (None, "")],
-             *[f"- {label}: {shown(project[key])}" for key, label in words["project.opt"].items()
-               if project.get(key) is not None and (float(project[key]) > 0 or key == "ad_fee_pct")],
+             *[f"- {label}: {shown(paid[key])}" + (words["project.vat"] if key == "vat_pct" and key not in project else "")
+               for key, label in words["project.opt"].items() if paid.get(key) is not None and (float(paid[key]) > 0 or key == "ad_fee_pct")],
              "", f"## {words['numbers.title']}", words["numbers.intro"]]
     line = words["numbers"]
     kept = [words["numbers.margin.real"] if pc and pc["has_real_costs"] else line[f"value.{project.get('kind') or 'product'}"],

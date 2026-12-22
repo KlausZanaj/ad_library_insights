@@ -10,6 +10,7 @@ BASE_CARD = {
     "price": 349.0,
     "product_cost": 120.0,
     "market": "DE",
+    "vat_pct": 0.0,                 # written on the card; left empty, the country's rate counts
     "goal": "30 orders a day",
     "main_problem": "High cost per purchase",
 }
@@ -95,7 +96,7 @@ def test_analyze_rejects_invalid_and_negative_margin_inputs():
 
 def test_project_clean_preserves_backwards_compatibility_and_validates_optional_costs(tmp_path):
     plain, errors = project.clean(BASE_CARD)
-    assert errors == {} and set(plain) == set(project.FIELDS)
+    assert errors == {} and set(plain) == {*project.FIELDS, "vat_pct"}
 
     rich, errors = project.clean({
         **BASE_CARD,
@@ -113,7 +114,7 @@ def test_project_clean_preserves_backwards_compatibility_and_validates_optional_
     assert bad == {"vat_pct": "below_100", "shipping_cost": "negative", "return_rate_pct": "number"}
 
     _, wipeout = project.clean({**BASE_CARD, "shipping_cost": "250"})
-    assert wipeout == {"product_cost": "above_price"}
+    assert wipeout == {"product_cost": "no_margin"}
 
     for bad_num in ("nan", "inf", "-inf"):
         _, bad_res = project.clean({**BASE_CARD, "price": bad_num})

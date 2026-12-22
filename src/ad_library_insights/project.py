@@ -31,6 +31,15 @@ OPTIONAL_COST_FIELDS = (
 )
 
 
+# Standard VAT rates: https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm (July 2026),
+# https://www.gov.uk/vat-rates and the Swiss tax administration (December 2026). Used only when the card has none.
+VAT_STANDARD = {
+    "AT": 20.0, "BE": 21.0, "BG": 20.0, "CH": 8.1, "CY": 19.0, "CZ": 21.0, "DE": 19.0, "DK": 25.0, "EE": 24.0, "ES": 21.0,
+    "FI": 25.5, "FR": 20.0, "GB": 20.0, "GR": 24.0, "HR": 25.0, "HU": 27.0, "IE": 23.0, "IT": 22.0, "LT": 21.0, "LU": 17.0,
+    "LV": 21.0, "MT": 18.0, "NL": 21.0, "PL": 23.0, "PT": 23.0, "RO": 21.0, "SE": 25.0, "SI": 22.0, "SK": 23.0,
+}
+
+
 def _path(directory: Path | None = None) -> Path:
     return (Path(directory) if directory else home_dir()) / "project.json"
 
@@ -79,17 +88,39 @@ def clean(data: dict) -> tuple[dict, dict]:
             if most > 0 and (card.get("test_budget") or 0) > most * prova.TOO_BIG:
                 errors["test_budget"] = "too_big"
         except ValueError:
-            errors[NEEDED[kind][1]] = "above_price" if kind == "product" else "positive"
+            errors[NEEDED[kind][1]] = "no_margin" if kind == "product" else "positive"
     return card, errors
+
+
+def costs(card: dict) -> dict:
+    """The costs written on the card. Shop prices include VAT: without a rate, the country's standard one counts."""
+    found = {field: card[field] for field in OPTIONAL_COST_FIELDS if card.get(field) is not None}
+    return {"vat_pct": VAT_STANDARD.get(card.get("market") or "", 0.0), **found}
+
+
+def _parts(card: dict, most: dict) -> list[dict]:
+    """From the price to the most a sale may cost: what is taken away, one item at a time."""
+    given, price = costs(card), card["price"]
+    vat = price - price / (1 + given["vat_pct"] / 100)
+    items = {"vat": vat, "cost": card["product_cost"],
+             "back": (price - vat - card["product_cost"]) * given.get("return_rate_pct", 0) / 100,
+             "ship": given.get("shipping_cost", 0), "other": given.get("other_costs", 0),
+             "fees": price * given.get("payment_fee_pct", 0) / 100 + given.get("payment_fee_fixed", 0)}
+    found = [{"key": key, "value": round(value, 2)} for key, value in items.items() if round(value, 2)]
+    left = round(price - sum(item["value"] for item in found) - most["max_cost"], 2)
+    return [*found, {"key": "meta", "value": left}] if most["ad_fee_pct"] else found
 
 
 def result_cost(card: dict) -> dict:
     """The most one sale or contact may cost, from the card (``prova.max_cost``)."""
     kind = card.get("kind") or "product"
-    fields = (*NEEDED.get(kind, ()), *OPTIONAL_FIELDS.get(kind, ()),
-              *(OPTIONAL_COST_FIELDS if kind == "product" else ("ad_fee_pct",)))
-    return prova.max_cost(kind, market=card.get("market") or "",
-                          **{field: card[field] for field in fields if card.get(field) is not None})
+    fields = (*NEEDED.get(kind, ()), *OPTIONAL_FIELDS.get(kind, ()), "ad_fee_pct")
+    given = {field: card[field] for field in fields if card.get(field) is not None}
+    if kind != "product":
+        return prova.max_cost(kind, market=card.get("market") or "", **given)
+    most = prova.max_cost(kind, market=card.get("market") or "", **{**costs(card), **given})
+    return {**most, "price": card["price"], "vat_pct": costs(card)["vat_pct"], "parts": _parts(card, most),
+            "unsaid": [field for field in ("shipping_cost", "payment_fee_pct", "return_rate_pct") if card.get(field) is None]}
 
 
 def test_plan(card: dict, known: dict | None = None) -> dict:

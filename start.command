@@ -22,7 +22,7 @@ if [ ! -x "$VENV_PY" ]; then
 
   if [ -z "$SYS_PY" ]; then
     echo "Python 3.10 or newer was not found."
-    echo "Install Python 3.10+ from https://www.python.org/downloads/ and run start.command again."
+    echo "Install Python 3.13 from https://www.python.org/downloads/release/python-31317/ and run start.command again."
     exit 1
   fi
 

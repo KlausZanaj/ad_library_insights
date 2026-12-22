@@ -2458,8 +2458,8 @@ function diffSection(r) {
 
 /* ---------- level 3: the next test ---------- */
 /* The figures come from the program (lab/prova.py): nothing is computed here. */
-const TP_FIELDS = { product: ['price', 'product_cost'], contact: ['customer_value', 'close_rate_pct'], subscription: ['monthly_margin', 'months', 'close_rate_pct'] };
-const TP_COSTS = ['vat_pct', 'shipping_cost', 'payment_fee_pct', 'payment_fee_fixed', 'return_rate_pct', 'other_costs'];
+const TP_FIELDS = { product: ['price', 'vat_pct', 'product_cost', 'shipping_cost'], contact: ['customer_value', 'close_rate_pct'], subscription: ['monthly_margin', 'months', 'close_rate_pct'] };
+const TP_COSTS = ['payment_fee_pct', 'payment_fee_fixed', 'return_rate_pct', 'other_costs'];
 const TP_MONEY = ['test_budget', 'make_cost', 'follow'];
 const TP = () => S.tp || (S.tp = { card: { kind: 'product', market: homeMarket(), ...(S.project || {}) }, seen: null, seq: 0, book: null, open: null, rows: [], read: null, error: null, note: null, names: {} });
 const tpMoney = (value) => { const cents = value % 1 ? 2 : 0, s = Number(value).toLocaleString(S.lang, { minimumFractionDigits: cents, maximumFractionDigits: cents, useGrouping: 'always' }); return !_EUR_MARKETS.has(String(TP().card.market || '').toUpperCase()) ? s : S.lang === 'it' ? `${s}\u00a0€` : `€${s}`; };
@@ -2470,12 +2470,16 @@ async function tpPreview() {
   try { const got = await api('/api/tests/plan', { method: 'POST', body: { card: p.card } }); if (p.seq !== seq) return; p.seen = got.ok || !p.last ? got : { ...p.last, read: got.read, errors: got.errors, old: true }; if (got.ok) p.last = got; } catch { return; }
   const el = $('#tp-sheet');
   if (el) el.innerHTML = tpSheet();
-  document.querySelectorAll('[data-tp-say]').forEach((node) => {
-    const name = node.dataset.tpSay, given = String(p.card[name] ?? '').trim(), got = (p.seen.read || {})[name], used = name === 'test_budget' ? 'budget' : name;
-    node.textContent = given ? (got != null && (got >= 1000 || given.includes('.')) ? t('tp.say', { value: tpMoney(got) }) : '') : p.seen.plan && !p.seen.old && TP_MONEY.includes(name) ? t('tp.say.none', { value: tpMoney(p.seen.plan[used]) }) : '';
-  });
-  document.querySelectorAll('[data-tp-err]').forEach((node) => { const code = (p.seen.errors || {})[node.dataset.tpErr], given = String(p.card[node.dataset.tpErr] ?? '').trim(); node.textContent = code && (given || p.seen.old) ? t(`proj.err.${code}`) : ''; });
+  document.querySelectorAll('[data-tp-say]').forEach((node) => { node.textContent = tpSay(node.dataset.tpSay); });
+  document.querySelectorAll('[data-tp-err]').forEach((node) => { node.textContent = tpErr(node.dataset.tpErr); });
 }
+/* Under each field: how the figure was read, or what the app uses when it is empty. */
+function tpSay(name) {
+  const p = TP(), seen = p.seen || {}, given = String(p.card[name] ?? '').trim(), got = (seen.read || {})[name], used = name === 'test_budget' ? 'budget' : name;
+  if (name === 'vat_pct') return given || !seen.ok ? '' : t(seen.cost.vat_pct ? 'tp.vat' : 'tp.vat.0', { n: num(seen.cost.vat_pct) });
+  return given ? (got != null && (got >= 1000 || given.includes('.')) ? t('tp.say', { value: tpMoney(got) }) : '') : seen.plan && !seen.old && TP_MONEY.includes(name) ? t('tp.say.none', { value: tpMoney(seen.plan[used]) }) : '';
+}
+const tpErr = (name) => { const p = TP(), seen = p.seen || {}, code = (seen.errors || {})[name]; return code && (String(p.card[name] ?? '').trim() || seen.old) ? t(`proj.err.${code}`) : ''; };
 async function tpBook() { const p = TP(); try { p.book = await api('/api/tests'); } catch { p.book = { tests: [] }; } tpDraw(); }
 function tpInput(el) { const p = TP(); p.card[el.dataset.tp] = el.value; p.note = null; clearTimeout(tpTimer); tpTimer = setTimeout(tpPreview, 350); }
 const tpDraw = () => { if (S.overlay && S.overlay.type === 'test') renderOverlay(); else renderResults(); };
@@ -2488,9 +2492,9 @@ const tpIdeas = (n) => Array.from({ length: n }, (_, i) => {
 const tpDots = (loss) => `<div class="tp-dots" aria-hidden="true">${Array.from({ length: 100 }, (_, i) => `<i${i < Math.round(loss * 100) ? ' class="lost"' : ''}></i>`).join('')}</div>`;
 function tpSheet() {
   const p = TP(), seen = p.seen;
-  if (!seen || !seen.ok) return `<p class="tp-empty">${esc(t('tp.fill'))}</p>`;
+  if (!seen || !seen.ok) return `<p class="tp-empty">${esc(t(Object.keys((seen || {}).errors || {}).some(tpErr) ? 'tp.fix' : 'tp.fill'))}</p>`;
   const { plan, cost } = seen, fact = (label, value, more) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd><p>${esc(more)}</p></div>`;
-  const most = fact(t('tp.max', { one: tpResult(cost, 'one') }), tpMoney(cost.max_cost), t('tp.max.x') + (cost.ad_fee_pct ? ` ${t('tp.fee', { n: num(cost.ad_fee_pct) })}` : ''));
+  const most = fact(t('tp.max', { one: tpResult(cost, 'one') }), tpMoney(cost.max_cost), t('tp.max.x') + (cost.parts ? ` ${tpMoney(cost.price)}${cost.parts.map((x) => ` − ${tpMoney(x.value)} ${t(`tp.p.${x.key}`)}`).join('')} = ${tpMoney(cost.max_cost)}.${cost.unsaid.length ? ` ${t('tp.unsaid')}` : ''}` : cost.ad_fee_pct ? ` ${t('tp.fee', { n: num(cost.ad_fee_pct) })}` : ''));
   if (!plan.enough) return `<h3>${esc(t('tp.small'))}</h3><p>${esc(t('tp.small.x', { min: tpMoney(plan.minimum) }))}</p><dl class="tp-facts">${most}</dl>`;
   const own = plan.assumptions.own_data;
   const what = tpResult(cost, plan.needs === 1 ? 'one' : 'many'), needs = plan.needs === 1 ? what : `${num(plan.needs)} ${what}`, big = t('tp.big', { n: num(plan.ads), each: tpMoney(plan.per_ad) });
@@ -2507,7 +2511,7 @@ function tpSheet() {
 }
 function tpForm() {
   const p = TP(), card = p.card;
-  const field = (name) => `<label class="tp-field"><span>${esc(t(`tp.f.${name}`))}</span>${name === 'market' ? `<select data-tp="market">${countryOptions(card.market || homeMarket())}</select>` : `<input type="text" ${name === 'product' ? '' : 'inputmode="decimal"'} data-tp="${name}" value="${esc(card[name] ?? '')}" autocomplete="off">`}<em data-tp-err="${name}"></em>${/^(product|market|months)$|_pct$/.test(name) ? '' : `<small class="tp-say" data-tp-say="${name}"></small>`}${hasT(`tp.f.${name}.x`) ? `<small>${esc(t(`tp.f.${name}.x`))}</small>` : ''}</label>`;
+  const field = (name) => `<label class="tp-field"><span>${esc(t(`tp.f.${name}`))}</span>${name === 'market' ? `<select data-tp="market">${countryOptions(card.market || homeMarket())}</select>` : `<input type="text" ${name === 'product' ? '' : 'inputmode="decimal"'} data-tp="${name}" value="${esc(card[name] ?? '')}" autocomplete="off">`}<em data-tp-err="${name}">${esc(tpErr(name))}</em>${/^(product|market|months)$|(rate|fee)_pct$/.test(name) ? '' : `<small class="tp-say" data-tp-say="${name}">${esc(tpSay(name))}</small>`}${hasT(`tp.f.${name}.x`) ? `<small>${esc(t(`tp.f.${name}.x`))}</small>` : ''}</label>`;
   return `<form class="tp-form" onsubmit="return false"><fieldset><legend>${esc(t('tp.kind'))}</legend><div class="tp-kinds">${Object.keys(TP_FIELDS).map((k) => `<label><input type="radio" name="tp-kind" data-tp-kind="${k}" ${card.kind === k ? 'checked' : ''}><span>${esc(t(`tp.kind.${k}`))}</span></label>`).join('')}</div></fieldset>
     ${field('product')}<div class="tp-two">${TP_FIELDS[card.kind].map(field).join('')}</div>
     ${card.kind === 'product' ? `<details class="tp-costs" ${TP_COSTS.some((k) => String(card[k] ?? '').trim()) ? 'open' : ''}><summary>${esc(t('tp.costs'))}</summary><div class="tp-two">${TP_COSTS.map(field).join('')}</div></details>` : ''}
@@ -2523,6 +2527,8 @@ function tpTests() {
 }
 function tpResults(test) {
   const p = TP(), shop = test.result === 'sale' || test.kind === 'product', cols = ['name', 'spend', 'results', ...(shop ? ['add_to_cart'] : [])];
+  if (p.file) return `<div class="tp-enter"><h4>${esc(t('tp.pick', { n: num(test.ads) }))}</h4><div class="df-picks">${p.file.map((row, i) => `<label class="df-pick"><input type="checkbox" data-tp-file="${i}" ${row.planned ? 'checked' : ''}><span>${esc(row.name)}</span><small>${esc(tpMoney(row.spend))}</small></label>`).join('')}</div>
+    <div class="ai-actions"><button type="button" class="btn" data-action="tp-picked" data-value="${esc(test.id)}">${esc(t('tp.picked'))}</button></div></div>`;
   return `<div class="tp-enter"><table><thead><tr>${cols.map((c) => `<th>${esc(t(`tp.c.${c === 'results' ? (shop ? 'sales' : 'results') : c}`))}</th>`).join('')}</tr></thead><tbody>${p.rows.map((row, i) => `<tr>${cols.map((c) => `<td><input type="text" ${c === 'name' ? '' : 'inputmode="decimal"'} data-tp-row="${i}" data-part="${c}" value="${esc(row[c] ?? '')}" aria-label="${esc(t(`tp.c.${c}`))} ${i + 1}"></td>`).join('')}</tr>`).join('')}</tbody></table>
     <div class="ai-actions"><button type="button" class="btn" data-action="tp-read" data-value="${esc(test.id)}">${esc(t('tp.read'))}</button><button type="button" class="linklike" data-action="tp-more">${esc(t('tp.more'))}</button><label class="linklike tp-file">${esc(t('tp.csv'))}<input type="file" accept=".csv,text/csv" data-tp-csv="${esc(test.id)}"></label></div>
     ${p.error ? `<p class="notice err" role="alert">${esc(t(...p.error))}</p>` : ''}</div>`;
@@ -2560,8 +2566,8 @@ async function tpSave() {
 const tpFocus = (selector) => { const el = $(selector); if (el) el.focus({ preventScroll: true }); };
 function tpOpen(id) {
   const p = TP(), test = p.book.tests.find((x) => x.id === id);
-  p.error = null; p.open = p.open === id ? null : id;
-  p.rows = test.results.length ? [...test.results, ...(test.left || [])].map((x) => ({ ...x })) : Array.from({ length: test.ads }, (_, i) => ({ name: (test.ideas[i] || {}).name || t('tp.ad', { n: i + 1 }) }));
+  p.error = p.file = null; p.open = p.open === id ? null : id;
+  p.rows = test.results.length ? [...test.results, ...(test.left || [])].map((x, i) => ({ ...x, name: x.name || t('tp.ad', { n: i + 1 }) })) : Array.from({ length: test.ads }, (_, i) => ({ name: (test.ideas[i] || {}).name || t('tp.ad', { n: i + 1 }) }));
   tpDraw();
   tpFocus(p.open ? '[data-tp-row="0"][data-part="spend"]' : `#tp-${id} [data-action="tp-open"]`);
 }
@@ -2569,10 +2575,11 @@ async function tpRead(id, csv = '') {
   const p = TP();
   try {
     const got = await api(`/api/tests/${id}/results`, { method: 'POST', body: csv ? { csv } : { rows: p.rows.map(({ name, spend, results, add_to_cart }) => ({ name, spend, results, add_to_cart })) } });        // the program reads the figures as they were typed
-    if (got.ok === false) p.error = [`tp.err.${got.error}`, { n: got.row }]; else { p.open = null; p.error = null; }
+    p.file = got.error === 'choose' ? got.rows : null;
+    if (p.file) p.error = null; else if (got.ok === false) p.error = [`tp.err.${got.error}`, { n: got.row }]; else { p.open = null; p.error = null; }
   } catch { p.error = [csv ? 'tp.err.csv' : 'tp.err.rows']; }
   await tpBook(); tpPreview();
-  tpFocus(p.error ? '[data-action="tp-read"]' : `#tp-${id} .tp-next`);
+  tpFocus(p.file ? '[data-tp-file="0"]' : p.error ? '[data-action="tp-read"]' : `#tp-${id} .tp-next`);
 }
 function testSection() {
   const p = TP();
@@ -3620,7 +3627,7 @@ const ACTIONS = {
     const again = document.activeElement === document.body && $(`[data-action="df-idea"][data-value="${value}"]`);
     if (again) again.focus({ preventScroll: true });
   },
-  'tp-save': tpSave, 'tp-open': tpOpen, 'tp-read'(value) { tpRead(value); }, 'tp-more'() { TP().rows.push({}); tpDraw(); }, brief() { makeBrief(); },
+  'tp-save': tpSave, 'tp-open': tpOpen, 'tp-read'(value) { tpRead(value); }, 'tp-picked'(id) { const p = TP(), on = p.file.filter((_, i) => $(`[data-tp-file="${i}"]`).checked); if (on.length) { p.rows = on; tpRead(id); } }, 'tp-more'() { TP().rows.push({}); tpDraw(); }, brief() { makeBrief(); },
   'brief-ads'(value) { makeBrief({ ads: Number(value) }); },
   'choose-page'(value) {
     const match = S.pages && (S.pages.pages || []).find((p) => p.page_id === value);
