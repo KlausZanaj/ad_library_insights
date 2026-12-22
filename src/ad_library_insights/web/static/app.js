@@ -38,7 +38,7 @@ const S = {
   history: null, news: null, sort: 'score', filter: 'all', tableQuery: '',
   tab: 'overview', adsView: 'table', stratLevel: 'analysis', stratNeedProject: false,
   seismoWeek: null, archFocus: 'copy', aud: null,
-  searchExpandedManual: false, home: false, opts: false, pick: false, look: store.get('look', 'lines') === 'float' ? 'float' : 'lines', wayOpen: null, wayHint: false, mcpSent: false,
+  searchExpandedManual: false, home: false, opts: false, pick: false, deepTimes: {}, still: false, wayOpen: null, wayHint: false, mcpSent: false,
   aiJob: null, aiElapsed: 0, aiCopied: false, videoInspect: {},
   durataWindow: 90, durataBusy: false, durataError: false, durataCancelSeq: 0, durataElapsed: 0,
   searchSeq: 0, aiSeq: 0, newsSeq: 0, estSeq: 0,
@@ -77,7 +77,7 @@ function ageRange(low, high) {
 function named(type, code) {
   try { return new Intl.DisplayNames([S.lang], { type }).of(code) || code; } catch { return code; }
 }
-const region = (code) => (code ? named('region', code) : '');
+const region = (code) => (code === 'EU' ? t('country.eu') : code ? named('region', code) : '');
 
 /* The library names places in English; show countries in the language of the page. */
 const ISO = ('AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ '
@@ -345,21 +345,24 @@ function renderTop() {
     langEl.setAttribute('aria-label', t('lang.label'));
     langEl.innerHTML = toggle('lang', ['it', 'en'], S.lang, (v) => v.toUpperCase());
   }
-  const look = $('#look');
-  if (look) { look.setAttribute('aria-label', t('look.label')); look.innerHTML = toggle('look', ['lines', 'float'], S.look, (v) => t(`look.${v}`)); }
-  $('#theme').setAttribute('aria-label', t('theme.label'));
-  $('#theme').innerHTML = toggle('theme', ['light', 'dark'], S.theme, (v) => t(`theme.${v}`));
+  const sky = $('#theme .sky') || $('#theme').appendChild(document.createElement('button'));
+  if (!sky.className) { sky.type = 'button'; sky.className = 'sky'; sky.dataset.action = 'theme'; sky.setAttribute('role', 'switch'); sky.innerHTML = '<svg viewBox="0 0 64 32" aria-hidden="true"><g class="stars"><circle cx="13" cy="9" r="1.3"/><circle cx="22" cy="18" r="1.7"/><circle cx="11" cy="22" r="1"/><circle cx="30" cy="8" r="1"/></g><path class="cloud" d="M37 25a5 5 0 0 1 1-9.900 7 7 0 0 1 13-1.500 6 6 0 0 1 3 11.400z"/></svg><i></i>'; }
+  sky.setAttribute('aria-label', t('theme.night')); sky.title = t(`theme.${S.theme}`);
+  sky.setAttribute('aria-checked', S.theme === 'dark'); sky.dataset.value = S.theme === 'dark' ? 'light' : 'dark';
 }
 
 /* ---------- search band ---------- */
 /* Meta publishes audience and reach for ads delivered in these countries. */
 const WITH_REACH = 'AT BE BG CY CZ DE DK EE ES FI FR GB GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK'.split(' ');
 const NO_ONE = 'AQ BV GS HM IO TF UM'.split(' ');
-function countryOptions(selected) {
+function countryOptions(selected, area = false) {
   const rows = (codes) => codes.map((code) => [region(code), code]).sort((a, b) => a[0].localeCompare(b[0], S.lang))
     .map(([name, code]) => `<option value="${code}"${code === selected ? ' selected' : ''}>${esc(name)}</option>`).join('');
-  return `<optgroup label="${esc(t('country.reach'))}">${rows(WITH_REACH)}</optgroup><optgroup label="${esc(t('country.rest'))}">${rows(ISO.filter((code) => !WITH_REACH.includes(code) && !NO_ONE.includes(code)))}</optgroup>`;
+  const whole = area ? `<optgroup label="${esc(t('country.area'))}"><option value="EU"${selected === 'EU' ? ' selected' : ''}>${esc(t('country.eu'))}</option></optgroup>` : '';
+  return `${whole}<optgroup label="${esc(t('country.reach'))}">${rows(WITH_REACH)}</optgroup><optgroup label="${esc(t('country.rest'))}">${rows(ISO.filter((code) => !WITH_REACH.includes(code) && !NO_ONE.includes(code)))}</optgroup>`;
 }
+/* A product is sold in one country: an area is not a market. */
+const homeMarket = () => (S.country === 'EU' ? 'IT' : S.country);
 function hasModeResult(mode = S.mode) {
   if (!S.result || S.resultMode !== mode) return false;
   return mode === 'compare' ? Boolean(S.result.comparison) : Boolean((S.result.ads || []).length);
@@ -392,6 +395,7 @@ const onStage = () => ['company', 'keyword', 'compare'].includes(S.mode) && (cho
 const CALM = window.matchMedia('(prefers-reduced-motion: reduce)');
 const SETTLE = 'cubic-bezier(.22, 1, .36, 1)', TRAVEL = 'cubic-bezier(.77, 0, .175, 1)';
 let wallAds = null;                          // null until the saved ads are read; [] when there are none
+let stageDots = [];                          // where the dots of the drawing were when the search started
 let askFrom = null;                          // where the typed name was when the search started
 /* Before the first search: drawn products, never real brands and never a figure. */
 const WALL_ART = ['<circle cx="29" cy="52" r="19"/><circle cx="71" cy="52" r="19"/><path class="l" d="M46 47q4-5 8 0M11 46 4 40M89 46l7-6"/>',
@@ -405,10 +409,12 @@ const WALL_ART = ['<circle cx="29" cy="52" r="19"/><circle cx="71" cy="52" r="19
   '<path d="M26 12h11v34h31q7 0 7 8v12H26z"/><path class="l" d="M31 66v24M70 66v24"/>'];
 const WALL_INK = [['#1f4bd8', '#ffd2dd', '#f2688f'], ['#f7c948', '#17324d', '#e4572e'], ['#f3ece2', '#b5452c', '#17324d'], ['#0f5c4d', '#f7dfae', '#ef8354'],
   ['#ee7a5b', '#fff1e0', '#4b1d3f'], ['#bfd7ea', '#0b3954', '#ff6663'], ['#4b1d3f', '#f6b8c8', '#f7c948'], ['#e8e4f3', '#4338a8', '#f2688f']];
-const wallDrawing = (i) => {
-  const [ground, ink, mark] = WALL_INK[i * 5 % 8];
-  return `<svg viewBox="-28 -28 156 156" preserveAspectRatio="xMidYMid slice" style="background:${ground};--i:${ink};--m:${mark}">${WALL_ART[(i * 4 + (i >> 3)) % 9]}</svg>`;
+const wallDrawing = (i, at = '') => {
+  const [ground, ink, mark] = WALL_INK[i * 5 % 8], art = WALL_ART[(i * 4 + (i >> 3)) % 9];
+  return at ? `<svg ${at} viewBox="-28 -28 156 156" fill="${ink}"><rect x="-28" y="-28" width="156" height="156" rx="20" fill="${ground}"/>${art.replaceAll('class="b"', `fill="${mark}"`).replaceAll('class="l"', `fill="none" stroke="${mark}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"`)}</svg>`
+    : `<svg viewBox="-28 -28 156 156" preserveAspectRatio="xMidYMid slice" style="background:${ground};--i:${ink};--m:${mark}">${art}</svg>`;
 };
+/* web only */
 /* Places on a grid of cols x rows with a clear block for the panel: the longest-running ads take 3x3, then 2x2, then one cell. */
 function wallPlan(cols, rows, hole, n) {
   const taken = new Uint8Array(cols * rows), out = [];
@@ -433,91 +439,79 @@ function wallPlan(cols, rows, hole, n) {
   small.sort((a, b) => (a.x * 37 + a.y * 53) % 41 - (b.x * 37 + b.y * 53) % 41);
   return out.concat(small).slice(0, n);
 }
-/* Lines: one per ad, as tall as the days it ran. The order is scattered, the heights are the data. */
-function linePlan(width, height) {
-  const n = wallAds.length, side = width < 640 ? 10 : 28, room = Math.floor((width - side * 2) / (width < 640 ? 8 : 13));
-  const count = n ? Math.min(n, room) : room, pitch = Math.min(26, (width - side * 2) / count), zone = Math.round(Math.max(96, Math.min(height * .27, 240)));
-  const start = (width - pitch * count) / 2, most = n ? Math.max(1, wallAds[0].days) : 1;
-  const slots = Array.from({ length: count }, (_, i) => i).sort((a, b) => scatter(a) - scatter(b));
-  return Array.from({ length: count }, (_, i) => {
-    const slot = slots[i];
-    const tall = n ? Math.max(3, zone * wallAds[i].days / most) : zone * (.2 + .13 * Math.sin(slot / 5.3) + .09 * Math.sin(slot / 2.1 + 1));
-    return { x: start + slot * pitch, y: height - zone, w: pitch, h: zone, tall, slot, zone };
-  });
-}
-const scatter = (i) => { const v = Math.sin(i * 127.1 + 31.7) * 43758.5453, w = .47 + i * .618034 + (v - Math.floor(v)) * .16; return w - Math.floor(w); };
-/* web only */
-/* Gallery: few ads around the field, the longest-running ones larger. Centre x, centre y in percent, size in percent of the short side. */
-const FLOAT_WIDE = [[91, 60, 27], [8, 32, 25], [20, 80, 19], [79, 20, 18], [80, 86, 15], [25, 13, 14.5], [5, 74, 14], [95, 16, 13.5], [38, 89, 13], [62, 88, 12.5], [44, 8, 11], [62, 9, 10.5]];
-const FLOAT_MID = [[92, 15, 17], [8, 88, 16.5], [8, 16, 16], [92, 87, 15], [35, 7, 12], [64, 94, 12], [64, 7, 11.5], [36, 94, 11]];
-const FLOAT_TALL = [[14, 9, 30], [84, 95, 30], [82, 8, 25], [18, 94, 24], [50, 4, 20], [51, 98, 20]];
-function floatPlan(width, height) {
-  const small = width < 900, unit = Math.min(width, height) / 100;
-  return (small ? FLOAT_TALL : width < 1240 || height < 740 ? FLOAT_MID : FLOAT_WIDE).map(([x, y, k], i) => ({ x: x * width / 100 - k * unit / 2, y: y * height / 100 - k * unit / 2, w: k * unit, h: k * unit, slot: i, deep: k }));
-}
 /* end web only */
 function renderWall() {
-  const box = $('#wall'), on = onStage(), busy = hasModeJob() || hasModeBusy();
-  document.body.classList.toggle('stage', on);
-  const panel = on && (busy && !choosing() ? $('.live-stepper') : $('#search .home'));
-  if (!panel || !wallAds) { box.innerHTML = ''; box.dataset.plan = ''; box.dataset.scene = ''; document.body.dataset.scene = ''; peek(); return; }
-  const scene = busy && !choosing() ? 'wall' : IS_MCP_APP ? 'lines' : S.look, before = box.dataset.scene;
+  const box = $('#wall'), on = onStage(), busy = (hasModeJob() || hasModeBusy()) && !choosing();
+  document.body.classList.toggle('stage', on); document.body.classList.toggle('low', window.innerHeight < 780);
+  const panel = on && (busy ? $('.live-stepper') : $('#search .home'));
+  const scene = !panel || !wallAds ? '' : busy ? 'wall' : 'dots';
   document.body.dataset.scene = scene;
+  if (scene !== 'wall') { box.innerHTML = ''; box.dataset.plan = ''; }
+  if (!scene) { peek(); stageMotion(0, 0); return; }
   const top = $('.topbar').offsetHeight, width = document.documentElement.clientWidth, room = window.innerHeight - top;
-  let plan, height = room;
-  if (scene === 'wall') {
-    const cols = width < 640 ? 6 : width < 1000 ? 10 : 16, cell = width / cols, wide = cols === 16 ? 10 : cols === 10 ? 8 : 6;
-    panel.style.width = `${cell * wide}px`;
-    const need = Math.ceil((panel.offsetHeight + 8) / (cell * .94)), rows = Math.max(need + (cols === 6 ? 4 : 2), Math.round(room / cell)), tall = Math.max(cell * .94, room / rows);
-    const hole = { x: (cols - wide) / 2, y: Math.floor((rows - need) / 2), w: wide, h: need };
-    height = tall * rows;
-    panel.style.top = `${top + tall * hole.y + (tall * need - panel.offsetHeight) / 2}px`;
-    plan = wallPlan(cols, rows, hole, wallAds.length || 999).map(({ x, y, k }, i) => ({ x: x * cell, y: y * tall, w: k * cell, h: k * tall, slot: i }));
-  } else {
-    const foot = scene === 'lines' ? Math.max(96, Math.min(room * .27, 240)) + 34 : width < 900 ? 150 : width < 1240 || room < 740 ? 90 : 30, head = scene === 'float' && (width < 1240 || room < 740) ? (width < 900 ? 150 : 96) : 18;
-    height = Math.max(room, panel.offsetHeight + foot + head);
-    document.body.style.setProperty('--ask', `${top + head + Math.max(0, (height - foot - head - panel.offsetHeight) * (scene === 'lines' ? .56 : .5))}px`);
-    plan = scene === 'lines' ? linePlan(width, height) : floatPlan(width, height);
+  if (scene === 'dots') {
+    const low = width < 640 ? 170 : 150, foot = Math.max(low, Math.min(room - panel.offsetHeight - 30, room * .36, 330)), height = Math.max(room, panel.offsetHeight + foot + 16);
+    document.body.style.setProperty('--ask', `${top + 8 + Math.max(0, (height - foot - 16 - panel.offsetHeight) * .5)}px`);
+    document.body.style.setProperty('--stage', `${height}px`);
+    if (!document.body.dataset.seen) { document.body.dataset.seen = 1; document.body.classList.add('opening'); setTimeout(() => document.body.classList.remove('opening'), 1200); }
+    stageMotion(top + height - foot, foot);
+    return wallLight();
   }
+  if (IS_MCP_APP) { panel.style.top = `${top + 60}px`; return; }
+/* web only */
+  const cols = width < 640 ? 6 : width < 1000 ? 10 : 16, cell = width / cols, wide = cols === 16 ? 10 : cols === 10 ? 8 : 6;
+  panel.style.width = `${cell * wide}px`;
+  const need = Math.ceil((panel.offsetHeight + 8) / (cell * .94)), rows = Math.max(need + (cols === 6 ? 4 : 2), Math.round(room / cell)), tall = Math.max(cell * .94, room / rows);
+  const hole = { x: (cols - wide) / 2, y: Math.floor((rows - need) / 2), w: wide, h: need }, height = tall * rows;
+  panel.style.top = `${top + tall * hole.y + (tall * need - panel.offsetHeight) / 2}px`;
   document.body.style.setProperty('--stage', `${height}px`);
-  const key = [scene, Math.round(width), Math.round(height), plan.length, S.lang].join();
+  const plan = wallPlan(cols, rows, hole, wallAds.length || 999).map(({ x, y, k }) => ({ x: x * cell, y: y * tall, w: k * cell, h: k * tall }));
+  const key = [Math.round(width), Math.round(height), plan.length, S.lang].join();
   if (box.dataset.plan === key) return wallLight();
-  const from = new Map();
-  if (before && before !== scene && !CALM.matches) [...box.children].forEach((el) => { if (el.dataset.value) from.set(el.dataset.value, (el.firstElementChild || el).getBoundingClientRect()); });
-  const first = !box.dataset.seen;
-  box.dataset.plan = key; box.dataset.scene = scene; box.dataset.seen = 1; box.style.top = `${top}px`; box.className = scene;
-  if (first) { document.body.classList.add('opening'); setTimeout(() => document.body.classList.remove('opening'), 1200); }
-  peek();
-  box.innerHTML = plan.map((p, i) => {
-    const ad = wallAds[i], at = `left:${p.x.toFixed(1)}px;top:${p.y.toFixed(1)}px;width:${p.w.toFixed(1)}px;height:${p.h.toFixed(1)}px`;
-    const inside = scene === 'lines' ? `<i style="height:${p.tall.toFixed(1)}px"></i>` : ad ? `<img src="${esc(ad.src)}" alt="" decoding="async">` : wallDrawing(i);
-    return ad ? `<button type="button" tabindex="-1" data-action="wall-pick" data-value="${i}" style="${at}">${inside}</button>` : `<span style="${at}">${inside}</span>`;
-  }).join('');
-  [...box.children].forEach((el, i) => { el._plan = plan[i]; });
+  box.dataset.plan = key; box.style.top = `${top}px`;
+  peek(); stageMotion(0, 0, plan.length);
+  box.innerHTML = plan.map((p, i) => `<span style="left:${p.x.toFixed(1)}px;top:${p.y.toFixed(1)}px;width:${p.w.toFixed(1)}px;height:${p.h.toFixed(1)}px">${wallAds[i] ? `<img src="${esc(wallAds[i].src)}" alt="" decoding="async">` : wallDrawing(i)}</span>`).join('');
   wallLight();
-  if (!CALM.matches) wallArrive(scene, from, first, plan.length);
+  if (!CALM.matches) wallArrive(plan.length);
+/* end web only */
 }
-/* The one long movement: lines rise when the page opens, and open into pictures when a search starts. */
-function wallArrive(scene, from, first, count) {
+/* web only */
+/* A search starts: every dot of the drawing opens into a picture, and the typed name grows into the title. */
+function wallArrive(count) {
   [...$('#wall').children].forEach((el, i) => {
-    const old = from.get(el.dataset.value), target = el.firstElementChild;
-    if (old && scene === 'wall') {
-      const now = el.getBoundingClientRect();
-      el.animate([{ transformOrigin: '0 0', transform: `translate(${old.left - now.left}px, ${old.top - now.top}px) scale(${old.width / now.width}, ${old.height / now.height})` }, { transformOrigin: '0 0', transform: 'none' }],
-        { duration: 760, delay: (i * 29) % count * 3, easing: TRAVEL, fill: 'backwards' });
-    } else if (scene === 'lines') {
-      const far = Math.abs(el._plan.slot - count / 2);
-      target.animate([{ transform: 'scaleY(.02)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: first ? 900 : 480, delay: (first ? 260 : 0) + far * (first ? 9 : 4), easing: SETTLE, fill: 'backwards' });
-    } else {
-      el.animate([{ opacity: 0, transform: `translateY(${scene === 'float' ? 26 : 0}px) scale(.94)` }, { opacity: 1, transform: 'none' }], { duration: 620, delay: (first ? 200 : 0) + (scene === 'float' ? i * 45 : (i * 29) % count * 7), easing: SETTLE, fill: 'backwards', composite: 'accumulate' });
-    }
+    const old = stageDots[i], now = old && el.getBoundingClientRect();
+    if (old) el.animate([{ transformOrigin: '0 0', transform: `translate(${old.left - now.left}px, ${old.top - now.top}px) scale(${old.width / now.width}, ${old.height / now.height})` }, { transformOrigin: '0 0', transform: 'none' }],
+      { duration: 820, delay: (i * 29) % count * 3, easing: TRAVEL, fill: 'backwards' });
+    else el.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 620, delay: (i * 29) % count * 7, easing: SETTLE, fill: 'backwards', composite: 'accumulate' });
   });
-  const title = scene === 'wall' && askFrom && $('.live-stepper h2');
+  stageDots = [];
+  const title = askFrom && $('.live-stepper h2');
   if (title) {
     const now = title.getBoundingClientRect(), k = askFrom.size / parseFloat(getComputedStyle(title).fontSize);
     title.animate([{ transformOrigin: '0 0', transform: `translate(${askFrom.left - now.left}px, ${askFrom.top - now.top}px) scale(${k})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 620, easing: TRAVEL, fill: 'backwards' });
     askFrom = null;
   }
+}
+/* end web only */
+/* The moving drawing (motion.js) in the strip under the field. The embedded page is built without it. */
+function stageMotion(top, height, dots = 0) {
+/* web only */
+  const strip = $('#scene');
+  if (!height) {
+    stageDots = dots ? Motion.places(dots) : [];
+    if (strip.dataset.key) { strip.dataset.key = ''; Motion.stop(); strip.replaceChildren(); }
+    return;
+  }
+  strip.style.top = `${top}px`;
+  const key = [document.documentElement.clientWidth, Math.round(height), S.theme].join();
+  if (strip.dataset.key === key) return;
+  const from = strip.dataset.key && Motion.now(); strip.dataset.key = key; strip.style.height = `${height}px`;
+  const tone = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim(), dark = S.theme === 'dark';
+  const hex = tone('text').match(/[0-9a-f]{2}/gi).map((v) => parseInt(v, 16) / 255);
+  Motion.start(strip, { page: tone('page'), ink: tone('text'), soft: tone('muted-soft'), accent: tone('accent'), women: tone('women'), men: tone('men'), bar: dark ? '#46506a' : '#b9b4a8', waveInk: hex,
+    art: (i, x, y, size) => wallDrawing(i, `x="${x}" y="${y}" width="${size}" height="${size}"`) },
+  { calm: CALM.matches, from, say: (name) => { if (name === 'wave') return; S.drawn = name; if (!$('#wall').childElementCount) wallSay(); } });
+/* end web only */
 }
 /* What is lit: the ads of the company being typed, or a share of the wall while a search runs. */
 function wallLight(share) {
@@ -529,70 +523,37 @@ function wallLight(share) {
     return;
   }
   box.dataset.share = '';
-  const words = (S.mode === 'company' ? [S.company] : S.mode === 'compare' ? [S.company, S.companyB] : []).map((name) => name.trim().toLowerCase()).filter((name) => name.length > 1);
-  const hits = all.filter((el) => el.dataset.value && words.some((word) => wallAds[el.dataset.value].name.toLowerCase().includes(word)));
-  box.classList.toggle('dim', hits.length > 0);
-  all.forEach((el) => el.classList.toggle('lit', hits.includes(el)));
-  wallSay(hits.length && wallAds[hits[0].dataset.value]);
-  peek(hits[0]);
+  const words = (S.mode === 'company' ? [S.company] : S.mode === 'compare' ? [S.companyB, S.company] : []).map((name) => name.trim().toLowerCase()).filter((name) => name.length > 1);
+  const ad = words.map((word) => wallAds.find((row) => row.name.toLowerCase().includes(word))).find(Boolean);
+  wallSay(ad); peek(ad);
 }
-const wallNote = (ad) => (ad ? t(ad.active ? 'wall.active' : 'wall.ran', { name: ad.name, days: days(ad.days), date: day(ad.taken_at) })
-  : t(`wall.note.${IS_MCP_APP ? 'lines' : S.look}${wallAds && wallAds.length ? '' : '.empty'}`));
-function wallSay(ad) { const note = $('.stage-note'); if (note) note.textContent = wallNote(ad); }
-/* The picture of the line under the pointer, or of the company being typed. */
-function peek(el) {
-  const card = $('#peek');
-  if (!el || $('#wall').dataset.scene !== 'lines') { card.className = ''; return; }
-  const p = el._plan, ad = wallAds[el.dataset.value], half = 66, x = Math.max(half + 12, Math.min(document.documentElement.clientWidth - half - 12, p.x + p.w / 2));
-  if (card.dataset.value !== el.dataset.value) { card.dataset.value = el.dataset.value; card.innerHTML = `<img src="${esc(ad.src)}" alt="">`; }
-  card.style.transform = `translate(${(x - half).toFixed(1)}px, ${($('.topbar').offsetHeight + p.y + p.h - Math.max(p.tall * 1.2, 18) - half * 2 - 14).toFixed(1)}px)`;
-  card.className = 'on';
+/* Under the field: what the drawing shows, or the saved ad of the company being typed. */
+const wallNote = (ad) => (ad ? t(ad.active ? 'wall.active' : 'wall.ran', { name: ad.name, days: days(ad.days), date: day(ad.taken_at) }) : S.drawn ? t(`scene.${S.drawn}`) : '');
+function wallSay(ad) {
+  const note = $('.stage-note span'), text = wallNote(ad);
+  if (note && note.textContent !== text) { note.textContent = text; if (text) appear('.stage-note span'); }
 }
-/* A key pressed in the field travels through the lines from the centre outwards. */
-let lastRipple = 0;
-function ripple() {
-  if (CALM.matches || $('#wall').dataset.scene !== 'lines' || performance.now() - lastRipple < 110) return;
-  lastRipple = performance.now();
-  const all = [...$('#wall').children];
-  all.forEach((el) => el.firstElementChild.animate([{ transform: 'none' }, { transform: 'scaleY(1.28)', offset: .35 }, { transform: 'none' }],
-    { duration: 520, delay: Math.abs(el._plan.slot - all.length / 2) * 6, easing: 'ease-out' }));
+/* The picture of the saved ad of the company being typed rises from the drawing, which turns into a calm wave. */
+function peek(ad) {
+  const card = $('#peek'), strip = $('#scene');
+  if (ad && card.dataset.value !== ad.src) { card.dataset.value = ad.src; card.innerHTML = `<img src="${esc(ad.src)}" alt="">`; }
+  if (strip) { card.style.top = `${parseFloat(strip.style.top) + (parseFloat(strip.style.height) - 148) / 2}px`; Motion.hold(Boolean(ad)); }
+  card.className = ad ? 'on' : '';
 }
 async function loadWall() {
   if (!IS_MCP_APP) try { wallAds = (await api('/api/wall')).ads; } catch { /* drawn products instead */ }
   wallAds = wallAds || [];
-  wallSay(); $('#wall').dataset.plan = ''; renderWall();
+  renderWall();
 }
 /* web only */
-document.addEventListener('pointermove', (event) => {
-  const box = $('#wall'), scene = box.dataset.scene;
-  if (event.pointerType === 'touch' || !scene || scene === 'wall' || S.overlay || S.opts) return;
-  if (scene === 'float') {
-    const dx = event.clientX / window.innerWidth - .5, dy = event.clientY / window.innerHeight - .5;
-    if (!CALM.matches) [...box.children].forEach((el) => { el.style.transform = `translate(${(-dx * el._plan.deep * 1.5).toFixed(1)}px, ${(-dy * el._plan.deep * 1.5).toFixed(1)}px)`; });
-    const tile = event.target.closest && event.target.closest('#wall button');
-    if (tile) wallSay(wallAds[tile.dataset.value]); else if (box.dataset.over) wallLight();
-    box.dataset.over = tile ? 1 : '';
-    return;
-  }
-  const first = box.firstElementChild; if (!first || !wallAds.length) return;
-  const inside = event.clientY > first.getBoundingClientRect().top - 24;
-  if (!inside) { if (box.dataset.over) { box.dataset.over = ''; [...box.children].forEach((el) => { el.firstElementChild.style.transform = ''; }); wallLight(); } return; }
-  box.dataset.over = 1;
-  let near = null, gap = 1e9;
-  [...box.children].forEach((el) => {
-    const d = Math.abs(el._plan.x + el._plan.w / 2 - event.clientX), k = Math.exp(-((d / 64) ** 2));
-    if (d < gap) { gap = d; near = el; }
-    el.firstElementChild.style.transform = k > .02 && !CALM.matches ? `scale(${(1 + k * 1.1).toFixed(2)}, ${(1 + k * .2).toFixed(3)})` : '';
-  });
-  if (gap < 40) { peek(near); wallSay(wallAds[near.dataset.value]); }
-});
+document.addEventListener('pointermove', (event) => { if (event.pointerType !== 'touch') Motion.point(event.clientX, event.clientY); });
 /* end web only */
 window.addEventListener('resize', () => { if (onStage()) renderWall(); });
 /* web only */
 /* The new ads take the largest places on the wall, then travel to the top of their report. */
 async function land(seq) {
   const tiles = [...$('#wall').children].slice(0, 3).map((el) => el.firstElementChild), top = ((S.result && S.result.ads) || []).filter((ad) => ad.thumbnail && ad.thumbnail.startsWith('/')).slice(0, 3);
-  if (CALM.matches || !document.startViewTransition || document.hidden || $('#wall').dataset.scene !== 'wall' || S.resultMode === 'compare' || !top.length || tiles.length < 3) return render();
+  if (CALM.matches || !document.startViewTransition || document.hidden || document.body.dataset.scene !== 'wall' || S.resultMode === 'compare' || !top.length || tiles.length < 3) return render();
   const pictures = await Promise.race([Promise.all(top.map((ad) => { const img = new Image(); img.src = ad.thumbnail; return img.decode().then(() => img, () => null); })), sleep(900).then(() => [])]);
   if (S.searchSeq !== seq) return;
   const shown = pictures.map((img, i) => { if (!img) return null; tiles[i].replaceWith(img); return img; });
@@ -624,12 +585,18 @@ function optionsHtml(locked) {
 }
 /* What the chosen level gives back, in one sentence, with the one thing it still needs. */
 function askGetHtml() {
-  if (S.mode === 'compare') return esc(t('ask.get.compare'));
-  const time = S.estimate && S.estimate.seconds ? ` ${esc(t(S.estimate.seconds < 90 ? 'ask.time.one' : 'ask.time', { n: num(Math.round(S.estimate.seconds / 60)) }))}` : '';
+  if (S.mode === 'compare') return `${esc(t('ask.get.compare'))}${S.country === 'EU' ? `<br>${esc(t('ask.eu'))}` : ''}`;
+  const time = S.estimate && S.estimate.seconds ? ` ${esc(t('ask.time', { time: about(S.estimate.seconds) }))}` : '', wide = S.country === 'EU' ? `<br>${esc(t('ask.eu'))}` : '';
   const ready = S.link.quick && S.link.quick.claude && S.link.mcp === 'connected';
   const need = S.level === 'plan' && !S.project ? `<button type="button" class="linklike" data-action="project">${esc(t('ask.need.project'))}</button>`
     : S.level !== 'data' && !IS_MCP_APP && !ready ? `<button type="button" class="linklike" data-action="conn-open">${esc(t('ask.need.link'))}</button>` : '';
-  return `${esc(t(`ask.get.${S.level}`))}${time} ${need}`;
+  return `${esc(t(`ask.get.${S.level}`))}${time} ${need}${wide}`;
+}
+const about = (seconds) => t(seconds < 90 ? 'time.one' : 'time.some', { n: num(Math.round(seconds / 60)) });
+/* How many ads are opened one by one: what that means, what it costs, and a picture of the share. */
+function deepMenu() {
+  return `<div class="lmenu" role="menu" aria-label="${esc(t('deep.ask'))}"><p class="lmenu-lead"><strong>${esc(t('deep.ask'))}</strong>${esc(t('deep.why'))}</p>${S.deepChoices.map((n, i) => `<div class="pick-row"><button type="button" role="menuitemradio" aria-checked="${S.deep === n}" data-action="deep-pick" data-value="${n}">
+      <strong>${esc(t('deep.first', { n: num(n) }))}<span>${esc(t(`deep.kind.${Math.min(i, 2)}`))}</span></strong><i class="ticks" aria-hidden="true"><i style="width:${100 * n / Math.max(...S.deepChoices)}%"></i></i>${S.deepTimes[n] ? `<small>${esc(about(S.deepTimes[n]))}</small>` : ''}</button></div>`).join('')}</div>`;
 }
 function levelMenu() {
   return `<div class="lmenu" role="menu" aria-label="${esc(t('lv.title'))}">${LEVELS.map((level) => `<div class="pick-row"><button type="button" role="menuitemradio" aria-checked="${S.level === level}" data-action="level-pick" data-value="${level}">
@@ -685,16 +652,17 @@ function renderSearchBand() {
   <div class="fields${two ? ' two' : ''}">
     <div class="ask-names">${two ? input('company', 'field.companyA') + input('companyB', 'field.companyB') : S.mode === 'company' ? input('company', 'field.company') : input('query', 'field.keyword', 'field.keyword.hint')}</div>
     <div class="ask-row">
-      <label class="field"><span>${esc(t('field.country'))}</span><select data-bind="country" ${locked ? 'disabled' : ''}>${countryOptions(S.country)}</select></label>
-      ${two ? '' : `<div class="pick-wrap"><button type="button" class="ask-level" data-action="level-menu" aria-haspopup="menu" aria-expanded="${S.pick}" ${locked ? 'disabled' : ''}>${esc(t(`level.${S.level}`))} <span>${esc(t(`ask.level.${S.level}`))}</span></button>${S.pick ? levelMenu() : ''}</div>`}
-      <label class="field"><span>${esc(t('ask.deep.label'))}</span><select data-change="deep" title="${esc(t('ask.deep.label'))}" ${locked ? 'disabled' : ''}>${S.deepChoices.map((n) => `<option value="${n}"${n === S.deep ? ' selected' : ''}>${esc(t('ask.deep', { n: num(n) }))}</option>`).join('')}</select></label>
+      <label class="field"><span>${esc(t('field.country'))}</span><select data-bind="country" ${locked ? 'disabled' : ''}>${countryOptions(S.country, true)}</select></label>
+      ${two ? '' : `<div class="pick-wrap"><button type="button" class="ask-level" data-action="level-menu" aria-haspopup="menu" aria-expanded="${S.pick === 'level'}" ${locked ? 'disabled' : ''}>${esc(t(`level.${S.level}`))} <span>${esc(t(`ask.level.${S.level}`))}</span></button>${S.pick === 'level' ? levelMenu() : ''}</div>`}
+      <div class="pick-wrap"><button type="button" class="ask-depth" data-action="deep-menu" aria-haspopup="menu" aria-expanded="${S.pick === 'deep'}" ${locked ? 'disabled' : ''}>${esc(t('deep.btn'))} <span>${esc(t('deep.first', { n: num(S.deep) }).toLowerCase())}</span></button>${S.pick === 'deep' ? deepMenu() : ''}</div>
       <button class="btn" data-action="submit" ${locked ? 'disabled' : ''}>${esc(t(two ? 'button.compare' : 'button.search'))}</button>
     </div>
   </div>
   <p class="ask-get" aria-live="polite">${askGetHtml()}</p>
   ${noticeBannerHtml()}
-  <div class="stage-row">${saved.length ? `<span>${esc(t('search.quick.label'))}</span>${saved.map((row) => `<button type="button" data-action="quick-reopen" data-value="${esc(row.key)}">${esc(row.label)}</button>`).join('')}` : ''}${back}</div>
-  ${onStage() ? `<p class="stage-note">${esc(wallNote())}</p>` : ''}</div>${S.opts ? optionsHtml(locked) : ''}`;
+  <div class="stage-row">${saved.length ? `<span>${esc(t('search.quick.label'))}</span>${saved.map((row) => `<button type="button" data-action="quick-reopen" data-value="${esc(row.key)}">${esc(row.label)}${saved.some((other) => other !== row && other.label === row.label) ? ` <small>${esc(region(row.country))}</small>` : ''}</button>`).join('')}` : ''}${back}</div>
+  ${IS_MCP_APP ? '' : helpersHtml()}
+  ${onStage() && !IS_MCP_APP ? `<p class="stage-note"><span>${esc(wallNote())}</span>${CALM.matches ? '' : `<button type="button" data-action="still" aria-label="${esc(t(S.still ? 'scene.go' : 'scene.stop'))}" title="${esc(t(S.still ? 'scene.go' : 'scene.stop'))}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="${S.still ? 'M3 1.500l7.500 4.500L3 10.500z' : 'M2.500 1.500h2.500v9H2.500zM7 1.500h2.500v9H7z'}"/></svg></button>`}</p>` : ''}</div>${S.opts ? optionsHtml(locked) : ''}`;
   if (S.opts) { $('.opts').scrollTop = scroll; if (!IS_MCP_APP) renderWay(); }
 }
 function simNumbers() {
@@ -735,7 +703,7 @@ function simNumbers() {
     margin: Math.round(rawMargin * 10) / 10, cpa, lowCut, highCut, round1, billed, roas, cpcs, oneIn,
   };
 }
-const _EUR_MARKETS = new Set(['AT','BE','BG','CY','DE','EE','ES','FI','FR','GR','HR','IE','IT','LT','LU','LV','MT','NL','PT','SI','SK']);
+const _EUR_MARKETS = new Set(['EU','AT','BE','BG','CY','DE','EE','ES','FI','FR','GR','HR','IE','IT','LT','LU','LV','MT','NL','PT','SI','SK']);
 function simMoney(val, isEur) {
   const s = num(val);
   if (!isEur) return s;
@@ -873,7 +841,41 @@ function linkMessages(L, states) {
   }
   return html;
 }
+/* ---------- the assistants, in sight under the search field ---------- */
+const HELPERS = { claude: 'Claude Code', codex: 'ChatGPT Codex', antigravity: 'Google Antigravity', mcp: '', chat: '' };
+function helperState(id) {
+  if (id === 'mcp' || id === 'chat') return id;
+  const { quick, mcp } = S.link;
+  if (!quick) return 'checking';
+  if (id !== 'claude') { const found = (quick.others || {})[id] || {}; return found.connected ? 'on' : found.found ? 'off' : 'none'; }
+  return !quick.claude ? 'none' : linkStates().all ? 'on' : mcp === 'checking' ? 'checking' : 'off';
+}
+const helperName = (id) => HELPERS[id] || t(`way.name.${id}`);
+function helpersHtml() {
+  if (S.mode === 'compare') return '';
+  return `<section class="helpers" aria-labelledby="helpers-t"><header><h2 id="helpers-t">${esc(t('way.strip'))}</h2><p>${esc(t('way.strip.d'))}</p><button type="button" class="linklike" data-action="opts">${esc(t('way.strip.more'))}</button></header>
+    <ul>${Object.keys(HELPERS).map((id) => { const state = helperState(id); return `<li><button type="button" class="${state}" data-action="helper" data-value="${id}"><strong>${esc(helperName(id))}</strong><small>${esc(t(`way.state.${state}`))}</small></button></li>`; }).join('')}</ul></section>`;
+}
+function renderHelpers() { const el = $('.helpers'); if (el) { const held = el.contains(document.activeElement) && document.activeElement.dataset.value; el.outerHTML = helpersHtml(); if (held) $(`.helpers [data-value="${held}"]`).focus(); } }
+/* One assistant: what will be done on this computer, and the button that does it. */
+function helperDialog({ id }) {
+  const L = S.link, q = L.quick || {}, state = helperState(id), done = L.helper === id ? L : {};
+  const command = { claude: q.command, codex: q.codex_command, antigravity: q.antigravity_entry, mcp: `{"mcpServers": ${q.antigravity_entry || ''}}` }[id];
+  const failed = done.error ? `<p class="way-msg warn" role="alert">${esc(T[S.lang][`link.err.${done.error.error}`] ? t(`link.err.${done.error.error}`) : t('link.err.other'))}</p>${done.error.detail ? `<p class="way-detail">${esc(done.error.detail)}</p>` : ''}` : '';
+  const ready = state === 'on' ? `<p class="way-msg" role="status">${esc(t('way.on', { name: helperName(id) }))}</p><p class="way-label">${esc(t('way.try'))}</p>
+    <div class="cmdline"><p class="command">${esc(exampleSentence())}</p><button type="button" class="btn quiet small" data-action="helper-copy" data-value="say">${esc(t(L.copied === 'say' ? 'link.copied' : 'link.copy'))}</button></div>` : '';
+  const kept = id === 'claude' && L.result && L.result.ok && L.result.skills.kept.length ? `<p class="way-msg warn">${esc(t('link.kept', { n: num(L.result.skills.kept.length) }))} <button type="button" class="linklike" data-action="link-overwrite-open">${esc(t('link.kept.btn'))}</button></p>` : '';
+  const show = command && state !== 'on' ? `<div class="cmdline"><p class="command">${esc(command)}</p>${id === 'mcp' || state === 'none' ? `<button type="button" class="btn quiet small" data-action="helper-copy" data-value="command">${esc(t(L.copied === 'command' ? 'way.copied' : 'way.copy'))}</button>` : ''}</div>` : '';
+  const act = state === 'off' || state === 'checking' ? `<button type="button" class="btn" data-action="helper-go" data-value="${id}" ${L.running || state === 'checking' ? 'disabled' : ''}>${esc(t(L.running ? 'link.btn.running' : 'link.btn'))}</button>`
+    : id === 'chat' && hasModeResult() && S.jobId ? `<button type="button" class="btn" data-action="way-copy">${esc(t('way.c.btn'))}</button>` : '';
+  return `<div class="dialog wide helper" role="dialog" aria-modal="true" aria-label="${esc(helperName(id))}"><h2>${esc(helperName(id))}</h2><p class="lead">${esc(t(state === 'on' ? 'way.do.on' : state === 'none' ? 'way.do.none' : `way.do.${id}`, { name: helperName(id) }))}</p>
+    ${show}${failed}${ready}${kept}
+    ${id === 'claude' && state === 'none' ? `<p class="way-msg"><a href="${INSTALL_URL}" target="_blank" rel="noopener noreferrer">${esc(t('link.install'))}</a></p>` : ''}
+    <div class="foot"><button type="button" class="btn quiet" data-action="close">${esc(t('button.close'))}</button>${act}</div></div>`;
+}
 function renderWay() {
+  renderHelpers();
+  if (S.overlay && S.overlay.type === 'helper') renderOverlay();
   const el = $('#way');
   if (!el) return;
   const L = S.link, states = linkStates();
@@ -942,12 +944,13 @@ function newToken() {
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
-async function runConnect(overwrite) {
+async function runConnect(overwrite, assistant = 'claude') {
   const L = S.link;
-  L.running = true; L.error = null; L.result = null; L.test = null; renderWay();
+  L.helper = assistant; L.running = true; L.error = null; L.result = null; L.test = null; renderWay();
   const token = newToken();
   try {
-    L.result = await api('/api/link/connect', { method: 'POST', headers: { 'X-Link-Token': token }, body: { token, overwrite_skills: overwrite } });
+    L.result = await api('/api/link/connect', { method: 'POST', headers: { 'X-Link-Token': token }, body: { token, assistant, overwrite_skills: overwrite } });
+    if (assistant !== 'claude') L.result = null;
   } catch (error) {
     L.error = { error: (error.data && error.data.error) || 'other', detail: error.data && error.data.detail };
   }
@@ -1042,7 +1045,7 @@ function chooserHtml() {
     <ul class="choose" aria-label="${esc(t('pages.title'))}">${pages.map((page) => `<li><button type="button" data-action="${side ? 'cmp-pick' : 'choose-page'}" ${side ? `data-side="${at}"` : ''} data-value="${esc(page.page_id)}">
       ${avatar(page.logo, page.name)}<span><strong>${esc(page.name)}${page.verified ? ` <small>${esc(t('pages.verified'))}</small>` : ''}</strong><small>${esc([page.category, page.instagram && `@${page.instagram}`].filter(Boolean).join(', '))}</small></span>
       <span><b>${num(page.followers)}</b><small>${esc(t('pages.followers').toLowerCase())}</small></span>${page.page_id === likely ? `<em>${esc(t('pages.likely'))}</em>` : ''}</button></li>`).join('')}</ul>
-    <p class="stage-note">${esc(wallNote())}</p></div>`;
+    <p class="stage-note"><span>${esc(wallNote())}</span></p></div>`;
 }
 function headSection(r) {
   const company = r.mode === 'company';
@@ -3023,7 +3026,7 @@ function projectDialog(overlay) {
       ${field('price', 'proj.price', input('price'))}
       ${field('product_cost', 'proj.cost', input('product_cost'))}
       <p class="full smallnote" style="margin-top:-6px">${esc(t('proj.costs.note'))}</p>
-      ${field('market', 'proj.market', `<select data-pf="market">${countryOptions(p.market || S.country)}</select>`)}
+      ${field('market', 'proj.market', `<select data-pf="market">${countryOptions(p.market || homeMarket())}</select>`)}
       ${field('goal', 'proj.goal', goalInput)}
       ${field('main_problem', 'proj.problem', input('main_problem', 'proj.problem.hint'), true)}
       <details class="proj-extra"${openExtra ? ' open' : ''}>
@@ -3152,6 +3155,9 @@ function watchGuide() {
 function renderOverlay() {
   const overlay = S.overlay, el = $('#overlay');
   document.body.classList.toggle('reading', Boolean(overlay && overlay.type === 'tutorial'));
+/* web only */
+  Motion.pause(S.still || Boolean(overlay));
+/* end web only */
   if (!overlay) { el.innerHTML = ''; return; }
   let inner = '';
   if (overlay.type === 'ad') {
@@ -3162,6 +3168,7 @@ function renderOverlay() {
   else if (overlay.type === 'project') inner = projectDialog(overlay);
   else if (overlay.type === 'brief') inner = briefDialog(overlay);
   else if (overlay.type === 'link-confirm') inner = linkDialog(overlay);
+  else if (overlay.type === 'helper') inner = helperDialog(overlay);
   else if (overlay.type === 'how') inner = howDialog(overlay);
   else if (overlay.type === 'tutorial') inner = tutorialDialog(overlay);
   if (!inner) { S.overlay = null; el.innerHTML = ''; return; }
@@ -3171,6 +3178,15 @@ function renderOverlay() {
 function render() { renderTop(); renderSearch(); renderResults(); renderOverlay(); renderWall(); }
 
 /* ---------- actions ---------- */
+async function openMenu(name) {
+  S.pick = S.pick === name ? false : name; renderSearch();
+  if (!S.pick) return;
+  $('.lmenu [aria-checked="true"]').focus();
+  const unread = name === 'deep' ? S.deepChoices.filter((n) => S.deepTimes[n] === undefined) : [];
+  if (!unread.length) return;
+  await Promise.all(unread.map(async (n) => { try { S.deepTimes[n] = (await api(`/api/estimate?level=data&ads=${n}&frames=0`)).seconds || null; } catch { /* the menu does without */ } }));
+  if (S.pick === name) { const at = document.activeElement.dataset.value; renderSearch(); const same = $(`.lmenu [data-value="${at}"]`); if (same) same.focus(); }
+}
 function appear(selector) {
   const el = $(selector);
   if (el && !CALM.matches) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: SETTLE });
@@ -3426,7 +3442,7 @@ async function runDurata(fresh = false) {
   }
 }
 function openProject(thenSearch) {
-  S.overlay = { type: 'project', draft: { ...(S.project || { market: S.country }) }, thenSearch };
+  S.overlay = { type: 'project', draft: { ...(S.project || { market: homeMarket() }) }, thenSearch };
   renderOverlay();
 }
 async function saveProject() {
@@ -3473,20 +3489,16 @@ const ACTIONS = {
   opts() { S.opts = true; S.pick = false; renderSearch(); renderWall(); $('.opts header button').focus(); },
   'opts-close'() { S.opts = false; renderSearch(); renderWall(); ($('.ask-level') || $('#search input')).focus(); },
   'choose-back'() { S.pages = null; S.cmp = null; render(); focusAsk(); },
-  'level-menu'() { S.pick = !S.pick; renderSearch(); if (S.pick) $('.lmenu [aria-checked="true"]').focus(); },
+  'level-menu'() { openMenu('level'); },
+  'deep-menu'() { openMenu('deep'); },
+  'deep-pick'(value) { S.pick = false; ACTIONS.deep(value); $('.ask-depth').focus(); },
   'level-pick'(value) {
     S.level = value; S.pick = false;
     store.set(LEVELS_STATE, JSON.stringify({ level: S.level, open: S.levelOpen }));
     renderSearch(); appear('.ask-get'); if ($('.ask-level')) $('.ask-level').focus(); refreshEstimate();
   },
   'level-help'(value) { S.pick = false; renderSearch(); S.overlay = { type: 'tutorial', tab: 1, level: value }; renderOverlay(); $('#g-levels').scrollIntoView({ block: 'start' }); },
-  look(value) { S.look = value; store.set('look', value); renderTop(); wallSay(); renderWall(); },
-  'wall-pick'(value) {
-    if (S.job || S.busy) return;
-    const second = S.mode === 'compare' && S.company.trim();
-    if (S.mode === 'keyword') S.mode = 'company';
-    S[second ? 'companyB' : 'company'] = wallAds[value].name; render(); $(`#search [data-bind=${second ? 'companyB' : 'company'}]`).focus();
-  },
+  still() { S.still = !S.still; Motion.pause(S.still); renderSearch(); },
   'home-back'() { S.home = false; render(); },
   mode(value) {
     S.home = S.home && (value === 'company' || value === 'keyword'); S.mode = value; S.pages = null; S.cmp = null; S.notice = null;
@@ -3529,13 +3541,21 @@ const ACTIONS = {
   sort(value) { S.sort = value; renderResults(); },
   theme(value) {
     if (value === S.theme) return;
-    const root = document.documentElement;
+    const root = document.documentElement, change = () => { S.theme = value; store.set('theme', value); renderTop(); renderWall(); };
+/* web only */
+    if (document.startViewTransition && !CALM.matches) {
+      const b = $('#theme').getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, far = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+      root.classList.add('daybreak');
+      const move = document.startViewTransition(change);
+      move.ready.then(() => root.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] }, { duration: 640, easing: TRAVEL, pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+      move.finished.catch(() => {}).then(() => root.classList.remove('daybreak'));
+      return;
+    }
+/* end web only */
     root.classList.add('theme-transition');
     clearTimeout(themeTimer);
     themeTimer = setTimeout(() => root.classList.remove('theme-transition'), 520);
-    S.theme = value;
-    store.set('theme', value);
-    renderTop();
+    change();
   },
   'durata-window'(value) { S.durataWindow = Number(value); S.durataError = false; renderResults(); },
   'durata-run'() { runDurata(false); },
@@ -3568,6 +3588,9 @@ const ACTIONS = {
   'link-open'() { S.overlay = { type: 'link-confirm', overwrite: false }; renderOverlay(); },
   'link-overwrite-open'() { S.overlay = { type: 'link-confirm', overwrite: true }; renderOverlay(); },
   'link-go'() { if (!S.overlay) return; const overwrite = Boolean(S.overlay.overwrite); S.overlay = null; renderOverlay(); runConnect(overwrite); },
+  helper(value) { S.link.copied = ''; S.link.error = null; S.overlay = { type: 'helper', id: value }; renderOverlay(); $('.helper .foot .btn:last-child').focus(); },
+  'helper-go'(value) { runConnect(false, value); },
+  async 'helper-copy'(value) { const text = $(value === 'say' ? '.helper .way-label + .cmdline .command' : '.helper .command').textContent; S.link.copied = (await copyText(text)) ? value : ''; renderOverlay(); },
   'link-test': testLink,
   async 'link-copy'() { S.link.copy = (await copyText(exampleSentence())) ? 'ok' : 'failed'; renderWay(); },
   'way-run'() {
@@ -3753,7 +3776,7 @@ document.addEventListener('input', (event) => {
   const el = event.target;
   if (el.dataset.bind) {
     S[el.dataset.bind] = el.value;
-    if (el.closest('.home') && $('#wall').childElementCount) { wallLight(); ripple(); }
+    if (el.closest('.home') && document.body.dataset.scene === 'dots') { wallLight(); if (!IS_MCP_APP) Motion.kick(); }
     if (el.dataset.bind === 'tableQuery' && S.result) {
       const tbody = $('#ads-tbody');
       if (tbody) tbody.innerHTML = tableRowsHtml(S.result);
@@ -3780,11 +3803,11 @@ document.addEventListener('input', (event) => {
 document.addEventListener('toggle', (event) => { if (event.target.matches && event.target.matches('details.way')) S.wayOpen = event.target.open; }, true);
 document.addEventListener('change', (event) => {
   const el = event.target;
-  if (el.dataset.change === 'deep') ACTIONS.deep(el.value);
   if (el.dataset.change === 'frames') { S.frames = el.checked; refreshEstimate(); }
   if (el.dataset.change === 'brief-frames') makeBrief({ frames: el.checked });
   if (el.dataset.bind === 'country') {
     S.country = el.value;
+    if ($('.ask-get')) { $('.ask-get').innerHTML = askGetHtml(); renderWall(); }
     if (S.simItFee === null) {
       const wantIt = ((S.project && S.project.market) || S.country) === 'IT';
       const checks = document.querySelectorAll('[data-sim-check="itFee"]');
@@ -3806,7 +3829,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     if ($('.help-wrap.open')) { closeHelp(); return; }
     if (S.overlay) { ACTIONS.close(); return; }
-    if (S.pick) { S.pick = false; renderSearch(); $('.ask-level').focus(); return; }
+    if (S.pick) { const from = S.pick === 'deep' ? '.ask-depth' : '.ask-level'; S.pick = false; renderSearch(); $(from).focus(); return; }
     if (S.opts && $('.opts')) { ACTIONS['opts-close'](); return; }
   }
   if (event.key === 'Enter' && event.target.dataset && ['query', 'company', 'companyB'].includes(event.target.dataset.bind) && !S.job && !S.busy) { submit(); return; }

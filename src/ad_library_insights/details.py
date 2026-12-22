@@ -83,7 +83,8 @@ def parse_reach(transparency: dict | None, country: str | None = None) -> dict:
     """Reach figures from every transparency section present.
 
     ``country`` is the country being researched; its own figure is taken from the
-    per-country breakdown of whichever section lists it.
+    per-country breakdown of whichever section lists it. ``EU`` stands for the European
+    Union and the United Kingdom together, the two totals Meta publishes.
     """
     regions, by_age, by_gender = [], {}, {"male": 0, "female": 0, "unknown": 0}
     cells_3d: dict[tuple[str | None, str], dict] = {}
@@ -117,7 +118,7 @@ def parse_reach(transparency: dict | None, country: str | None = None) -> dict:
 
     totals = {r["region"]: r["total"] for r in regions}
     wanted = (country or "").upper()
-    if wanted == "ALL":
+    if wanted in ("ALL", "EU"):              # both add up the EU and the UK totals
         wanted = ""
     country_reach = None
     for region in regions:

@@ -704,3 +704,18 @@ def test_group_concepts_handles_inactive_members_with_or_without_end_date():
     c2 = rating.group_concepts(no_end_dates, AS_OF)[0]
     assert c2["status"] == "inactive" and c2["ended"] is None
     assert c2["days_running"] is None and c2["verdict"] == "ended"
+
+
+def test_a_search_in_europe_and_the_uk_adds_both_totals_and_does_not_reward_ads_shown_elsewhere():
+    from ad_library_insights.details import parse_reach
+    both = parse_reach({"eu_transparency": {"eu_total_reach": 700}, "uk_transparency": {"total_reach": 300}}, "EU")
+    assert signals.market_total(both) == 1000
+    elsewhere = parse_reach({}, "EU")
+    assert signals.market_total(elsewhere) == 0 and signals.market_total(parse_reach({}, "IT")) is None
+    assert signals.market_total(None) is None                        # not opened: unknown, never zero
+    ranked = rating.group_concepts(market(), AS_OF)
+    first = min(ranked, key=lambda ad: ad.get("impression_rank") or 999)["library_id"]
+    for ad in ranked:
+        ad["reach"] = elsewhere if ad["library_id"] == first else {**both, "eu_total": 90_000}
+    rated = signals.annotate(ranked)
+    assert next(ad for ad in rated if ad["library_id"] == first)["score_parts"]["scale"] == 0

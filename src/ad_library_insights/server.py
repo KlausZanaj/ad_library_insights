@@ -186,7 +186,8 @@ async def search_ads(country: str, query: str = "", advertiser: str = "",
     """Search the Ad Library and return ads rated and ranked, one per concept.
 
     Args:
-        country: two-letter ISO code of the country the ads are delivered in, or ALL.
+        country: two-letter ISO code of the country the ads are delivered in, EU for the
+            European Union and the United Kingdom together, or ALL.
         query: keyword(s): a product, a category, an angle. Optional if advertiser is set.
         advertiser: keep only advertisers whose name contains this text. Used as the
             search term when query is empty.
@@ -232,7 +233,8 @@ async def analyze_company(country: str, page_id: str = "", name: str = "", deep_
     """Load every active ad of one advertiser page, rank it and compute its signals.
 
     Args:
-        country: two-letter ISO code of the country the ads are delivered in.
+        country: two-letter ISO code of the country the ads are delivered in, or EU for the
+            European Union and the United Kingdom together.
         page_id: numeric id of the page (from find_advertiser_pages).
         name: advertiser name, used when page_id is empty. If several pages match,
             the result has outcome "choose_page" and lists them; nothing is loaded.

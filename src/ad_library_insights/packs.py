@@ -26,6 +26,7 @@ from datetime import date
 from pathlib import Path
 
 from . import consumption, copy_analysis, history, rating
+from .client import AREA_NAMES
 from .lab import anomalie, durata, pubblico, ritmo, struttura
 from .report import slugify
 from .storage import home_dir
@@ -127,6 +128,11 @@ def _days(ad: dict) -> str:
     return f"{days}" + (f" (most shown ad: {own})" if own is not None and own != days else "")
 
 
+def _place(code: str | None) -> str | None:
+    """A country code as it is written in the pack; an area gets its name."""
+    return AREA_NAMES.get(code or "", code)
+
+
 def _reached(ad: dict, country: str) -> str:
     """What is known about the scale of an ad, in words that never pass an estimate off as data."""
     read = f"{ad.get('reach_cards_read', 1)} of {ad.get('cards', 1)} ads read"
@@ -194,10 +200,10 @@ def overview(result: dict, ads: list[dict]) -> str:
     found = result["signals"]
     page = result.get("page") or {}
     weights = rating.WEIGHTS
-    country = result.get("country") or "the country searched"
+    country = _place(result.get("country")) or "the country searched"
     read = sum(1 for ad in ads if ad.get("reach_per_day") is not None)
     elsewhere = sum(1 for ad in ads if ad.get("reach_in_market") is False)
-    lines = [f"# {subject_name(result)} · {result.get('country') or ''}".rstrip(" ·"), ""]
+    lines = [f"# {subject_name(result)} · {_place(result.get('country')) or ''}".rstrip(" ·"), ""]
     if result.get("mode") == "company":
         lines.append(f"- Subject: advertiser page, category {page.get('category') or 'n/a'}, "
                      f"{_n(page.get('followers'))} followers")
@@ -270,7 +276,7 @@ def overview(result: dict, ads: list[dict]) -> str:
 
 def copy(result: dict, ads: list[dict]) -> str:
     found = result["signals"]
-    country = result.get("country") or "the country searched"
+    country = _place(result.get("country")) or "the country searched"
     patterns = found["copy_patterns"]
     lines = ["# Copy", "", f"## Patterns across {patterns['texts_analyzed']} concepts with a text",
              f"- Hook types (rule-based): {_counts(patterns['hook_types'])}",
@@ -310,7 +316,7 @@ def _picture(rank: int, ad: dict, label: str, source: str) -> dict:
 def creative(result: dict, ads: list[dict], frames: bool) -> tuple[str, list[dict]]:
     """The creative slice and the pictures it names: ``{"name": "frames/...", "source": path}``."""
     found = result["signals"]
-    country = result.get("country") or "the country searched"
+    country = _place(result.get("country")) or "the country searched"
     chosen = ads[:consumption.ADS_WITH_FRAMES]
     pictures: list[dict] = []
     with_stills = sum(1 for ad in chosen if ad.get("frames")) if frames else 0
@@ -368,7 +374,7 @@ def _leaders(ads: list[dict]) -> list[str]:
 
 def reach(result: dict, ads: list[dict]) -> str:
     found = result["signals"]
-    country = result.get("country") or "country"
+    country = _place(result.get("country")) or "country"
     lines = ["# Reach and audience", "",
              "Reach is published by Meta only for ads delivered in the EU or the UK. Locations are what the "
              "advertiser targeted and can name areas outside those regions.", "",
@@ -406,17 +412,17 @@ def reach(result: dict, ads: list[dict]) -> str:
     total, audience = found["reach"], found.get("audience")
     lines.append("")
     if total.get("available") and total.get("ads_with_market_reach"):
-        lines += [f"## Across the {total['ads_with_market_reach']} concepts with reach in {total.get('country') or country}",
+        lines += [f"## Across the {total['ads_with_market_reach']} concepts with reach in {_place(total.get('country')) or country}",
                   "- One figure per concept (the ads read inside it, added up). Concepts are not added to each "
                   "other: one person can see several of them.",
-                  f"- Middle concept, in {total.get('country') or country}: {_n(total['median_reach_per_day'])} "
+                  f"- Middle concept, in {_place(total.get('country')) or country}: {_n(total['median_reach_per_day'])} "
                   f"people per day. Middle total: {_n(total.get('median_reach_total'))} people. The two middles can "
                   "belong to different concepts.",
                   *_leaders(result["ads"])]
     elif total.get("available"):
-        lines += [f"## Reach in {total.get('country') or country}: not published",
+        lines += [f"## Reach in {_place(total.get('country')) or country}: not published",
                   f"- {total['ads_with_reach']} of the ads read carry a reach figure, but it is for the EU or the UK. "
-                  f"It says nothing about {total.get('country') or country}: do not use it as scale there."]
+                  f"It says nothing about {_place(total.get('country')) or country}: do not use it as scale there."]
     else:
         lines.append(f"## Reach\n- {total['note']}")
     translated = [ad for ad in result["ads"] if len(ad.get("languages") or []) > 1]

@@ -641,7 +641,7 @@ def compose(level: str, result: dict, ads: int = 10, frames: bool = False,
     slices, pictures = packs.sections(result, ads, frames)
 
     reach = any(ad.get("reach_per_day") is not None for ad in packs.chosen(result, ads))
-    parts = [f"# {name} · {result.get('country') or ''}".rstrip(" ·"), "", instructions(level, name, lang, reach)]
+    parts = [f"# {name} · {packs._place(result.get('country')) or ''}".rstrip(" ·"), "", instructions(level, name, lang, reach)]
     if level == "plan":
         parts += [project_section(project, lang, result)]
     parts += [f"## {words['data.title']}", ""]

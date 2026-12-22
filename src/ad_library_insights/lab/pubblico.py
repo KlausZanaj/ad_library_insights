@@ -158,7 +158,7 @@ _ORDER = {"beyond": 0, "differs": 1, "mostly": 2, "alike": 3, "respected": 4, "s
 def analyze(ads: list[dict], country: str | None = None) -> dict:
     """Chosen against reached audience for every page and setting among the ads opened."""
     country = (country or "").upper()
-    rows = _read(ads or [], None if country in ("", "ALL") else country)
+    rows = _read(ads or [], None if country in ("", "ALL", "EU") else country)
     if not rows:
         opened = any(ad.get("audience") or ad.get("reach") for ad in ads or [])
         return {"available": False, "reason": "no_reach" if opened else "not_read", "groups": []}

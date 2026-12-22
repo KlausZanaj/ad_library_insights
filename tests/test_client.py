@@ -4,7 +4,7 @@ import pytest
 
 from ad_library_insights import client as client_module
 from ad_library_insights.browser import PageSnapshot
-from ad_library_insights.client import AdLibraryClient, build_search_url, is_library_url
+from ad_library_insights.client import AdLibraryClient, build_page_url, build_search_url, is_library_url, normalise_country
 from ad_library_insights.storage import DiskCache, Throttle
 
 URL = "https://www.facebook.com/ads/library/?country=DE&q=desk"
@@ -136,3 +136,10 @@ def test_build_search_url_takes_any_query_and_country():
 def test_build_search_url_validates_input(query, country):
     with pytest.raises(ValueError):
         build_search_url(query, country)
+
+
+def test_europe_and_the_uk_are_asked_for_as_every_country():
+    # the library has no filter for an area: the figures are narrowed when reach is read
+    assert normalise_country(" eu ") == "EU"
+    assert "country=ALL" in build_search_url("lamps", "EU") and "country=ALL" in build_page_url("123", "EU")
+    assert "country=IT" in build_page_url("123", "it")

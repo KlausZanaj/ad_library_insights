@@ -1,14 +1,18 @@
-"""Connect the program to Claude Code, from the page, on the user's own computer.
+"""Connect the program to the user's own assistant, from the page, on the user's own computer.
 
 Three things are checked and, on request, done: Claude Code is installed, the MCP server of this
 program is registered in the user's Claude Code configuration, and the skills and specialist
 sub-agents of this program are in the user's Claude folder. Nothing here calls a model or sends
 anything to a server: it runs the `claude` command the user already has, with an argument list and
 no shell, and copies local files.
+
+ChatGPT Codex is registered with its own command, Google Antigravity by adding one entry to its
+configuration file; every other entry of that file is left as it is.
 """
 from __future__ import annotations
 
 import json
+import re
 import shlex
 import shutil
 import subprocess
@@ -44,8 +48,15 @@ class Settings:
     agents_source: Path | None = None
     agents_target: Path | None = None
     claude_config: Path | None = None
+    codex_config: Path | None = None
+    antigravity_root: Path | None = None
 
     def __post_init__(self) -> None:
+        real = self.skills_source == default_skills_source()
+        if self.codex_config is None:
+            self.codex_config = (Path.home() if real else self.skills_target.parent) / ".codex" / "config.toml"
+        if self.antigravity_root is None:
+            self.antigravity_root = _antigravity_root() if real else self.skills_target.parent / ".gemini" / "config"
         if self.agents_source is None:
             if self.skills_source == default_skills_source():
                 self.agents_source = default_agents_source()
@@ -189,7 +200,8 @@ def status(settings: Settings) -> dict:
                                    settings.agents_source, settings.agents_target),
             "command": shown_command(settings), "skills_folder": SHOWN_SKILLS_FOLDER,
             "codex_command": codex_shown_command(settings.python),
-            "antigravity_entry": json.dumps(antigravity_mcp_entry(settings.python))}
+            "antigravity_entry": json.dumps(antigravity_mcp_entry(settings.python)),
+            "others": others_state(settings)}
 
 
 def mcp_status(settings: Settings) -> dict:
@@ -253,6 +265,44 @@ def antigravity_mcp_entry(python: str | None = None) -> dict:
     return {NAME: {"command": python or sys.executable, "args": ["-m", "ad_library_insights"]}}
 
 
+def others_state(settings: Settings) -> dict:
+    """Codex and Antigravity: on this computer or not, connected or not. Files are read, nothing is run."""
+    try:
+        text = settings.codex_config.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        text = ""
+    listed = re.search(rf"^\s*\[\s*mcp_servers\s*\.\s*[\"']?{re.escape(NAME)}[\"']?\s*\]", text, re.M)
+    root = settings.antigravity_root
+    return {"codex": {"found": bool(shutil.which("codex")), "connected": bool(listed)},
+            "antigravity": {"found": root.parent.is_dir() and any(root.parent.glob("antigravity*")),
+                            "connected": _config_has_server(root / "mcp_config.json")}}
+
+
+def connect_other(settings: Settings, assistant: str) -> dict:
+    """Register the server in Codex or in Antigravity. Safe to repeat."""
+    state = others_state(settings)[assistant]
+    if state["connected"]:
+        return {"ok": True, "server": "already"}
+    if not state["found"]:
+        return {"ok": False, "error": "assistant_missing"}
+    if assistant == "antigravity":
+        try:
+            done = connect_antigravity(config_root=settings.antigravity_root, python=settings.python,
+                                       skills_source=settings.skills_source)
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "error": "file_failed", "detail": type(exc).__name__}
+        return {"ok": True, "server": "added"} if done["ok"] else {"ok": False, "error": "file_failed"}
+    try:
+        done = _run(codex_arguments(shutil.which("codex"), settings.python), settings.add_timeout)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "command_failed", "detail": "timeout"}
+    except OSError as exc:
+        return {"ok": False, "error": "command_failed", "detail": type(exc).__name__}
+    if done.returncode:
+        return {"ok": False, "error": "command_failed", "detail": (done.stderr or done.stdout or "").strip()[-400:]}
+    return {"ok": True, "server": "added"}
+
+
 def install_to_folder(source: Path | None = None, target: Path | None = None, overwrite: bool = False) -> dict:
     """Copy the program's skills to an assistant skills folder (e.g. Antigravity or Codex)."""
     src = source or default_skills_source()
@@ -264,6 +314,7 @@ def connect_antigravity(
     overwrite: bool = False,
     config_root: Path | None = None,
     python: str | None = None,
+    skills_source: Path | None = None,
 ) -> dict:
     """Register the MCP server in ``~/.gemini/config/mcp_config.json`` and install skills."""
     root = Path(config_root) if config_root else _antigravity_root()
@@ -290,7 +341,7 @@ def connect_antigravity(
     servers[NAME] = entry[NAME]
     mcp_file.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    skills = install_skills(default_skills_source(), root / "skills", overwrite=overwrite)
+    skills = install_skills(skills_source or default_skills_source(), root / "skills", overwrite=overwrite)
     return {
         "ok": True,
         "mcp_config_path": str(mcp_file),

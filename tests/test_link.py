@@ -381,3 +381,47 @@ def test_tutorial_mentions_only_real_ui_buttons_and_labels():
                 if "[Brand]" in tok or example_ctx.search(txt[:m.start()]):
                     continue
                 assert tok in real_ui, f"Unknown UI label {tok!r} cited in {lang}.{k}"
+
+
+def _ask(client, assistant):
+    token = secrets.token_hex(16)
+    return client.post("/api/link/connect", json={"token": token, "assistant": assistant},
+                       headers={"Origin": "http://127.0.0.1:8765", "X-Link-Token": token})
+
+
+def test_codex_is_connected_with_its_own_command_once(client, fake, monkeypatch):
+    real, ran = link.shutil.which, []
+    monkeypatch.setattr(link.shutil, "which", lambda name: None if name == "codex" else real(name))
+    assert client.get("/api/link/status").json()["others"]["codex"] == {"found": False, "connected": False}
+    assert _ask(client, "codex").json()["error"] == "assistant_missing"
+    monkeypatch.setattr(link.shutil, "which", lambda name: "codex-path" if name == "codex" else real(name))
+
+    def run(args, timeout):
+        ran.append(args)
+        fake.settings.codex_config.parent.mkdir(parents=True)
+        fake.settings.codex_config.write_text('[mcp_servers.ad-library-insights]\ncommand = "x"\n', encoding="utf-8")
+        return link.subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(link, "_run", run)
+    assert _ask(client, "codex").json() == {"ok": True, "server": "added"}
+    assert ran == [["codex-path", "mcp", "add", "ad-library-insights", "--", fake.settings.python, "-m", "ad_library_insights"]]
+    assert client.get("/api/link/status").json()["others"]["codex"]["connected"] is True
+    assert _ask(client, "codex").json() == {"ok": True, "server": "already"} and len(ran) == 1
+
+
+def test_antigravity_keeps_its_other_servers_and_a_broken_file_is_left_alone(client, fake):
+    root = fake.settings.antigravity_root
+    assert fake.tmp in root.parents                                  # never the real folder of who runs the tests
+    assert _ask(client, "antigravity").json()["error"] == "assistant_missing"
+    (root.parent / "antigravity").mkdir(parents=True)
+    root.mkdir()
+    file = root / "mcp_config.json"
+    file.write_text("{ broken", encoding="utf-8")
+    assert _ask(client, "antigravity").json()["error"] == "file_failed" and file.read_text(encoding="utf-8") == "{ broken"
+    file.write_text('{"mcpServers": {"mine": {"command": "keep"}}, "other": 1}', encoding="utf-8")
+    assert _ask(client, "antigravity").json() == {"ok": True, "server": "added"}
+    saved = json.loads(file.read_text(encoding="utf-8"))
+    assert saved["mcpServers"]["mine"] == {"command": "keep"} and saved["other"] == 1
+    assert saved["mcpServers"]["ad-library-insights"]["command"] == fake.settings.python
+    assert (root / "skills" / "alpha" / "SKILL.md").is_file()
+    assert _ask(client, "elsewhere").status_code == 400

@@ -168,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     web.add_argument("--no-browser", action="store_true", help="do not open the browser")
 
     rep = commands.add_parser("report", help="research one search and write Markdown + CSV")
-    rep.add_argument("--country", required=True, help="two-letter ISO country code, or ALL")
+    rep.add_argument("--country", required=True, help="two-letter ISO country code, EU (European Union and UK) or ALL")
     rep.add_argument("--query", default="", help="keyword(s) to search")
     rep.add_argument("--advertiser", default="", help="keep advertisers whose name contains this")
     rep.add_argument("--status", default="active", choices=("active", "inactive", "all"))
@@ -181,12 +181,12 @@ def main(argv: list[str] | None = None) -> int:
     rep.add_argument("--frames", action="store_true", help="save three stills of each video too")
 
     pag = commands.add_parser("pages", help="list the advertiser pages matching a name")
-    pag.add_argument("--country", required=True, help="two-letter ISO country code")
+    pag.add_argument("--country", required=True, help="two-letter ISO country code, or EU (European Union and UK)")
     pag.add_argument("--name", required=True, help="advertiser name to look up")
     pag.add_argument("--no-cache", action="store_true", help="ignore cached lookups")
 
     com = commands.add_parser("company", help="analyse every active ad of one advertiser page")
-    com.add_argument("--country", required=True, help="two-letter ISO country code")
+    com.add_argument("--country", required=True, help="two-letter ISO country code, or EU (European Union and UK)")
     com.add_argument("--name", default="", help="advertiser name (looked up when --page-id is not given)")
     com.add_argument("--page-id", default="", help="numeric id of the page, from the pages command")
     com.add_argument("--status", default="active", choices=("active", "inactive", "all"))

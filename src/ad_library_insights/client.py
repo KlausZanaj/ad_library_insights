@@ -26,10 +26,21 @@ MEDIA_TYPES = ("all", "image", "meme", "video", "none")
 SORT_BY_IMPRESSIONS = {"sort_data[mode]": "total_impressions", "sort_data[direction]": "desc"}
 
 
+EU_UK = "EU"          # the European Union and the United Kingdom together: where Meta publishes reach
+AREA_NAMES = {EU_UK: "EU and UK"}
+
+
+def library_country(country: str) -> str:
+    """The value the library itself knows. It has no filter for an area: every country is listed."""
+    code = normalise_country(country)
+    return "ALL" if code == EU_UK else code
+
+
 def normalise_country(country: str) -> str:
     code = (country or "").strip().upper()
     if code != "ALL" and not (len(code) == 2 and code.isalpha()):
-        raise ValueError("country must be a two-letter ISO code (for example US, IT, DE) or ALL")
+        raise ValueError("country must be a two-letter ISO code (for example US, IT, DE), EU for the "
+                         "European Union and the United Kingdom together, or ALL")
     return code
 
 
@@ -45,7 +56,7 @@ def build_search_url(query: str, country: str, active_status: str = "active",
     return LIBRARY_URL + "?" + urlencode({
         "active_status": active_status,
         "ad_type": "all",
-        "country": normalise_country(country),
+        "country": library_country(country),
         "media_type": media_type,
         "q": query.strip(),
         "search_type": "keyword_unordered",
@@ -66,7 +77,7 @@ def build_page_url(page_id: str, country: str, active_status: str = "active",
     return LIBRARY_URL + "?" + urlencode({
         "active_status": active_status,
         "ad_type": "all",
-        "country": normalise_country(country),
+        "country": library_country(country),
         "media_type": media_type,
         "search_type": "page",
         "view_all_page_id": page_id,
@@ -213,7 +224,7 @@ class AdLibraryClient:
                 await self._sleep(self.backoff_delay(attempt - 1))
             await self._follow_up_slot()
             try:
-                payload = await self._suggester(name, country)
+                payload = await self._suggester(name, library_country(country))
             except Exception:  # navigation errors, browser crashes
                 continue
             if payload is not None:

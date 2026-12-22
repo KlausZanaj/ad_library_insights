@@ -639,10 +639,16 @@ class Workspace:
         if err is not None:
             return err
         assert body is not None
+        assistant = body.get("assistant") or "claude"
+        if assistant not in ("claude", "codex", "antigravity"):
+            return JSONResponse({"error": "unknown_assistant"}, status_code=400)
         if not self._connecting.acquire(blocking=False):
             return JSONResponse({"error": "busy"}, status_code=409)
         try:
-            done = await asyncio.to_thread(link.connect, self.connection, bool(body.get("overwrite_skills")))
+            if assistant == "claude":
+                done = await asyncio.to_thread(link.connect, self.connection, bool(body.get("overwrite_skills")))
+            else:
+                done = await asyncio.to_thread(link.connect_other, self.connection, assistant)
         finally:
             self._connecting.release()
         return JSONResponse(done, status_code=200 if done.get("ok") else 500)

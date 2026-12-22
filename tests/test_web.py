@@ -1010,10 +1010,9 @@ def _saved_ad(i, name, days):
     return {"name": name, "days": days, "active": True, "taken_at": "2026-11-16T10:00:00+00:00", "src": f"/media/{i}.jpg"}
 
 
-def _hang(page, ads, look="lines"):
+def _hang(page, ads):
     page.wait_for_function("wallAds !== null")
-    page.evaluate("""([ads, look]) => { wallAds = ads; if (!ads.length) S.history = []; S.look = look;
-        document.querySelector('#wall').dataset.plan = ''; render(); }""", [ads, look])
+    page.evaluate("(ads) => { wallAds = ads; if (!ads.length) S.history = []; document.querySelector('#wall').dataset.plan = ''; render(); }", ads)
 
 
 OVERLAP = """(shown) => { const parts = [...document.querySelectorAll('.kinds button, .home h1, .home .fields, .ask-get, .stage-row button, .stage-note')].map((el) => {
@@ -1022,49 +1021,105 @@ OVERLAP = """(shown) => { const parts = [...document.querySelectorAll('.kinds bu
       return parts.some((p) => p.width && r.left < p.right - 1 && r.right > p.left + 1 && r.top < p.bottom - 1 && r.bottom > p.top + 1); }).length; }"""
 
 
-def test_page_opening_lines_are_as_tall_as_the_days_an_ad_ran(site, page_of):
+def test_page_opening_drawing_forms_every_figure_and_names_what_it_shows(site, page_of):
+    page = page_of("it")
+    page.wait_for_function("Motion.now() || document.querySelector('#scene canvas')")
+    if page.evaluate("Motion.now()") is None:                       # no graphics card at all: one still picture
+        assert "Mette in cima" in page.inner_text(".stage-note")
+        return
+    for figure, words in (("ads", "Legge gli annunci"), ("people", "Conta le persone"), ("rank", "Mette in cima")):
+        page.wait_for_function("(name) => Motion.now() === name", arg=figure)
+        assert words in page.inner_text(".stage-note")
+    page.click("[data-action=still]")
+    before = page.evaluate("Motion.now()")
+    page.wait_for_timeout(5600)
+    assert page.evaluate("Motion.now()") == before                  # stopped on request, and it says how to resume
+    assert page.get_attribute("[data-action=still]", "aria-label") == "Riprendi l'animazione"
+
+
+def test_page_opening_drawing_never_covers_the_text_on_any_screen(site, page_of):
+    page = page_of("it")
+    page.wait_for_function("document.querySelector('#scene canvas')")
+    for width, height in ((1920, 1080), (1280, 720), (1024, 768), (390, 844), (1440, 900)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("(w) => document.querySelector('#scene').dataset.key.startsWith(`${w},`)", arg=width)
+        assert page.evaluate(OVERLAP, "#scene") == 0, (width, height)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, height)
+        assert page.locator("#scene").bounding_box()["height"] >= 150
+
+
+def test_page_typing_a_saved_company_raises_its_ad_with_the_days_it_ran(site, page_of):
     page = page_of("it")
     _hang(page, [_saved_ad(i, f"Shop {i}", 500 - i * 5) for i in range(80)])
-    tall = page.evaluate("[...document.querySelectorAll('#wall button i')].map((el) => el.offsetHeight)")
-    assert len(tall) == 80 and tall == sorted(tall, reverse=True)
-    assert abs(tall[40] / tall[0] - 300 / 500) < .02                       # half as long on air, half as tall
-    assert page.evaluate(OVERLAP, "#wall button i") == 0
     page.fill("#search input[data-bind=company]", "shop 7")
-    lit = page.evaluate("[...document.querySelectorAll('#wall .lit')].map((el) => wallAds[el.dataset.value].name)")
-    assert lit and all(name.startswith("Shop 7") for name in lit)
     assert "Shop 7: annuncio attivo da 465 giorni" in page.inner_text(".stage-note")
     assert page.get_attribute("#peek", "class") == "on"
     page.fill("#search input[data-bind=company]", "")
     assert page.get_attribute("#peek", "class") == ""
-    page.evaluate("document.querySelector('#wall button').click()")
-    assert page.input_value("#search input[data-bind=company]") == "Shop 0"
 
 
-def test_page_opening_gallery_is_larger_the_longer_an_ad_ran_and_leaves_the_field_clear(site, page_of):
+def test_page_with_reduced_motion_shows_one_still_picture(site, page_of):
     page = page_of("it")
-    _hang(page, [_saved_ad(i, f"Shop {i}", 500 - i) for i in range(80)], "float")
-    for width, height in ((1920, 1080), (1280, 720), (1024, 768), (390, 844), (1440, 900)):
-        page.set_viewport_size({"width": width, "height": height})
-        page.wait_for_function("(w) => document.querySelector('#wall').dataset.plan.startsWith(`float,${w},`)", arg=width)
-        page.wait_for_function("document.getAnimations().every((a) => a.playState !== 'running')")
-        assert page.evaluate(OVERLAP, "#wall button") == 0, (width, height)
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, height)
-    sizes = page.evaluate("[...document.querySelectorAll('#wall button')].map((el) => el.offsetWidth)")
-    assert 8 <= len(sizes) <= 14 and sizes == sorted(sizes, reverse=True)
-    page.click("#look [data-value=lines]")
-    assert page.evaluate("localStorage.getItem('look')") == "lines" and _count(page, "#wall button i") == 80
+    page.emulate_media(reduced_motion="reduce")
+    page.reload()
+    page.wait_for_function("document.querySelector('#scene canvas')")
+    assert page.evaluate("Motion.now()") is None and _count(page, "[data-action=still]") == 0
+    page.click("#theme button")
+    assert page.get_attribute("html", "data-theme") == "dark"
 
 
-def test_page_opening_screen_without_saved_ads_never_passes_drawings_off_as_data(site, page_of):
+def test_page_theme_is_a_switch_that_keeps_the_choice(site, page_of):
     page = page_of("it")
-    _hang(page, [])
-    assert _count(page, "#wall i") > 20 and _count(page, "#wall button") == 0
-    assert "Dopo la prima ricerca" in page.inner_text(".stage-note")
-    _hang(page, [], "float")
-    assert _count(page, "#wall svg") > 8 and "Disegni di esempio" in page.inner_text(".stage-note")
+    switch = page.get_by_role("switch", name="Tema scuro")
+    assert switch.get_attribute("aria-checked") == "false"
+    switch.click()
+    page.wait_for_function("document.documentElement.dataset.theme === 'dark'")
+    assert switch.get_attribute("aria-checked") == "true" and page.evaluate("localStorage.getItem('theme')") == "dark"
 
 
-def test_page_search_opens_the_lines_into_pictures_and_shows_progress(site, page_of):
+def test_page_says_what_reading_in_depth_means_and_how_long_it_takes(site, page_of):
+    page = page_of("it")
+    page.click("[data-action=deep-menu]")
+    assert "quante persone hanno raggiunto" in page.inner_text(".lmenu-lead")
+    page.wait_for_selector(".lmenu small")
+    assert _count(page, ".lmenu [role=menuitemradio]") == 3 and _count(page, ".lmenu small") == 3
+    page.click(".lmenu [data-value='20']")
+    assert "primi 20" in page.inner_text(".ask-depth") and page.evaluate("S.deep") == 20
+    assert _count(page, ".lmenu") == 0
+
+
+def test_page_europe_and_the_uk_can_be_searched_together(site, page_of):
+    page = page_of("it")
+    page.select_option("#search [data-bind=country]", "EU")
+    assert "conta solo le persone raggiunte in UE e Regno Unito" in page.inner_text(".ask-get")
+    page.click(".ask-level")
+    page.click(".lmenu [data-value=plan]")
+    page.click(".ask-get [data-action=project]")
+    assert page.input_value("[data-pf=market]") == "IT" and _count(page, "[data-pf=market] [value=EU]") == 0
+
+
+def test_page_shows_every_assistant_and_its_state_on_the_opening_screen(site, page_of):
+    page = page_of("it")
+    page.wait_for_selector(".helpers li")
+    assert page.eval_on_selector_all(".helpers strong", "(all) => all.map((el) => el.textContent)") == [
+        "Claude Code", "ChatGPT Codex", "Google Antigravity", "Altre app con MCP", "Chat nel browser"]
+    page.evaluate("""() => { S.link.quick = { claude: true, skills: { installed: false, modified: [] }, command: 'claude mcp add x', codex_command: 'codex mcp add <b>',
+        antigravity_entry: '{"x": {}}', others: { codex: { found: true, connected: false }, antigravity: { found: false, connected: false } } }; S.link.mcp = 'missing'; renderWay(); }""")
+    assert page.eval_on_selector_all(".helpers small", "(all) => all.map((el) => el.textContent)") == [
+        "Collega", "Collega", "Non trovato", "Copia il codice", "Copia e incolla"]
+    asked = []
+    page.route("**/api/link/connect", lambda route: (asked.append(route.request.post_data_json), route.fulfill(status=500, json={"error": "command_failed", "detail": "no <i>"})))
+    page.click(".helpers [data-value=codex]")
+    assert page.inner_text(".helper .command") == "codex mcp add <b>" and asked == []   # nothing runs before the button
+    page.click(".helper [data-action=helper-go]")
+    page.wait_for_selector(".helper [role=alert]")
+    assert asked[0]["assistant"] == "codex" and "no <i>" in page.inner_text(".helper .way-detail")
+    page.keyboard.press("Escape")
+    page.click(".helpers [data-value=mcp]")
+    assert '"mcpServers"' in page.inner_text(".helper .command")
+
+
+def test_page_search_opens_the_drawing_into_pictures_and_shows_progress(site, page_of):
     page = page_of("it")
     _hang(page, [_saved_ad(i, f"Shop {i}", 500 - i) for i in range(80)])
     page.evaluate("""() => { S.company = 'Shop'; S.job = { status: 'running', phase: 'details', detail: { done: 5, total: 50 }, params: { mode: 'company' } }; render(); }""")
@@ -1094,7 +1149,7 @@ def test_page_level_menu_sits_beside_the_country_and_explains_each_level(site, p
     page.click(".kinds [data-value=compare]")
     assert _count(page, ".ask-level") == 0 and _count(page, ".ask-names input") == 2
     groups = page.evaluate("[...document.querySelectorAll('#search optgroup')].map((el) => [el.children.length, Boolean(el.querySelector('[value=IT]'))])")
-    assert groups[0] == [28, True] and groups[1][0] > 180 and not groups[1][1]
+    assert groups[0] == [1, False] and groups[1] == [28, True] and groups[2][0] > 180 and not groups[2][1]
 
 
 def test_page_several_pages_with_one_name_are_chosen_on_the_opening_screen(site, page_of):
@@ -1210,11 +1265,11 @@ SAMPLE_DURATA = {
 def test_page_theme_transition_and_sticky_language_switch(site, page_of):
     page = page_of("it", _result(site))
     assert _count(page, ".topbar #lang [data-action=lang]") == 2
-    assert _count(page, ".topbar #theme [data-action=theme]") == 2
-    page.click(".topbar [data-action=theme][data-value=dark]")
-    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
-    assert page.evaluate("document.documentElement.classList.contains('theme-transition')") is True
-    page.wait_for_function("!document.documentElement.classList.contains('theme-transition')", timeout=2000)
+    assert _count(page, ".topbar #theme [role=switch]") == 1
+    page.click(".topbar #theme button")
+    page.wait_for_function("document.documentElement.dataset.theme === 'dark'", timeout=2000)
+    # the new light opens from the switch and leaves nothing behind
+    page.wait_for_function("!/daybreak|theme-transition/.test(document.documentElement.className)", timeout=2000)
 
     assert "in breve" in page.inner_text(".tldr").casefold()
     page.click(".topbar [data-action=lang][data-value=en]")
@@ -1281,7 +1336,7 @@ def test_page_durata_section_renders_states_svg_and_runs_endpoint(site, page_of)
                                                 ("en", "Early cut", "Small sample")):
         page = page_of(lang, populated)
         if lang == "en":
-            page.click(".topbar [data-action=theme][data-value=dark]")
+            page.click(".topbar #theme button")
         page.click("[data-action=rtab][data-value=durata]")
         sec = page.inner_text(".durata-sec")
         assert expected_word in sec and expected_small in sec and "101" in sec and "202" in sec
@@ -1335,7 +1390,7 @@ def test_page_level3_prova_prima_di_spendere_updates_live_and_saves_optional_cos
     # English + Dark mode check
     page.keyboard.press("Escape")
     page.click(".topbar [data-action=lang][data-value=en]")
-    page.click(".topbar [data-action=theme][data-value=dark]")
+    page.click(".topbar #theme button")
     _open_options(page)
     en_text = page.inner_text("#lv-plan .lvl-vis")
     assert "1.06" in en_text and "Skeptical jury" in en_text
@@ -1447,7 +1502,7 @@ def test_page_ritmo_section_and_news_detail_render_svg_and_alerts(site, page_of)
                                                   ("en", "Real spike", "Balanced")):
         page = page_of(lang, comp)
         if lang == "en":
-            page.click(".topbar [data-action=theme][data-value=dark]")
+            page.click(".topbar #theme button")
         page.click("[data-action=rtab][data-value=seismo]")
         sec = page.locator(".ritmo-sec")
         assert sec.is_visible()
@@ -1561,7 +1616,7 @@ def test_page_struttura_anomalie_pianka_and_js_drift(site, page_of):
                                               ("en", "3 copy families", "Out-of-pattern ads")):
         page = page_of(lang, comp)
         if lang == "en":
-            page.click(".topbar [data-action=theme][data-value=dark]")
+            page.click(".topbar #theme button")
         page.click("[data-action=rtab][data-value=structure]")
         assert page.locator(".struttura-sec").is_visible()
         assert page.locator(".anomalie-sec").is_visible()

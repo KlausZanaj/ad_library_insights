@@ -43,7 +43,7 @@ def _compact_css(raw: str) -> str:
 
 
 # Texts of the screen that connects Claude Code, which the embedded page never draws.
-CONNECTION_TEXTS = re.compile(r"way\.|link\.(?!meta$|guide$)|how\.|tut\.6\.|tut\.link$|look\.|wall\.note\.float")
+CONNECTION_TEXTS = re.compile(r"way\.|link\.(?!meta$|guide$)|how\.|tut\.6\.|tut\.link$|scene\.|ask\.need\.link$")
 
 
 def _paired_strings(strings: dict) -> dict:
@@ -87,9 +87,9 @@ def build_studio_html(static_dir: Path | None = None) -> str:
         '</span><span class="brand-text">Ad Library Studio <em class="brand-by">by Klaus</em></span></button>\n'
         '    <nav class="modes" id="modes" aria-label="Mode"></nav>\n'
         '    <span id="conn-pill"></span>\n'
+        '    <span id="theme"></span>\n'
         '    <button class="btn quiet small top-tut" id="tut-btn" data-action="tutorial"></button>\n'
         '    <div class="switch" id="lang" role="group"></div>\n'
-        '    <div class="switch" id="theme" role="group"></div>\n'
         '  </div>\n'
         '</header>\n'
         '<div id="wall" aria-hidden="true"></div>\n'

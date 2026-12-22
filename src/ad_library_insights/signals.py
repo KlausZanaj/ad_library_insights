@@ -123,8 +123,12 @@ def market_total(reach: dict | None) -> int | None:
     With no country asked for, everything Meta publishes is the market: the EU and the
     UK totals together.
     """
-    if not reach or not reach.get("available"):
+    if not reach:
         return None
+    if not reach.get("available"):
+        # the list of an EU and UK search holds every country: an ad opened and found without
+        # an EU or UK section was not delivered there, so it must not rank on its position
+        return 0 if reach.get("country") == "EU" else None
     if reach.get("country"):
         return _people(reach.get("country_reach"))
     published = [_people(reach.get(key)) for key in ("eu_total", "uk_total")]
