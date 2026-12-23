@@ -969,11 +969,16 @@ function googleLink(r) {
   const site = Object.keys(seen).sort((a, b) => seen[b] - seen[a])[0];
   return site ? `https://adstransparency.google.com/?region=${r.country === 'EU' ? 'anywhere' : esc(r.country)}&domain=${encodeURIComponent(site)}` : 'https://adstransparency.google.com/';
 }
+/* Ads read and ads in the list, identical ones included. Reports saved before 1.0 counted cards. */
+function listSize(r) {
+  const s = r.signals || {};
+  return [s.ads_read ?? r.ads_parsed ?? (r.ads || []).length, s.listed_ads ?? s.active_ads ?? (r.ads || []).length];
+}
 function headSection(r) {
   const company = r.mode === 'company';
   const page = r.page || {};
-  const total = (r.signals && r.signals.active_ads) ?? (r.ads || []).length;
-  const loaded = t('result.loaded', { loaded: num(r.ads_parsed), total: num(total),
+  const [read, total] = listSize(r);
+  const loaded = t('result.loaded', { loaded: num(read), total: num(total),
     time: `${t(r.from_cache ? 'result.cache' : 'result.fresh')}${r.fetched_at && clock(r.fetched_at) ? `, ${clock(r.fetched_at)}` : ''}` });
   const title = company ? esc(page.name || r.query) : esc(t('result.keyword', { query: r.query, country: region(r.country) }));
   const facts = { category: page.category, followers: num(page.followers), country: region(r.country) };
@@ -1032,8 +1037,7 @@ function metricsSection(r) {
   const reachObj = s.reach || {};
   const reach = reachObj.available ? reachObj.median_reach_per_day : null;
   const isAll = Boolean(r.request && r.request.active_status === 'all');
-  const loaded = r.ads_parsed ?? s.ads_loaded ?? (r.ads || []).length;
-  const partial = Number(s.active_ads || 0) > Number(loaded || 0) && Number(loaded || 0) > 0;
+  const [loaded, total] = listSize(r), partial = total > loaded && loaded > 0;
   const activeLbl = isAll ? t('m.active.all') : t('m.active');
   const activeWhy = isAll ? t('m.active.all.x') : t(r.mode === 'company' ? 'm.active.x' : 'm.active.x.keyword');
   const reachWhy = reach != null
@@ -1043,7 +1047,7 @@ function metricsSection(r) {
     ? t('m.new30.share.loaded', { share: pct(s.share_started_last_30_days), loaded: num(loaded) })
     : t('m.new30.share', { share: pct(s.share_started_last_30_days) });
   const cells = [
-    [num(s.active_ads), activeLbl, activeWhy, 'help.m.active.body', false],
+    [num(total), activeLbl, activeWhy, 'help.m.active.body', false],
     [pct(s.video_share), t('m.video'), t(isAll ? 'm.video.all.x' : 'm.video.x'), 'help.m.video.body', false],
     [num(s.new_per_week), t('m.weekly'), t(isAll ? 'm.weekly.all.x' : 'm.weekly.x'), 'help.m.weekly.body', false],
     [reach == null ? '—' : num(reach), t('m.reachday'), reachWhy, 'help.m.reachday.body', false],
@@ -1301,15 +1305,14 @@ function tldrSection(r) {
   const conceptCount = r.distinct_ads ?? (r.ads || []).length;
   const concepts = count(conceptCount, 'n.concepts');
   const isAll = Boolean(r.request && r.request.active_status === 'all');
-  const loaded = r.ads_parsed ?? s.ads_loaded ?? (r.ads || []).length;
-  const partial = Number(s.active_ads || 0) > Number(loaded || 0) && Number(loaded || 0) > 0;
+  const [loaded, total] = listSize(r), partial = total > loaded && loaded > 0;
   const weeklyStr = Number(s.new_per_week) === 1 ? t('tldr.weekly.one') : t('tldr.weekly.other', { n: num(s.new_per_week) });
   const companyKey = isAll
     ? (partial ? 'tldr.company.all.partial' : 'tldr.company.all')
     : (partial ? 'tldr.company.partial' : 'tldr.company');
   let main = r.mode === 'company'
-    ? t(companyKey, { active: num(s.active_ads), loaded: num(loaded), concepts, video: pct(s.video_share), weekly_str: weeklyStr })
-    : t('tldr.keyword', { loaded: num(r.ads_parsed), concepts, video: pct(s.video_share) });
+    ? t(companyKey, { active: num(total), loaded: num(loaded), concepts, video: pct(s.video_share), weekly_str: weeklyStr })
+    : t('tldr.keyword', { loaded: num(loaded), concepts, video: pct(s.video_share) });
   const reach = s.reach && s.reach.available ? s.reach.median_reach_per_day : null;
   main += reach != null
     ? t('tldr.reach', { reach: num(reach), country: region(r.country) })
@@ -1353,7 +1356,7 @@ function tldrSection(r) {
     const stLbl = hasT(`rit.state.${st}`) ? t(`rit.state.${st}`) : st;
     const p1Val = t('tldr.p1.v', { scaling: num(v.scaling || 0), concepts });
     const p1Sub = reach != null
-      ? t('tldr.p1.s', { reach: num(reach), country: region(r.country), active: num(s.active_ads) })
+      ? t('tldr.p1.s', { reach: num(reach), country: region(r.country), active: num(total) })
       : t('tldr.p1.empty', { country: region(r.country) });
     const p2Val = t('tldr.p2.v.ritmo', { state: stLbl, weekly: num(s.new_per_week) });
     const p2Sub = (r.durata && r.durata.available && r.durata.median_reached)
@@ -2785,10 +2788,9 @@ function compareSheet(r) {
     [a, c.names.a],
     [b, c.names.b],
   ].filter(([side]) => {
-    const loaded = Number(side.ads_parsed || 0);
-    const total = Number((side.signals && side.signals.active_ads) || 0);
+    const [loaded, total] = listSize(side);
     return loaded > 0 && total > loaded;
-  }).map(([side, nm]) => t('cmp.partial.side', { name: nm, loaded: num(side.ads_parsed), total: num(side.signals.active_ads) }));
+  }).map(([side, nm]) => t('cmp.partial.side', { name: nm, loaded: num(listSize(side)[0]), total: num(listSize(side)[1]) }));
   const partialBar = partialParts.length
     ? `<section class="changes"><p class="muted">${esc(t('cmp.partial.note', { detail: partialParts.join(' · ') }))}</p></section>` : '';
   return `<div class="sheet">

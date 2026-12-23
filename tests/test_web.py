@@ -1100,7 +1100,7 @@ def test_page_opens_on_europe_and_the_uk_and_a_product_still_has_one_market(site
     page.click(".ask-get [data-action=project]")
     assert page.input_value("[data-tp=market]") == "IT" and _count(page, "[data-tp=market] [value=EU]") == 0
     page = page_of("it", {**_result(site), "country": "EU"})
-    assert "Meta non ha un filtro per l'Europa" in page.inner_text(".rhead")
+    assert "quelli usciti solo altrove restano fuori" in page.inner_text(".rhead")
 
 
 def test_page_country_menu_finds_a_country_by_typing_and_by_keyboard(site, page_of):
@@ -1523,7 +1523,7 @@ def test_page_level2_opens_an_example_and_the_guide_shows_the_plan_of_the_engine
     page = page_of("it", result)
     assert page.locator("a[href^='https://adstransparency.google.com/']").count() == 1
     assert page.evaluate("googleLink({ country: 'IT', ads: [{ landing: 'https://www.shop.example/a' }], signals: {} })").startswith("https://adstransparency.google.com/")
-    assert "Gli annunci su Google non sono compresi" in page.inner_text("#results")
+    assert "Google non è compreso in questi numeri" in page.inner_text("#results")
     page.click("[data-action=rtab][data-value=strategy]")
     page.wait_for_selector("[data-df-pick='22'], [data-action=df-choose]")
     if _count(page, "[data-action=df-choose]"):                            # a comparison kept by an earlier test
@@ -2382,7 +2382,7 @@ def test_page_anti_contradiction_partial_sample_single_reach_and_compare_parity(
         "request": {"mode": "company", "country": "IT", "level": "data", "deep": 10, "frames": False, "active_status": "all"},
         "signals": {
             **res["signals"],
-            "active_ads": 97,
+            "active_ads": 97, "listed_ads": 97, "ads_read": 44,
             "ads_loaded": 44,
             "new_per_week": 1,
             "started_last_30_days": 3,
