@@ -439,3 +439,11 @@ def test_the_transport_does_not_follow_redirects_or_pose_as_a_browser(monkeypatc
     assert all(h["User-Agent"].startswith("Python-urllib/") and "Cookie" not in h for _, h in seen)
     with pytest.raises(OSError):
         google_ads._send(base + "/gone", b"x=1", {})
+
+
+def test_the_site_of_a_company_is_the_one_most_of_its_ads_lead_to():
+    def ads(*sites):
+        return [{"landing_domain": site} for site in sites]
+    assert google_ads.main_site(ads("shop.northwind.example", "northwind.example", "fb.me", "track.adform.net")) == "northwind.example"
+    assert google_ads.main_site(ads("fb.me", None, "wa.me", "bad address")) is None
+    assert google_ads.main_site(ads("a.example", "b.example", "c.example")) is None      # no site prevails

@@ -45,7 +45,7 @@ class Studio:
         self.sleeps.append(round(seconds, 2))
         self.now += seconds
 
-    async def _render(self, url, wait_seconds, scroll_rounds):
+    async def _render(self, url, wait_seconds, scroll_rounds, on_progress=None):
         self.renders.append(url)
         connection = records.connection_from_text((FIXTURES / "search_results_page.json").read_text("utf-8"))
         return PageSnapshot(url=url, status_code=403, page_text="~190 results",
@@ -426,7 +426,7 @@ def test_analyze_durata_loads_all_ads_and_computes_cohort_survival(tmp_path):
             }
         })
 
-    async def render_all(url, wait_seconds, scroll_rounds):
+    async def render_all(url, wait_seconds, scroll_rounds, on_progress=None):
         studio.renders.append(url)
         return PageSnapshot(url=url, status_code=403, page_text="12 results", edges=edges, total_count=12)
 

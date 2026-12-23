@@ -23,13 +23,14 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .. import (amounts, __version__, ai_runner, briefs, compare, confronto, consumption, details, history, link, mcp_app, media,
+from .. import (amounts, __version__, ai_runner, briefs, compare, confronto, consumption, details, google_ads, history, link, mcp_app, media,
                project, prossima, quaderno, rating, service, video)
 from ..client import AdLibraryClient, normalise_country
 from ..lab import precheck, ritmo
 from ..storage import DiskCache, Throttle
 
 STATIC = Path(__file__).parent / "static"
+GOOGLE_PAGES = 5               # of 100 ads each: a longer list is read from its latest ads, and says so
 TABLE_THUMBNAILS = 150         # thumbnails kept for the ads listed in the table
 KEYWORD_SCROLLS = 8
 DURATA_WINDOWS = (60, 90, 120, 180)
@@ -92,6 +93,7 @@ class Workspace:
         self.ai_jobs: dict[str, dict] = {}
         self.frame_folders: dict[str, Path] = {}     # key given to the page -> stills folder of a pack
         self.opener = open_folder
+        self.google = google_ads.GoogleAdsClient(Path(home) / "google" if home else None)
         self._lock = asyncio.Lock()
         self._current: Job | None = None
 
@@ -123,9 +125,15 @@ class Workspace:
         job.phase, job.detail = "list", dict(mark)
         use_cache = not params.get("fresh")
         active_status = params["active_status"]
+
+        def listing(event: dict) -> None:
+            if job.phase == "list":
+                job.detail = {**mark, **event}
+
         if page_id:
             result = await service.research_company(self.client, params["country"], page_id=page_id,
-                                                    active_status=active_status, use_cache=use_cache)
+                                                    active_status=active_status, use_cache=use_cache,
+                                                    on_progress=listing)
             fallback_name = params.get("page_name_b") if side == 2 else params.get("page_name")
             if fallback_name:
                 page_meta = result.setdefault("page", {"page_id": str(page_id)})
@@ -136,7 +144,7 @@ class Workspace:
         else:
             result = await service.research(self.client, params["query"], params["country"],
                                             active_status=active_status,
-                                            scroll_rounds=KEYWORD_SCROLLS, use_cache=use_cache)
+                                            scroll_rounds=KEYWORD_SCROLLS, use_cache=use_cache, on_progress=listing)
         if result.get("ads"):
             # as many concepts that are over as concepts on air: what stopped says as much as what runs
             deep = params["deep"] * (2 if active_status == "all" else 1)
@@ -165,6 +173,7 @@ class Workspace:
                     durata_report=result.get("durata"),
                     active_status=active_status,
                 )
+                result["site"] = google_ads.main_site(result["ads"])
             service.refresh_structure(result, snapshots=snaps)
         return result
 
@@ -285,6 +294,18 @@ class Workspace:
         self.ai_jobs[entry["id"]] = entry
         entry["_task"] = asyncio.create_task(self._run_promises(entry, country, page_id, sheet))
         return JSONResponse(self._public_ai_job(entry), status_code=202)
+
+    async def read_google(self, request: Request) -> Response:
+        """The ads of one site on Google. It never fails the report: what went wrong is in the answer."""
+        if not _allowed_origin(request):
+            return JSONResponse({"error": "forbidden_origin"}, status_code=403)
+        try:
+            body = await _json_object(request)
+            country = str(body.get("country") or "ALL")
+            found = await self.google.read(str(body.get("domain") or "")[:253], country, GOOGLE_PAGES, bool(body.get("fresh")))
+        except (ValueError, TypeError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse(found)
 
     async def _run_promises(self, entry: dict, country: str, page_id: str, sheet: str) -> None:
         def read() -> dict:
@@ -824,6 +845,7 @@ def create_app(client: AdLibraryClient | None = None, home: Path | None = None,
         Route("/api/jobs", space.create_job, methods=["POST"]),
         Route("/api/rivals", space.rivals),
         Route("/api/differences", space.create_differences_job, methods=["POST"]),
+        Route("/api/google", space.read_google, methods=["POST"]),
         Route("/api/ai/promises", space.run_promises, methods=["POST"]),
         Route("/api/tests/plan", space.test_plan, methods=["POST"]),
         Route("/api/tests", space.tests, methods=["GET", "POST"]),

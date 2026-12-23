@@ -177,7 +177,9 @@ def group_concepts(ads: list[dict], as_of: date | None = None) -> list[dict]:
     for parts in concepts.values():
         members = [m for part in parts for m in part["members"]]
         lead = min(members, key=lambda m: (m.get("impression_rank") or 10 ** 9, m.get("started") or "9999", m["library_id"]))
-        runs = [run for m in members for run in m.get("runs") or []]           # identical ads on one card too
+        # every ad with its own days, identical ads on one card too; a card read from the screen counts as one
+        runs = [run for m in members for run in m.get("runs") or
+                [[m["library_id"], m.get("started"), m.get("ended"), m.get("status") == "active"]]]
         starts = [m["started"] for m in members if m.get("started")] + [run[1] for run in runs if run[1]]
         first_started = min(starts) if starts else None
         # a concept is over only when every one of its ads is; then it ended with the last of them

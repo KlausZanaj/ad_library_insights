@@ -157,7 +157,7 @@ def later_page(studio):
     edited = edges[0]["node"]["collated_results"][0]
     edited["snapshot"]["body"]["text"] = "A new line of copy, now 50% off"
 
-    async def render(url, wait_seconds, scroll_rounds):
+    async def render(url, wait_seconds, scroll_rounds, on_progress=None):
         studio.now += 43_200                       # two lists are read each time: a day in all
         return PageSnapshot(url=url, status_code=403, page_text="~190 results", edges=edges,
                             total_count=connection["count"])

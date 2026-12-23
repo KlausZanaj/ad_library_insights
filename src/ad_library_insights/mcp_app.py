@@ -44,7 +44,7 @@ def _compact_css(raw: str) -> str:
 
 
 # Texts of the connection screen and of the drawn menus, which the embedded page never shows.
-CONNECTION_TEXTS = re.compile(r"way\.|link\.(?!meta$|guide$|ads)|tut\.6\.|tut\.link$|scene\.|tp\.drop|ask\.need\.link$|lv\.see\.|wall\.(?:active|ran)$|country\.(?!eu$|reach$|rest$)")
+CONNECTION_TEXTS = re.compile(r"now\.|way\.|link\.(?!meta$|guide$|ads)|tut\.6\.|tut\.link$|scene\.|tp\.drop|ask\.need\.link$|lv\.see\.|wall\.(?:active|ran)$|country\.(?!eu$|reach$|rest$)")
 
 
 def _paired_strings(strings: dict) -> dict:

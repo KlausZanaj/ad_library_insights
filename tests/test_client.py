@@ -32,7 +32,7 @@ class Harness:
         self.sleeps.append(seconds)
         self.now += seconds
 
-    async def _render(self, url, wait_seconds, scroll_rounds):
+    async def _render(self, url, wait_seconds, scroll_rounds, on_progress=None):
         self.calls.append({"wait_seconds": wait_seconds, "scroll_rounds": scroll_rounds})
         page = self._pages.pop(0)
         if isinstance(page, Exception):

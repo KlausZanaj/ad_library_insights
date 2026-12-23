@@ -144,6 +144,31 @@ def registered_domain(text: str) -> str:
     return ".".join(labels[-size:])
 
 
+# Addresses that say nothing about whose site it is: social pages, app stores, shorteners, ad trackers.
+_NOT_A_SITE = set("""
+facebook.com fb.com fb.me instagram.com messenger.com m.me wa.me whatsapp.com threads.net google.com goo.gl
+apple.com youtube.com youtu.be tiktok.com linkedin.com t.me bit.ly linktr.ee lnk.bio adform.net doubleclick.net
+adjust.com appsflyer.com onelink.me app.link branch.io amzn.to forms.gle
+""".split())
+SITE_SHARE = 0.5              # a site is the company's own when at least half of the ads with a site lead there
+
+
+def main_site(ads: list[dict]) -> str | None:
+    """The company's own site, from where its ads on Meta lead; None when they do not agree on one."""
+    seen: dict[str, int] = {}
+    for ad in ads:
+        try:
+            site = registered_domain(ad.get("landing_domain") or "")
+        except ValueError:
+            continue
+        if site not in _NOT_A_SITE:
+            seen[site] = seen.get(site, 0) + 1
+    if not seen:
+        return None
+    site = min(seen, key=lambda name: (-seen[name], name))
+    return site if seen[site] >= SITE_SHARE * sum(seen.values()) else None
+
+
 def country_id(country: str) -> int | None:
     """Google's code for a country, or None for ``ALL``.
 

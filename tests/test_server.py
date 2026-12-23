@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def call(monkeypatch, cards, tool, arguments):
-    async def renderer(url, wait_seconds, scroll_rounds):
+    async def renderer(url, wait_seconds, scroll_rounds, on_progress=None):
         return PageSnapshot(url=url, status_code=403, page_text="~3 results", cards=cards)
 
     monkeypatch.setattr(server, "_client", AdLibraryClient(renderer=renderer))
@@ -141,7 +141,7 @@ def test_cli_connect_prints_antigravity_config(monkeypatch, tmp_path, capsys):
 
 
 def test_app_studio_action_compare_and_durata_validation(monkeypatch, cards):
-    async def renderer(url, wait_seconds, scroll_rounds):
+    async def renderer(url, wait_seconds, scroll_rounds, on_progress=None):
         return PageSnapshot(url=url, status_code=200, page_text="~2 results", cards=cards)
 
     monkeypatch.setattr(server, "_client", AdLibraryClient(renderer=renderer))

@@ -565,6 +565,7 @@ window.addEventListener('resize', () => { if (onStage()) renderWall(); });
 /* web only */
 /* The new ads take the largest places on the wall, then travel to the top of their report. */
 async function land(seq) {
+  if (Now.can(S.result)) return render();              // its dots make the passage
   const tiles = [...$('#wall').children].slice(0, 3).map((el) => el.firstElementChild), top = ((S.result && S.result.ads) || []).filter((ad) => ad.thumbnail && ad.thumbnail.startsWith('/')).slice(0, 3);
   if (CALM.matches || !document.startViewTransition || document.hidden || document.body.dataset.scene !== 'wall' || S.resultMode === 'compare' || !top.length || tiles.length < 3) return render();
   const pictures = await Promise.race([Promise.all(top.map((ad) => { const img = new Image(); img.src = ad.thumbnail; return img.decode().then(() => img, () => null); })), sleep(900).then(() => [])]);
@@ -654,6 +655,9 @@ function renderSearch() {
 }
 function renderSearchBand() {
   const active = S.mode === 'keyword' || S.mode === 'company';
+/* web only */
+  if (isSearchCollapsed() && S.resultMode === S.mode && Now.can(S.result) && !S.job && !S.busy) { $('#search').innerHTML = ''; return; }     // its first screen carries the same controls
+/* end web only */
   if (isSearchCollapsed()) {
     const label = (S.result && S.resultMode === S.mode)
       ? ((S.result.page && S.result.page.name) || S.result.query || S.company || S.query)
@@ -928,6 +932,9 @@ function updateProgress() {
       label = hasT(`phase.${phase}`) ? t(`phase.${phase}`) : t('phase.queued');
       activeIdx = phase === 'list' ? 1 : 0;
     }
+/* web only */
+    if (phase === 'list' && detail.listed) { label = t(`now.list.${detail.list}`, { cards: num(Math.min(detail.cards, detail.listed)), listed: num(detail.listed) }); share = Math.min(1, detail.cards / detail.listed); }
+/* end web only */
     if (detail.side) label = t('cmp.side', { n: detail.side }) + label;
   }
   text.textContent = label;
@@ -2648,6 +2655,9 @@ function strategyTabSection(r) {
 }
 function renderResults() {
   const el = $('#results');
+/* web only */
+  document.body.classList.remove('with-now');
+/* end web only */
   if (S.home) { el.innerHTML = ''; return; }
   if (S.mode === 'news') { renderNews(); hydrateMcpImages(); return; }
   if (S.mode === 'compare') {
@@ -2673,6 +2683,16 @@ function renderResults() {
   else if (S.tab === 'durata') tabBody = `${durataSection(r)}${keywordJumpSection(r)}`;
   else if (S.tab === 'structure') tabBody = `${strutturaSection(r)}${anomalieSection(r)}`;
   else if (S.tab === 'strategy') tabBody = `${strategyTabSection(r)}`;
+/* web only */
+  if (Now.can(r)) {
+    const same = $('#now', el) && Now.shows(r);                    // another tab: the first screen stays where it is
+    const rest = `<div class="sheet">${headSection(r)}${S.tab === 'strategy' ? '' : tldrSection(r)}${studioTabsHtml(r)}${tabBody}</div>`;
+    if (same) $('.sheet', el).outerHTML = rest; else el.innerHTML = Now.html(r) + rest;
+    document.body.classList.add('with-now');
+    if (!same) Now.mount(r);
+    return;
+  }
+/* end web only */
   el.innerHTML = `<div class="sheet">${headSection(r)}${S.tab === 'strategy' ? '' : tldrSection(r)}${studioTabsHtml(r)}${tabBody}</div>`;
   const tab = $('.studio-tab[aria-selected="true"]', el);
   if (tab) tab.parentElement.scrollLeft = tab.offsetLeft - 16;                 // on a phone the open tab may be off to the right

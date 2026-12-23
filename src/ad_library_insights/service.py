@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone
 from . import consumption, copy_analysis, details, media, rating, records, signals
 from .client import (EU_UK, AdLibraryClient, FetchResult, build_page_url, build_search_url,
                      normalise_country)
-from .lab import anomalie, durata, pubblico, ritmo, struttura
+from .lab import anomalie, durata, pubblico, ritmo, spinta, struttura
 
 DEEP_CHOICES = (10, 20, 50)      # how many top ads to read reach for
 PAGE_SCROLLS = 240               # a list is read to its end: some 2,000 ads, ten minutes at the most
@@ -85,6 +85,7 @@ def assemble(fetch: FetchResult, query: str, country: str, advertiser: str = "",
         "source": fetch.source,
         "library_total": fetch.total_count,
         "outside_area": len(outside),          # read, but delivered neither in the EU nor in the UK
+        "outside_active": len(outside & records.active_ids(fetch.ads)),
         "active_status": active_status,
         "ads_parsed": len(fetch.ads),
         "distinct_ads": len(ranked),
@@ -274,6 +275,7 @@ async def research_company(client: AdLibraryClient, country: str, page_id: str =
             durata_report=result.get("durata"),
             active_status=active_status,
         )
+        result["spinta"] = spinta.analyze(result["ads"], result["signals"], as_of or date.today(), active_status)
     refresh_structure(result)
     return result
 
