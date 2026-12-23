@@ -1555,6 +1555,7 @@ a.now-pick:hover strong { text-decoration: underline; text-underline-offset: 3px
   .now-lab b { font-size: .95rem; }
 }
 @media (max-width: 720px) {
+  .now-key .sum { display: none; }
   .now-top { flex-wrap: wrap; }
   .now-read { margin-left: 0; width: 100%; justify-content: flex-start; }
   .now-lines { order: 1; margin-top: 26px; }

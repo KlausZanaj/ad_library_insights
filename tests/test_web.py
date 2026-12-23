@@ -2710,7 +2710,7 @@ def test_now_google_is_told_with_the_same_measure_as_meta(site, page_of):
     # what was not read may be as new as the oldest one read: the title counts what is new and says how much of it is left
     for rows, active, said in ((ads[:3], 2, "ha almeno 2 annunci nuovi in tutti i paesi in quattro settimane, tutti ancora attivi."),
                                ([ads[0], {**ads[1], "last_shown": "2026-12-10"}, ads[2]], 1, "ha almeno 2 annunci nuovi in tutti i paesi in quattro settimane, di cui uno ancora attivo."),
-                               (ads[:3], 60, "ha almeno 60 annunci attivi in tutti i paesi, almeno 2 nuovi in quattro settimane.")):    # older ones still active are never left out
+                               (ads[:3], 60, "ha almeno 60 annunci attivi in tutti i paesi e ne ha pubblicati almeno 2 in quattro settimane.")):    # older ones still active are never left out
         page = page_of("it")
         _with_google(page, _pushing(site), {**GOOGLE, "ads": rows, "total": {"min": 8, "max": 9, "exact": False},
                                               "list": {"read": 3, "complete": False}, "status": {**on, "at_least": True, "running_ads": active}})
@@ -2769,6 +2769,21 @@ def test_now_the_drawing_changes_colour_with_the_page(site, page_of):
     page.click(".sky")
     page.wait_for_timeout(400)
     assert first != second and page.evaluate(shades) == first
+
+
+def test_now_an_app_that_does_not_answer_is_not_a_wrong_site_and_the_keyboard_keeps_its_place(site, page_of):
+    page = page_of("it", _pushing(site))
+    page.route("**/api/google", lambda route: route.abort())
+    page.fill("#now-site", "northwind.example")
+    page.press("#now-site", "Enter")
+    page.wait_for_selector("#now-google [role=alert]")
+    assert page.inner_text("#now-google [role=alert]") == "L'app non risponde. Premi Cerca per riprovare."
+    assert page.evaluate("document.activeElement.id") == "now-site" and page.input_value("#now-site") == "northwind.example"
+    page.unroute("**/api/google")
+    page.route("**/api/google", lambda route: route.fulfill(json=GOOGLE))
+    page.press("#now-site", "Enter")
+    page.wait_for_function(SAID % "letti tutti")
+    assert page.evaluate("document.activeElement.matches('[data-now-edit]')")
 
 
 def test_now_new_ads_and_active_ads_are_told_together(site, page_of):

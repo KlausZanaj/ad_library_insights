@@ -126,7 +126,7 @@ const Now = (() => {
         <div id="now-google">${googleHtml(r)}</div>
       </dl>
       <div class="now-stage" id="now-stage">
-        <p class="now-key"><span><i class="dot on"></i><i class="sq on"></i>${esc(t('now.key.on'))}</span><span><i class="dot"></i><i class="sq"></i>${esc(t('now.key.off'))}</span><span class="blind"><i class="hatch"></i>${esc(t('now.key.blind'))}</span><span>${esc(t('now.key.when'))}</span></p>
+        <p class="now-key"><span><i class="dot on"></i><i class="sq on"></i>${esc(t('now.key.on'))}</span><span><i class="dot"></i><i class="sq"></i>${esc(t('now.key.off'))}</span><span class="blind"><i class="hatch"></i>${esc(t('now.key.blind'))}</span><span>${esc(t('now.key.when'))}<span class="sum"> ${esc(t('now.key.sum'))}</span></span></p>
         <p class="now-lab up"><b>Meta</b>${labelNote(r, 'meta')}</p>
         <div class="now-months" role="group" aria-label="${esc(t('now.months'))}"></div>
         <p class="now-lab down"></p>
@@ -236,7 +236,7 @@ const Now = (() => {
       if (top.length) { const a = Math.min(...top) - size / 2, b = Math.max(...top) + size / 2; V.peak = { a, b, y: high(a, b) - 12, text: t('now.peak.mark', { n: num(p.ads), days: days((at(p.to) - at(p.from)) / DAY + 1) }) }; }
     }
     const st = ((google[keyOf(V.r)] || {}).answer || {}).status || {}, ends = [V.r.spinta.state === 'stopped' && V.r.spinta.complete && V.r.spinta.last_end, st.state === 'stopped' && st.last_shown];
-    V.ends = ends.map((iso, side) => iso && at(iso) >= from && { x: scale(at(iso)), side, text: t('now.still', { date: date(iso, V.r) }) }).filter(Boolean);
+    V.ends = ends.map((iso, side) => iso && at(iso) >= from && { x: scale(at(iso)), side, text: V.gut ? t('now.still', { date: date(iso, V.r) }) : t('now.still.short', { date: new Intl.DateTimeFormat(S.lang, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(at(iso)) }) }).filter(Boolean);
     V.dots = [...V.meta, ...V.google].filter((e) => !e.out);
   }
 
@@ -428,7 +428,7 @@ const Now = (() => {
       if (late()) return;
       google[key] = answered(got) || !keeps ? { domain, state: 'done', answer: got }
         : { ...base, edit: true, typed: domain, wrong: `${paused(got) ? t('now.g.later', { site: domain, time: clock(got.problem.retry_at) }) : silent(got, domain)} ${t('now.g.kept', { site: old.domain })}` };
-    } catch { if (late()) return; google[key] = { ...base, state: old.answer ? 'done' : 'asked', edit: true, wrong: t('now.g.wrong'), typed: domain }; }
+    } catch (error) { if (late()) return; google[key] = { ...base, state: old.answer ? 'done' : 'asked', edit: true, wrong: t(error.status === 400 ? 'now.g.wrong' : 'now.g.offline'), typed: domain }; }
     refreshGoogle(r);
     const again = google[key].answer;
     if (paused(again || {})) setTimeout(() => { if (V && V.r === r && google[key].answer === again && !google[key].edit) askGoogle(r, domain); }, Date.parse(again.problem.retry_at) - Date.now() + 1500);        // asked again by itself
@@ -447,8 +447,9 @@ const Now = (() => {
   const shownDays = () => (V.meta.some((e) => !e.out) ? V.meta : V.google).filter((e) => !e.out).map((e) => e.start).sort();
   function refreshGoogle(r) {
     const box = $('#now-google');
-    if (box && V && V.r === r) { const held = box.contains(document.activeElement) && document.activeElement.matches('[data-now-edit]'), title = $('#now-a'), before_ = title.offsetHeight;
-      box.innerHTML = googleHtml(r); if (held && $('[data-now-edit]', box)) $('[data-now-edit]', box).focus({ preventScroll: true }); $('#now-out').innerHTML = before(r); const head = $('#now-ga'), said = googleHead(r), fresh = head.textContent !== said; head.textContent = said; head.className = known(r) ? '' : 'soft';
+    if (box && V && V.r === r) { const held = box.contains(document.activeElement), title = $('#now-a'), before_ = title.offsetHeight;
+      box.innerHTML = googleHtml(r); const next = held && $('#now-site, [data-now-edit]', box); if (next) next.focus({ preventScroll: true });          // the keyboard stays where it was
+      $('#now-out').innerHTML = before(r); const head = $('#now-ga'), said = googleHead(r), fresh = head.textContent !== said; head.textContent = said; head.className = known(r) ? '' : 'soft';
       if (fresh && !CALM.matches) head.animate(title.offsetHeight === before_ ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: title.offsetHeight === before_ ? 300 : SLIDE + 400 }); }        // another line: once what is under it has made room
   }
 
