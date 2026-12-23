@@ -1485,7 +1485,8 @@ body.mcp-host .page { padding-bottom: 40px; }
 .now-who small, .now-read { color: var(--muted); font-size: .9rem; }
 .now-read { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; }
 .now-q { margin-top: clamp(12px, 3.2vh, 48px); color: var(--muted); font-size: 1.1rem; }
-.now h1 { max-width: 28em; margin-top: 8px; font-family: "SF Pro Display", "Segoe UI Variable Display", -apple-system, "Segoe UI", system-ui, sans-serif; font-size: clamp(1.8rem, 3.3vw, 3.5rem); font-weight: 640; letter-spacing: -.036em; line-height: 1.08; text-wrap: balance; }
+.now h1 { max-width: 28em; margin-top: 8px; font-family: "SF Pro Display", "Segoe UI Variable Display", -apple-system, "Segoe UI", system-ui, sans-serif; font-size: clamp(1.6rem, 2.75vw, 3rem); font-weight: 640; letter-spacing: -.036em; line-height: 1.08; text-wrap: balance; }
+.now h1 span { display: block; } .now h1 span + span { margin-top: .16em; } .now h1 .soft { color: var(--muted); }
 .now-lines { display: grid; gap: 8px; margin-top: 16px; }
 .now-lines > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 0 12px; }
 .now-lines dt { padding-top: 1px; font-size: 1.05rem; font-weight: 660; }
@@ -1501,7 +1502,8 @@ body.mcp-host .page { padding-bottom: 40px; }
 .now-key i + i { margin-left: -3px; }
 .now-lab { position: absolute; top: 0; left: 0; width: 100px; margin-top: -8px; line-height: 1.25; pointer-events: none; }
 .now-lab.down { margin-top: 48px; }
-.lone .now-key .sq, .now-lab[hidden] { display: none !important; }
+.lone .now-key .sq, .now-stage:not(.blind) .now-key .blind { display: none; }
+.now .hatch { display: inline-block; width: 16px; height: 10px; margin-right: 8px; border: 1px solid var(--line); background: repeating-linear-gradient(135deg, var(--muted-soft) 0 1px, transparent 1px 4px); }
 .now-lab b { display: block; font-size: 1rem; font-weight: 660; }
 .now-lab small { display: block; color: var(--muted); font-size: .84rem; }
 .now-rest { margin: 72px 0 -34px; padding-top: 34px; border-top: 1px solid var(--line); font-size: 1.5rem; font-weight: 640; letter-spacing: -.02em; }
@@ -1520,7 +1522,7 @@ body.mcp-host .page { padding-bottom: 40px; }
 .now-months button i { display: block; color: var(--muted); font-size: .78rem; font-style: normal; font-weight: 440; }
 .now-months button:disabled { color: var(--muted-soft); font-weight: 440; cursor: default; }
 .now-months button:not(:disabled):hover { background: var(--sunken); }
-.now-months button[aria-pressed="true"] { color: var(--accent); font-weight: 680; }
+.now-months button[aria-pressed="true"] { font-weight: 720; }
 .now-months button[aria-pressed="true"]::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 2px; height: 2px; background: currentColor; }
 .now > * { position: relative; z-index: 1; }
 .now-tip { position: absolute; z-index: 5; display: flex; gap: 12px; align-items: center; width: max-content; max-width: min(360px, 92vw); padding: 10px 14px 10px 10px; border-radius: 10px; background: var(--surface-elevated); box-shadow: var(--shadow); pointer-events: none; }

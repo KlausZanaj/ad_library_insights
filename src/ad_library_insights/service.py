@@ -265,6 +265,8 @@ async def research_company(client: AdLibraryClient, country: str, page_id: str =
                            active_status, wait_seconds=wait_seconds, scroll_rounds=scroll_rounds, use_cache=use_cache,
                            on_progress=on_progress)
     page = {**_page_from_ads(lists["fetch"].ads, str(page_id)), **{k: v for k, v in (chosen or {}).items() if v}}
+    if as_of is None and lists["fetch"].fetched_at:          # "today" is the day the list was read, not the day it is opened
+        as_of = date.fromtimestamp(lists["fetch"].fetched_at)
     result = assemble(query=page.get("name") or name or str(page_id), country=country, as_of=as_of, **lists)
     result.update(mode="company", page=page)
     if active_status == "all" and result.get("ads"):

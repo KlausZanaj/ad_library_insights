@@ -3,6 +3,7 @@ import asyncio
 import copy
 import json
 import time
+from datetime import date
 
 import pytest
 from fastmcp import Client
@@ -20,7 +21,7 @@ def company(tmp_path):
     studio = Studio(tmp_path)
 
     async def flow():
-        result = await service.research_company(studio.client, "IT", page_id=PAGE_ID)
+        result = await service.research_company(studio.client, "IT", page_id=PAGE_ID, as_of=date.today())
         return await service.deepen(studio.client, result, 2)
 
     return asyncio.run(flow())

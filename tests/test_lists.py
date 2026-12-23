@@ -252,3 +252,12 @@ def test_the_pace_of_a_country_without_ended_ads_is_told_as_active_only(tmp_path
         job = Job(id=country, params=params)
         found = asyncio.run(space._collect(job, params, "42"))
         assert found["ritmo"]["source"] == source, country
+
+
+def test_today_is_the_day_the_list_was_read():
+    from datetime import datetime
+    both = ([edge(("1", "2026-12-01", None, True))], 1)
+    found = client(both, both)
+    found._clock = lambda: datetime(2026, 12, 20, 12).timestamp()
+    result = asyncio.run(service.research_company(found, "IT", page_id=PAGE, active_status="all"))
+    assert result["spinta"]["as_of"] == "2026-12-20"
