@@ -2031,7 +2031,7 @@ def test_in_page_ai_runner_and_video_hook_inspection(site, page_of):
     }))
 
     _part(page, "strategy")
-    page.wait_for_function("!document.querySelector('[data-action=ai-run]').disabled")
+    page.wait_for_function("(document.querySelector('[data-action=ai-run]') || { disabled: true }).disabled === false")
     page.click("[data-action=ai-run]")
     page.wait_for_selector(".ai-report-view")
     assert len(posted_ai) == 1 and len(posted_ai[0]["headers"]["x-run-token"]) == 32
@@ -3211,9 +3211,12 @@ def test_questions_the_last_one_says_the_day_of_the_data_and_a_tie(site, page_of
 
 
 @pytest.mark.parametrize("lang", ["it", "en"])
-def test_questions_the_header_fits_every_width(site, page_of, lang):
+@pytest.mark.parametrize("letters", ["own", "wide"])
+def test_questions_the_header_fits_every_width(site, page_of, lang, letters):
     page = page_of(lang, _asked(site))
-    for width in (721, 767, 768, 844, 861, 941, 1024, 1100, 1101, 1180):
+    if letters == "wide":                                # the fonts of another system can be much wider than these
+        page.add_style_tag(content="* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }")
+    for width in (360, 390, 600, 721, 767, 768, 800, 844, 861, 900, 940, 941, 980, 1000, 1001, 1024, 1100, 1101, 1180):
         page.set_viewport_size({"width": width, "height": 700})
         page.wait_for_timeout(60)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width

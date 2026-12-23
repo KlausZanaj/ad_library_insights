@@ -1661,8 +1661,8 @@ a.now-pick:hover strong { text-decoration: underline; text-underline-offset: 3px
 @media (min-width: 768px) and (max-width: 1100px) {                   /* one line of header, so that it covers little of the page */
   .with-now .topbar-in { flex-wrap: nowrap; gap: 8px; } .with-now #conn-pill { display: none; } .with-now .modes button { padding: 6px 8px; }
 }
-@media (min-width: 721px) and (max-width: 940px) { .with-now .brand-by { display: none; } .with-now .modes button { padding: 6px; font-size: .8rem; } .with-now .top-tut { padding-left: 10px; padding-right: 10px; } }
-@media (min-width: 768px) and (max-width: 843px) { .with-now .brand-text { display: none; } }
+@media (min-width: 721px) and (max-width: 1000px) { .with-now .brand-by { display: none; } .with-now .modes button { padding: 6px; font-size: .8rem; } .with-now .top-tut { padding-left: 10px; padding-right: 10px; } }
+@media (min-width: 768px) and (max-width: 940px) { .with-now .brand-text { display: none; } }       /* fonts differ from one system to another: leave room for the wide ones */
 @media (max-width: 1100px) {
   .q-more table.ads td:nth-child(2) { order: -2; } .q-more [data-by=perday] table.ads td:nth-child(8) { order: -1; } 
   .q-more table.ads .adtext div, .q-more table.ads .adtext small { max-width: none; }
