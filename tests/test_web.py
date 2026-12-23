@@ -645,21 +645,21 @@ def test_page_says_concepts_and_explains_the_ceiling(site, page_of):
     page = page_of("it", _result(site, deep=deep))
     _part(page, "ads")
     text = page.inner_text("#results")
-    assert ("Letti 18 concetti su 20: raggiunto il tetto di 40 annunci aperti. Di questi concetti "
+    assert ("Letti 18 messaggi su 20: raggiunto il tetto di 40 annunci aperti. Di questi messaggi "
             "restano chiusi 7 annunci: la loro copertura è un minimo.") in text
     assert "Stopped at the ceiling" not in page.content()
     page.click("[data-action=search-expand]")
     _open_options(page)
-    assert "concetti della classifica" in page.inner_text("#search")
+    assert "messaggi della classifica" in page.inner_text("#search")
     page.keyboard.press("Escape")
     _part(page, "ads")
     ads_text = page.inner_text("#results")
-    assert "Copertura letta per 18 concetti" in ads_text and "aprendo 40 annunci" in ads_text
+    assert "Copertura letta per 18 messaggi" in ads_text and "aprendo 40 annunci" in ads_text
     page = page_of("en", _result(site, deep={**deep, "left_out": 1}))
     _part(page, "ads")
     text = page.inner_text("#results")
-    assert ("Read 18 concepts out of 20: the ceiling of 40 ads opened was reached. 1 more ad of these "
-            "concepts was left closed: their reach is a floor.") in text
+    assert ("Read 18 messages out of 20: the ceiling of 40 ads opened was reached. 1 more ad of these "
+            "messages was left closed: their reach is a floor.") in text
     page = page_of("it", _result(site, deep={**deep, "capped": False}))
     _part(page, "ads")
     assert "tetto" not in page.inner_text("#results")
@@ -766,8 +766,8 @@ def test_table_note_agrees_with_one_concept_and_texts_say_concepts():
     strings = json.loads((STATIC / "strings.json").read_text(encoding="utf-8"))
     for language in ("it", "en"):
         assert "t.note" in strings[language] and "t.note.one" in strings[language]
-    assert "concetti" in strings["it"]["deep.after"] and "concept" in strings["en"]["deep.after"]
-    assert "concetti" in strings["it"]["d.reach.unread"] and "concepts" in strings["en"]["d.reach.unread"]
+    assert "messaggi" in strings["it"]["deep.after"] and "message" in strings["en"]["deep.after"]
+    assert "messaggi" in strings["it"]["d.reach.unread"] and "message" in strings["en"]["d.reach.unread"]
     assert "ads" not in strings["en"]["d.reach.unread"] and "annunci" not in strings["it"]["d.reach.unread"]
 
 
@@ -775,8 +775,8 @@ def test_page_table_note_is_singular_for_one_concept(site, page_of):
     result = _result(site)
     result["deep"]["concepts"] = 1
     result["deep"]["read"] = 1
-    for lang, expected, wrong in (("it", "per 1 concetto, il più mostrato", "i più mostrati"),
-                                  ("en", "for 1 concept, the one most shown", "the most shown")):
+    for lang, expected, wrong in (("it", "per 1 messaggio, il più mostrato", "i più mostrati"),
+                                  ("en", "for 1 message, the one most shown", "the most shown")):
         page = page_of(lang, result)
         _part(page, "ads")
         note = page.inner_text("p.tablenote")
@@ -819,8 +819,8 @@ def test_page_wrong_figures_are_explained_without_a_failed_request(site, page_of
 
 
 def test_page_one_creative_reads_in_the_singular(site, page_of):
-    for lang, expected, wrong in (("it", "1 creativit\u00e0 per questo concetto", "1 creativit\u00e0 diverse"),
-                                  ("en", "1 creative for this concept", "1 creatives")):
+    for lang, expected, wrong in (("it", "1 creativit\u00e0 per questo messaggio", "1 creativit\u00e0 diverse"),
+                                  ("en", "1 creative for this message", "1 creatives")):
         result = _result(site)
         result["ads"][0]["creatives"] = 1
         page = page_of(lang, result)
@@ -1390,8 +1390,8 @@ def test_page_durata_section_renders_states_svg_and_runs_endpoint(site, page_of)
 
     # Populated Durata in Light & Dark, IT & EN
     populated = _result(site, durata=SAMPLE_DURATA)
-    for lang, expected_word, expected_small in (("it", "Taglio rapido iniziale", "Campione piccolo"),
-                                                ("en", "Early cut", "Small sample")):
+    for lang, expected_word, expected_small in (("it", "Ne chiude molti nei primi giorni", "Campione piccolo"),
+                                                ("en", "Stops many in the first days", "Small sample")):
         page = page_of(lang, populated)
         if lang == "en":
             page.click(".topbar #theme button")
@@ -1785,7 +1785,7 @@ def test_page_struttura_anomalie_pianka_and_js_drift(site, page_of):
         assert expected_anom in page.inner_text(".anomalie-sec")
 
         # Every ? popover inside .struttura-sec and .anomalie-sec stays in 1440px viewport & closes on Escape
-        for sel in (".struttura-sec [data-action=help-toggle]", ".anomalie-sec [data-action=help-toggle]"):
+        for sel in (".struttura-sec [data-action=help-toggle]:visible", ".anomalie-sec [data-action=help-toggle]:visible"):
             cnt = page.locator(sel).count()
             assert cnt >= 1
             for idx in range(cnt):
@@ -1875,7 +1875,7 @@ def test_page_mobile_layout_has_no_overflow_and_clamps_popovers(site, page_of):
 
     _part(page, "structure")
     page.wait_for_selector(".struttura-sec")
-    for sel in (".struttura-sec [data-action=help-toggle]", ".anomalie-sec [data-action=help-toggle]"):
+    for sel in (".struttura-sec [data-action=help-toggle]:visible", ".anomalie-sec [data-action=help-toggle]:visible"):
         cnt = page.locator(sel).count()
         assert cnt >= 1
         for idx in range(cnt):
@@ -1929,7 +1929,7 @@ def test_page_v05_i18n_singulars_currency_and_popover_scroll(site, page_of):
 
     # 2. Scrolling closes open help popover instead of leaving it detached
     page.set_viewport_size({"width": 1440, "height": 500})
-    btn = page.locator(".anomalie-sec [data-action=help-toggle]").first
+    btn = page.locator(".anomalie-sec [data-action=help-toggle]:visible").first
     btn.scroll_into_view_if_needed()
     btn.click()
     assert _count(page, ".help-wrap.open") == 1
@@ -2083,7 +2083,7 @@ def test_v08_zalando_ritmo_preserved(site, page_of):
 
     # Tab 2 renders open tier panel
     _part(page, "ads")
-    assert page.locator(".tier-panel").is_visible()
+    assert "Sta scalando" in page.text_content(".tier-panel")
 
     # Explicit Durata run returning partial_list must never overwrite active-ads Ritmo
     _part(page, "durata")
@@ -2284,7 +2284,7 @@ def test_ai_report_renders_markdown_tables_safely_with_id_links(site, page_of):
               '',
               '| Giorno | Cosa | Chi |',
               '| --- | --- | --- |',
-              `| 1 | Test concetto ${id} | Tu <img src=x onerror="window.__xss=1"> |`,
+              `| 1 | Test messaggio ${id} | Tu <img src=x onerror="window.__xss=1"> |`,
               '',
               '- Nota finale con id ' + id,
             ].join('\\n'),
@@ -2371,7 +2371,7 @@ def test_page_single_concept_avoids_contradictory_score_and_unread_reach_label(s
     }
     page = page_of("it", single)
     top_text = _drawn(page, "topPreviewSection")
-    assert "Unico concetto" in top_text and "N/A (1 concetto)" in top_text
+    assert "Unico messaggio" in top_text and "N/A (1 messaggio)" in top_text
     assert "Nella media" not in top_text and "91/100" not in top_text
     _part(page, "ads")
     metrics_text = page.inner_text(".metrics")
@@ -2428,16 +2428,16 @@ def test_page_anti_contradiction_partial_sample_single_reach_and_compare_parity(
     assert "44 annunci caricati (su 97 nello storico)" in tldr
     assert "97 annunci (attivi + spenti) riuniti" not in tldr
     assert "1 annuncio nuovo a settimana" in tldr and "1 annunci nuovi" not in tldr
-    assert "1 concetto accorpato" in tldr and "1 concetto accorpati" not in tldr
+    assert "1 messaggio accorpato" in tldr and "1 messaggio accorpati" not in tldr
 
     _part(page, "ads")
     metrics = page.inner_text(".metrics")
     assert "7% dei 44 caricati" in metrics
     assert "Quota degli annunci attivi" not in metrics
-    assert "sull'unico concetto letto" in metrics
+    assert "sull'unico messaggio letto" in metrics
 
     facts = page.inner_text(".facts")
-    assert "Su 1 concetto letto" in facts and "Su 1 annunci letti" not in facts
+    assert "Su 1 messaggio letto" in facts and "Su 1 annunci letti" not in facts
     assert "valore mediano" not in facts
 
     # Compare invariants: partial-sample warning, total-reach flip caveat, and single-concept score parity ('—', not 91)
@@ -2467,7 +2467,7 @@ def test_page_anti_contradiction_partial_sample_single_reach_and_compare_parity(
     assert "237.552 contro 87.562" in sheet_txt
     first_cmp_score = page.locator(".tops table.ads").first.locator("td.r").first.inner_text().strip()
     assert first_cmp_score == "—"
-    assert "Unico concetto" in page.locator(".tops").inner_text()
+    assert "Unico messaggio" in page.locator(".tops").inner_text()
 
 
 
@@ -2955,3 +2955,20 @@ def test_everyone_counts_also_the_ads_merged_under_another_one():
     ads = [{"reach": _reach((1,) * 6, (2,) * 6), "card_details": {"9": {"reach": _reach((3,) * 6, (0,) * 6)}, "8": {"reach": None}}}, {"reach": None}]
     got = everyone(ads)
     assert got["ads"] == 2 and got["women"] == [4] * 6 and got["men"] == [2] * 6 and got["countries"] == [["IT", 96]]
+
+
+def test_questions_last_one_starts_from_the_ads_and_no_button_opens_an_empty_panel(site, page_of):
+    res = _asked(site)
+    res["durata"] = {"available": False, "reason": "too_few_concepts", "found": 0, "window_days": 90}
+    res["ads"][0].update(body="Desk week, half price\nOnly here")
+    res["ads"] += [{**res["ads"][2], "library_id": f"x{i}", "runs": []} for i in range(12)]
+    page = page_of("it", res)
+    assert page.inner_text("#q-do h2") == "Parti da «Desk week, half price»: tra i messaggi letti è quello con più pubblico."
+    assert _count(page, "[data-q-more=durata]") == 0
+    page.click("[data-q-more=ads]")
+    assert page.locator("#ads-tbody tr:visible").count() == 10
+    page.click(".q-rows")
+    assert page.locator("#ads-tbody tr:visible").count() == 15 and _count(page, ".q-rows") == 0
+    page.locator(".q-index a").nth(3).focus()
+    page.keyboard.press("Enter")
+    assert page.evaluate("document.activeElement.id") == "q-days"                       # the keyboard goes on from the question
