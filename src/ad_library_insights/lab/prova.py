@@ -9,7 +9,7 @@ exactly, and the chance of closing at a loss is measured on seeded draws.
 Two assumptions carry the plan and are always shown: the average ad breaks even, and ads differ
 by about half of their average (the spread measured on 617 ads in 146 experiments, Hewitt,
 Broockman, Coppock et al. 2024, which are political ads). After a few tests of one's own,
-``calibrate`` replaces both with the figures of the user's account.
+``calibrate`` takes the average from the user's own ads and moves the spread towards theirs.
 
 One rule decides what happens after the test, in the plan and in the reading alike: go on with the
 best ad when its expected cost is below the most a result may cost. The expected cost is prudent:

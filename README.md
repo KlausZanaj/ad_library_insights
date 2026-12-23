@@ -83,7 +83,7 @@ For Brand B, 497 ads were read. With their copies they cover about two thirds of
 
 ### 3. What should I test?
 
-Enter what a customer is worth to you and how much you want to spend. You get the number of ads to test, the most a sale or a contact may cost, the point at which to turn an ad off, and the risk of closing at a loss. Then enter the results or upload the Ads Manager export: each ad gets one answer, such as raise the budget, wait or turn it off, with the cost to expect from it.
+Enter what a customer is worth to you and how much you want to spend. You get the number of ads to test, the most a sale or a contact may cost, the point at which to turn an ad off, and the risk of closing at a loss. Then enter the results or upload the Ads Manager export (CSV): each ad gets one answer, such as raise the budget, wait or turn it off, with the cost to expect from it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-3-dark.png">
@@ -138,7 +138,7 @@ Setup by hand or from a terminal: [docs/connect.md](docs/connect.md). All tools 
 - **Spend and sales.** For commercial ads Meta publishes neither. An ad that has run for months is a clue that it pays, not proof.
 - **Reach and audience of every ad.** They are read for the 10, 20 or 50 most shown ideas. The rest has an estimated place and no audience.
 - **Reach outside the EU and the UK.** Meta does not publish it for commercial ads. There the ranking uses the order of Meta's list and says so.
-- **Offers and prices without mistakes.** The app recognises them by their wording and sometimes gets one wrong: the offer rule was right on 133 of 149 real ads picked at random from saved searches, the price rule on 189 of 200 invented sentences. [How this was checked](docs/methods.md#level-2-differences).
+- **Offers and prices without mistakes.** The app recognises them by their wording and sometimes gets one wrong: the offer rule was right on 133 of 149 real ads, about two thirds in Italian, picked at random from the searches saved while building the app; the price rule on 189 of 200 invented sentences. [How this was checked](docs/methods.md#level-2-differences).
 - **Why a difference exists.** The app says what a company does more often than others. Whether it works for you takes a test.
 - **Very large advertisers in full.** When a list is read only in part, the results say how much was read.
 - **Anything, for a while, if Meta changes the page.** The app opens the public page in an automated browser and reads it. When it cannot, it reports an error, never "0 ads".

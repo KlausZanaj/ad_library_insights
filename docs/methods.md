@@ -75,7 +75,7 @@ How often these rules are right. The labels come from AI assistants that read th
 | 150 real ads of 150 advertisers, picked at random from saved searches, two readers; the 149 on which they agree | not a fair check, see below | 133 of 149 |
 | 200 invented ad sentences, one reader | 189 of 200 | 173 of 200 |
 
-What the app shows is a share, and there the mistakes partly cancel out: of the 150 real ads the rule counted 50 with an offer, the two readers 52 and 51. About two thirds of these ads are in Italian, and most come from four searches: sunglasses, fitness equipment, standing desks and running shoes. In other sectors and languages the rule has not been measured. A single company whose ads repeat a phrase the rule does not know can be further off.
+What the app shows is a share, and there the mistakes partly cancel out: of the 150 real ads the rule counted 50 with an offer, the two readers 52 and 51. About two thirds of these ads are in Italian, and most come from four searches: sunglasses, fitness equipment, standing desks and running shoes. In English the offer rule was right on 37 of 41. French, German and Spanish were checked almost only on invented sentences, 30 in all, and other sectors have hardly been measured. A single company whose ads repeat a phrase the rule does not know can be further off.
 
 Both rows were measured before the last corrections. After the sentences, common phrases that were missed were added to the offer rule; after the real ads, two general faults were fixed (bold characters and thousands in "$4,000 off"). The sentences are in [`sentences_never_seen.json`](../tests/fixtures/sentences_never_seen.json); the real ads are not published because they carry company names. The price rule was built on 177 real texts and gets 172 of them right. Nearly all of the 26 random ads with an amount are among those texts, so its result there, 149 of 149, proves little. A few of the random ads may also have been seen while the offer rule was being corrected. Shortened excerpts of the 177 texts, on which it gets 170, are in [`amounts_read_one_by_one.json`](../tests/fixtures/amounts_read_one_by_one.json).
 
@@ -100,6 +100,12 @@ Promises such as saving time or feeling safe cannot be read by rules, so an AI a
 `expected cost = limit × (3.84 + spend ÷ limit) ÷ (3.84 + results)`
 
 With a limit of €29.13, an ad that spent €94 and brought 6 contacts cost €15.67 each so far, and €20.92 is the cost to expect. With 3 contacts each has cost €31.33 so far and the expected cost is €30.10, still above the limit: that ad gets no more money.
+
+The figure 3.84 belongs to the general assumptions below. Once the app uses your own ads the formula becomes:
+
+`expected cost = limit × (k ÷ m + spend ÷ limit) ÷ (k + results)`
+
+Here `m` is the average yield of your ads, where 1 is break-even, and `k` is 1 divided by the square of the spread. If your ads have yielded less than break-even so far, a new one needs more results to be judged good.
 
 **While the test is running.** The app is more cautious, because more data is coming. It says raise when an ad is at least 80% likely to stay under your limit, and stop when it is at most 10% likely and has spent at least twice the limit. With no sale but products in the cart, it says to check the page. Otherwise it says wait. The test is over when the results of every planned ad are in and each has spent at least 90% of its share or has been stopped (an ad that never ran is entered with a spend of 0); from then on nothing waits. An ad that pays but is not the best stays on with the same budget ("Keep it on, same budget"); one whose expected cost is above the limit is turned off; ads within 2% of the best share the money.
 
