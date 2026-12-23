@@ -2922,6 +2922,31 @@ def test_now_is_not_part_of_the_page_embedded_in_an_assistant():
     assert "Now.can" not in html and "now-stage" not in html and '"now.' not in html
 
 
+def test_the_pictures_of_google_are_only_those_of_ads_already_read(app):
+    client, _ = app
+    space, opened = client.app.state.workspace, []
+    space.client.media._fetch = lambda url: (opened.append(url), (b"picture", "image/png"))[1]
+
+    async def read(*args):
+        return {"outcome": "ok", "ads": [{"id": "CR1", "image": "https://pictures.example/1"}, {"id": "CR2", "image": None}]}
+
+    space.google.read = read
+    assert client.get("/google-picture/CR1").status_code == 404 and not opened              # nothing read yet
+    client.post("/api/google", json={"domain": "northwind.example", "country": "IT"})
+    assert client.get("/google-picture/CR1").content == b"picture"
+    assert client.get("/google-picture/CR1").status_code == 200 and opened == ["https://pictures.example/1"]      # kept on disk
+    assert client.get("/google-picture/CR2").status_code == 404 and client.get("/google-picture/..%2Fx").status_code == 404
+
+
+def test_questions_a_picture_of_google_that_does_not_arrive_leaves_the_words(site, page_of):
+    page = page_of("it")
+    _with_google(page, _asked(site), {**GOOGLE, "ads": [{**GOOGLE["ads"][0], "image": "https://pictures.example/1"}, GOOGLE["ads"][1]]})
+    page.wait_for_selector(".g-shelf")
+    page.evaluate("document.querySelector('.g-shelf').scrollIntoView()")
+    page.wait_for_function("!document.querySelector('.g-face img')")
+    assert page.inner_text(".g-face >> nth=0") == "Desk week"
+
+
 # --- the other five questions ---------------------------------------------------------------
 
 def _reach(women, men, total=None):
