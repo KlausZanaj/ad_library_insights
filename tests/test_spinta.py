@@ -102,3 +102,11 @@ def test_identical_ads_on_one_card_are_launches_too():
     card = {"library_id": "1", "started": "2026-12-01", "status": "active",
             "runs": [["1", "2026-12-01", None, True], ["2", "2026-12-02", None, True]]}
     assert ask([card, card])["year"] == 2
+
+
+def test_how_long_ads_last_is_told_only_on_enough_ended_ads_and_a_whole_list():
+    ended = [{"library_id": f"e{i}", "started": (AS_OF - timedelta(days=60)).isoformat(),
+              "ended": (AS_OF - timedelta(days=61 - long)).isoformat(), "status": "inactive"} for i, long in enumerate([1, 3, 3, 4, 8, 8, 9, 20, 30, 40])]
+    assert ask([*ended, *ads(400, 2)])["lasted"] == 8                   # both days counted; active ads have not ended
+    assert ask(ended[1:])["lasted"] is None
+    assert ask(ended, share=0.5)["lasted"] is None

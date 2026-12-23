@@ -22,6 +22,7 @@ RATIO = 1.5                   # below this a difference is not worth a word
 MIN_ADS = 5                   # fewer launches than this, now and usually, are told one by one
 PEAK_DAYS = 42
 MIN_PEAK_ADS = 10
+MIN_ENDED = 10                # fewer ended ads than this do not make a usual length
 PEAK_SHARE = 0.4
 
 
@@ -52,6 +53,14 @@ def _peak(starts: list[date]) -> dict | None:
     return {"from": min(inside).isoformat(), "to": max(inside).isoformat(), "ads": len(inside), "of": len(starts)}
 
 
+def _lasted(runs: list[list], as_of: date) -> int | None:
+    """Days within which half of the ended ads of the year were over, first and last day included."""
+    ran = [(_day(run[1]), _day(run[2])) for run in runs if not run[3]]
+    lengths = [(end - start).days + 1 for start, end in ran
+               if start and end and start <= end <= as_of and (as_of - start).days < YEAR_DAYS]
+    return median_low(lengths) if len(lengths) >= MIN_ENDED else None
+
+
 def analyze(ads: list[dict], found: dict, as_of: date, active_status: str = "all",
             ended_kept: bool = True, area_known: bool = True) -> dict:
     """What can be said about the pace, in ``state``.
@@ -77,7 +86,7 @@ def analyze(ads: list[dict], found: dict, as_of: date, active_status: str = "all
               "last_start": max(starts).isoformat() if starts else None, "last_end": max(ends).isoformat() if ends else None,
               "year": len(year) if complete else None, "recent": None, "usual": None, "days": None,
               "previous": None, "most": None, "least": None,
-              "peak": _peak(year) if complete else None}
+              "peak": _peak(year) if complete else None, "lasted": _lasted(runs, as_of) if complete else None}
     if not active:
         if floor:
             return answer

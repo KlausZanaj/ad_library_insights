@@ -25,7 +25,7 @@ const Now = (() => {
     return new Intl.DateTimeFormat(S.lang, { day: 'numeric', month: 'long', ...(far ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(at(iso));
   }
   const place = (r) => t(r.country === 'EU' ? 'now.in.eu' : r.country === 'ALL' ? 'now.in.all' : 'now.in', { country: region(r.country) });
-  const activeAds = (p) => t(p.at_least ? 'now.active.floor' : p.active === 1 ? 'now.active.one' : 'now.active', { n: num(p.active) });
+  const activeAds = (p) => t(p.at_least ? (p.active === 1 ? 'now.active.floor.one' : 'now.active.floor') : p.active === 1 ? 'now.active.one' : 'now.active', { n: num(p.active) });
   // above the usual but falling, or below it but rising: the answer says so
   const turned = (p) => p.previous != null && (p.state === 'above' ? p.recent < p.previous : p.state === 'below' && p.recent > p.previous);
   function answer(r) {
@@ -41,10 +41,10 @@ const Now = (() => {
   function detail(r) {
     const p = r.spinta, out = [], compared = !['on_air', 'stopped', 'none', 'unknown'].includes(p.state);
     const usual = p.usual ? num(p.usual) : t('now.nobody');
-    if (compared) out.push(t(p.at_least ? 'now.also.floor' : 'now.also', { n: num(p.active) }));
+    if (compared) out.push(t(`now.also${p.at_least ? '.floor' : ''}${p.lasted ? '.lasted' : ''}`, { n: num(p.active), days: p.lasted && days(p.lasted) }));
     if (turned(p)) out.push(t('now.usual', { usual }));
     if (p.state === 'stopped' && p.peak) out.push(t('now.peak', { n: num(p.peak.ads), of: num(p.peak.of), from: date(p.peak.from, r), to: date(p.peak.to, r) }));
-    if (p.state === 'on_air' && p.reason) out.push(why(r));
+    if (p.reason && ['on_air', 'stopped', 'unknown'].includes(p.state)) out.push(why(r));
     if (r.outside_active && r.area_known !== false) out.push(t('now.elsewhere', { n: num(r.outside_active) }));
     return out.join(' ') || (p.year ? t(p.year === 1 ? 'now.year.one' : 'now.year', { n: num(p.year) }) : '');
   }
@@ -56,15 +56,15 @@ const Now = (() => {
     if (p.state === 'above') out.push(t('now.most', { n: num(p.most) }));
     else if (p.state === 'below') out.push(t(p.least ? 'now.least' : 'now.least.0', { n: num(p.least) }));
     else if (p.state === 'steady' && p.previous > 1) out.push(t('now.prior', { n: num(p.previous) }));
-    if (p.state === 'stopped' && p.reason) out.push(why(r));
     if (r.outside_area) {
       if (r.area_known === false) out.push(t('now.outside.maybe', { n: num(r.outside_area) }));
       else out.push(t(r.outside_area === 1 ? 'now.outside.one' : r.outside_active === r.outside_area ? 'now.outside.all' : r.outside_active ? 'now.outside.on' : 'now.outside', { n: num(r.outside_area), on: num(r.outside_active) }));
     }
-    return out.length ? [`Meta: ${out.join(' ')}`] : [];
+    return out.length ? [`Meta. ${out.join(' ')}`] : [];
   }
   const range = (total) => t('now.g.range', { min: num(total.min), max: num(total.max) });
-  const silent = (a, site) => (paused(a) ? t('now.g.blocked', { site }) : t('now.g.failed', { site }));
+  // who asked to wait: the app itself, or Google with a refusal
+  const silent = (a, site) => t(!paused(a) ? 'now.g.failed' : a.problem.kind === 'own_limit' ? 'now.g.blocked' : 'now.g.refused', { site });
   /* The half of the answer that is about Google: as large as the other, and never silent. */
   function googleHead(r) {
     const g = google[keyOf(r)] || {}, a = g.answer;
@@ -73,17 +73,28 @@ const Now = (() => {
     const where = a.country === r.country ? '' : ` ${a.country === 'ALL' ? t('now.in.all') : t('now.in', { country: region(a.country) })}`, st = a.status || {};
     if (a.outcome === 'empty') return t('now.g.h.empty', { where });
     if (a.outcome !== 'ok') return paused(a) ? t('now.g.h.later', { time: clock(a.problem.retry_at) }) : t('now.g.h.failed');
-    if (st.state === 'running') return t(freshGoogle(a) ? 'now.g.h.on' : 'now.g.h.on.only', { where, fresh: freshGoogle(a), active: activeAds({ active: st.running_ads, at_least: st.at_least }) });
+    const born = a.outcome === 'ok' && newOnGoogle(a);
+    if (born && born.floor && born.n > 1 && born.on) return t(born.on === 1 ? 'now.g.h.new.one' : 'now.g.h.new', { where, weeks: weeks(r), n: num(born.n), on: num(born.on) });
+    if (st.state === 'running') return t(freshGoogle(a, r) ? 'now.g.h.on' : 'now.g.h.on.only', { where, fresh: freshGoogle(a, r), active: activeAds({ active: st.running_ads, at_least: !surely(a, st.delay_days) }) });
     return st.state === 'stopped' ? t('now.g.h.off', { where, date: date(st.last_shown, r) }) : t('now.g.h.some', { where });
   }
   /* New on Google in the same four weeks as Meta. The ads not read were last shown before a certain day: when that
      day is older than the four weeks none of them can be new, and the count is exact. */
-  function freshGoogle(a) {
-    const since = at(a.status.as_of) - 27 * DAY, n = a.ads.filter((x) => x.first_shown && at(x.first_shown) >= since).length, last = lastRead(a);
-    if (last && at(last) >= since) return n ? t('now.g.fresh.floor', { n: num(n) }) : '';
-    return t(n < 2 ? `now.g.fresh.${n}` : 'now.g.fresh', { n: num(n) });
+  // the half about Meta names the four weeks when it compares them: not said twice in one title
+  const weeks = (r) => (['stopped', 'none', 'unknown', 'on_air'].includes(r.spinta.state) ? t('now.g.weeks') : '');
+  function freshGoogle(a, r) {
+    const { n, floor } = newOnGoogle(a), active = a.status.running_ads;
+    if (floor || active === 1 && n === 1) return '';
+    return t(n > 1 ? 'now.g.fresh' : n && active < 5 ? 'now.g.fresh.1.few' : `now.g.fresh.${n}`, { n: num(n), weeks: weeks(r) });
   }
+  function newOnGoogle(a) {
+    const today = at(a.status.as_of), since = today - 27 * DAY, born = a.ads.filter((x) => x.first_shown && at(x.first_shown) >= since);
+    return { n: born.length, on: born.filter((x) => today - at(x.last_shown) <= a.status.delay_days * DAY).length, floor: !surely(a, 27) };
+  }
+  /* Nothing shown in the last `days` can be missing: the whole list was read, or only its older end was not. */
+  const surely = (a, days) => a.list.complete || !a.list.unreadable && Boolean(a.total) && a.list.read < a.total.max && at(lastRead(a)) < at(a.status.as_of) - days * DAY;
   const lastRead = (a) => (a.list.complete ? null : a.ads.map((x) => x.last_shown).filter(Boolean).sort()[0]);
+  const many = (n) => (n === 1 ? count(n, 'n.ads') : t('now.fate.many', { n: num(n) }));
   const known = (r) => { const a = (google[keyOf(r)] || {}).answer; return Boolean(a && answered(a)); };
   /* What was read on Google, in one line. */
   function googleSays(r) {
@@ -92,7 +103,7 @@ const Now = (() => {
     if (!a) return t('now.g.failed', { site });
     if (a.outcome === 'empty') return t('now.g.empty', { site, where: a.country === 'ALL' ? t('now.in.all') : t('now.in', { country: region(a.country) }) });
     if (a.outcome !== 'ok') return silent(a, site);
-    return a.list.complete ? t('now.g.all', { site, n: num(a.list.read) }) : t('now.g.part', { site, read: num(a.list.read), total: a.total.exact ? num(a.total.max) : range(a.total) });
+    return a.list.complete ? t(a.list.read === 1 ? 'now.g.all.one' : 'now.g.all', { site, n: num(a.list.read) }) : t(surely(a, a.status.delay_days) ? 'now.g.part' : 'now.g.part.maybe', { site, read: num(a.list.read), total: a.total.exact ? num(a.total.max) : range(a.total) });
   }
 
   /* ---------- the page ---------- */
@@ -267,11 +278,13 @@ const Now = (() => {
       d.beginPath(); d.moveTo(V.nowX + .5, y); d.lineTo(V.nowX + .5, axis); d.stroke();
       d.textAlign = edge ? 'right' : 'center'; d.fillText(t('now.today'), edge ? w : V.nowX, y - 7);
       V.ends.forEach(({ x, side, text }) => {          // the answer says when it stopped: the drawing shows where that is
-        const start = side ? axis + V.band : axis, end = side ? start + 34 : start - 34, half = d.measureText(text).width / 2 + 4;
-        const taken = x + half > V.nowX - 24 || x - half < V.gut || V.dots.some((e) => Boolean(e.g) === Boolean(side) && Math.abs(e.x - x) < half + size / 2 && Math.abs(e.y - V.axis - (side ? V.band : 0)) > 18 - size);
-        if (taken) return;                            // no room for the words: the answer already says it
-        d.beginPath(); d.moveTo(x + .5, start); d.lineTo(x + .5, end); d.stroke();
-        d.textAlign = 'center'; d.fillText(text, x, side ? end + 15 : end - 7);
+        const base = side ? axis + V.band : axis, sign = side ? 1 : -1, wide = d.measureText(text).width;
+        const free = (from_, to_, low, high) => from_ >= V.gut && to_ <= (side ? w : V.nowX - 24) && !V.dots.some((e) => { const away = Math.abs(e.y + axis - V.axis - base); return Boolean(e.g) === Boolean(side) && e.x + size / 2 > from_ && e.x - size / 2 < to_ && away + size / 2 > low && away - size / 2 < high; });
+        if (!free(x - 3, x + 3, 0, 38)) return;       // the line never crosses the dots
+        d.beginPath(); d.moveTo(x + .5, base); d.lineTo(x + .5, base + sign * 34); d.stroke();
+        // the words above it, or on the side with room; without room the title says them
+        const [from_, up] = [[x - wide / 2, 41], [x + 7, 24], [x - wide - 7, 24]].find(([at_, away]) => free(at_ - 4, at_ + wide + 4, away - 6, away + 14)) || [];
+        if (up) { d.textAlign = 'left'; d.fillText(text, from_, base + sign * up + (side ? 10 : 0)); }
       });
       if (V.peak) {
         const { a, b, text } = V.peak, py = V.peak.y + axis - V.axis, wide = V.shown ? (d.font = `600 14px ${look.font}`, d.measureText(text).width) : 0;
@@ -349,8 +362,8 @@ const Now = (() => {
     const ran = list.filter((e) => e.end).map((e) => Math.round((at(e.end) - at(e.start)) / DAY)).sort((a, b) => a - b);
     if (!ran.length) return t(n === 1 ? 'now.fate.over.one' : 'now.fate.over', { n: num(n) });
     const a = ran[0], b = ran[ran.length - 1];
-    if (!b) return `${count(n, 'n.ads')}, ${t(n === 1 ? 'now.fate.same.one' : 'now.fate.same')}`;
-    return `${count(n, 'n.ads')}, ${t(n === 1 ? 'now.fate.ran.one' : a === b ? 'now.fate.ran' : 'now.fate.within', { days: days(b) })}`;
+    if (!b) return `${many(n)}, ${t(n === 1 ? 'now.fate.same.one' : 'now.fate.same')}`;
+    return `${many(n)}, ${t(n === 1 ? 'now.fate.ran.one' : a === b ? 'now.fate.ran' : 'now.fate.within', { days: days(b) })}`;
   }
   // "December 2025", or "from 18 to 31 December 2025" when the drawing begins inside the month
   function named(iso) {
@@ -395,6 +408,8 @@ const Now = (() => {
     const small = PHONE.matches, over = above > V.head - 20 || V.w < wide * 2 + 80;                 // no room above: beside its column, which stays in sight
     box.style.left = `${Math.max(0, Math.min(V.w - wide, over ? e.x - wide / 2 : e.x > V.w / 2 ? e.x - wide - 34 : e.x + 34))}px`;
     box.style.top = `${small ? (e.g ? V.head - 20 : V.axis + V.band + 6) : over ? above > V.head - 20 ? above : e.y + V.size + 10 : e.g ? Math.max(V.axis + V.band + 6, Math.min(V.h - tall, e.y - tall / 2)) : Math.max(V.head - 20, Math.min(V.axis - tall - 6, e.y - tall / 2))}px`;
+    const below = small ? box.getBoundingClientRect().bottom - innerHeight + 8 : 0;
+    if (below > 0) box.style.top = `${parseFloat(box.style.top) - below}px`;                        // whole on the screen of a phone
   }
   function point(e) { if (!V || V.hover === e) return; V.hover = e; V.el.style.cursor = e ? 'pointer' : ''; tip(e); paint(); }
 
@@ -412,11 +427,11 @@ const Now = (() => {
       const got = await api('/api/google', { method: 'POST', body: { domain, country } });
       if (late()) return;
       google[key] = answered(got) || !keeps ? { domain, state: 'done', answer: got }
-        : { ...base, edit: true, typed: domain, wrong: `${silent(got, domain)} ${t('now.g.kept', { site: old.domain })}` };
+        : { ...base, edit: true, typed: domain, wrong: `${paused(got) ? t('now.g.later', { site: domain, time: clock(got.problem.retry_at) }) : silent(got, domain)} ${t('now.g.kept', { site: old.domain })}` };
     } catch { if (late()) return; google[key] = { ...base, state: old.answer ? 'done' : 'asked', edit: true, wrong: t('now.g.wrong'), typed: domain }; }
     refreshGoogle(r);
     const again = google[key].answer;
-    if (paused(again || {})) setTimeout(() => { if (V && V.r === r && google[key].answer === again) askGoogle(r, domain); }, Date.parse(again.problem.retry_at) - Date.now() + 1500);        // asked again by itself
+    if (paused(again || {})) setTimeout(() => { if (V && V.r === r && google[key].answer === again && !google[key].edit) askGoogle(r, domain); }, Date.parse(again.problem.retry_at) - Date.now() + 1500);        // asked again by itself
     if (!V || keyOf(V.r) !== key || google[key].wrong && old.answer) return;
     V.h = tall(V.el); fit();
     V.google = googleRows(r);
@@ -432,7 +447,8 @@ const Now = (() => {
   const shownDays = () => (V.meta.some((e) => !e.out) ? V.meta : V.google).filter((e) => !e.out).map((e) => e.start).sort();
   function refreshGoogle(r) {
     const box = $('#now-google');
-    if (box && V && V.r === r) { box.innerHTML = googleHtml(r); $('#now-out').innerHTML = before(r); const head = $('#now-ga'); head.textContent = googleHead(r); head.className = known(r) ? '' : 'soft'; }
+    if (box && V && V.r === r) { box.innerHTML = googleHtml(r); $('#now-out').innerHTML = before(r); const head = $('#now-ga'), said = googleHead(r), fresh = head.textContent !== said; head.textContent = said; head.className = known(r) ? '' : 'soft';
+      if (fresh && !CALM.matches) head.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: SLIDE + 400 }); }        // when what is under it has made room
   }
 
   /* ---------- life ---------- */
@@ -442,8 +458,8 @@ const Now = (() => {
     const over = el.offsetTop, left = el.offsetLeft;               // where it rests, whatever is sliding now
     if (over === V.over && left === V.left && h === V.was_h) return;
     // what is above took or left a line: the drawing slides to its new place
-    const line = V.over == null ? 0 : V.over - over, moved = Math.abs(line) < 200 ? line : 0;
-    if (moved && !CALM.matches) [canvas, el, '#now-picks', '.now-how', '.now-rest'].map((x) => (typeof x === 'string' ? $(x, box) : x)).forEach((x) => x && x.animate([{ translate: `0 ${moved}px` }, { translate: '0 0' }], { duration: SLIDE, easing: 'cubic-bezier(.65, 0, .35, 1)' }));
+    const parts = [canvas, el, ...['.now-lines', '#now-picks', '.now-how', '.now-rest'].map((x) => $(x, box))].map((x) => [x, x === canvas ? over : x.offsetTop]), tops = V.tops; V.tops = parts;
+    if (tops && !CALM.matches) parts.forEach(([x, top], i) => { const moved = tops[i][1] - top; if (moved && Math.abs(moved) < 200) x.animate([{ translate: `0 ${moved}px` }, { translate: '0 0' }], { duration: SLIDE, easing: 'cubic-bezier(.65, 0, .35, 1)' }); });
     V.over = over; V.left = left; V.was_h = h;
     canvas.width = (w + 2 * left) * dpr; canvas.height = (h + over) * dpr; canvas.style.width = `${w + 2 * left}px`; canvas.style.height = `${h + over}px`;
     paint();
@@ -478,7 +494,8 @@ const Now = (() => {
     if ((google[key] || {}).first) askGoogle(r, r.site);
   }
   function stop() { if (V) cancelAnimationFrame(V.frame); V = null; }
-  function keep() { const key = keyOf(V.r), { edit, wrong, typed, busy, ticket, ...g } = google[key] || {}; if (!g.answer) return; google[key] = g; refreshGoogle(V.r); $('[data-now-edit]').focus(); }
+  function keep() { const key = keyOf(V.r), { edit, wrong, typed, busy, ticket, ...g } = google[key] || {}; if (!g.answer) return; google[key] = g; refreshGoogle(V.r); $('[data-now-edit]').focus();
+    if (!answered(g.answer) && (g.answer.problem || {}).retry_at && !paused(g.answer)) askGoogle(V.r, g.domain); }        // the pause ended while the site was being typed
 
   document.addEventListener('click', (event) => {
     if (!V) return;

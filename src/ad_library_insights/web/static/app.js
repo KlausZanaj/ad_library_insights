@@ -109,7 +109,7 @@ function clock(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return new Intl.DateTimeFormat(S.lang, { hour: '2-digit', minute: '2-digit' }).format(d);
+  return new Intl.DateTimeFormat(S.lang, { hour: S.lang === 'en' ? 'numeric' : '2-digit', minute: '2-digit' }).format(d);
 }
 function dur(seconds) {
   seconds = Math.max(0, Math.round(seconds));
