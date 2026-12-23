@@ -1005,7 +1005,7 @@ function changesSection(r) {
 function cappedSection(r) {
   const d = r.deep;
   let out = '';
-  if (d && d.capped) {
+  if (d && d.capped && d.concepts) {
     let text = t(d.concepts === 1 ? 'deep.capped.one' : 'deep.capped.other',
       { n: num(d.concepts), requested: num(d.requested), ceiling: num(d.ceiling) });
     if (d.left_out) text += ` ${count(d.left_out, 'deep.left')}`;

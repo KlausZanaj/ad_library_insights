@@ -7,6 +7,8 @@ import re
 import shutil
 from pathlib import Path
 
+from .lab.pubblico import everyone
+
 APP_URI = "ui://ad-library-insights/studio.html"
 INLINE_META = {"ui": {"resourceUri": APP_URI, "visibility": ["model", "app"]}}
 PANE_META = {
@@ -236,6 +238,7 @@ def compact_result(result: dict, params: dict | None = None, url_prefix: str = "
     """Path-free studio representation of a research result for MCP App or web UI."""
     shown = {k: v for k, v in result.items() if k not in ("ads", "page")}
     shown["ads"] = []
+    shown["people"] = everyone(result.get("ads") or [])
     for ad in result.get("ads", []):
         row = {
             k: v

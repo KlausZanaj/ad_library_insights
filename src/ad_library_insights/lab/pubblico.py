@@ -57,6 +57,24 @@ def _people(reach: dict, country: str | None) -> dict | None:
             "bands": [by_age.get(band, 0) for band in BANDS], "male_bands": None, "female_bands": None}
 
 
+def everyone(ads: list[dict]) -> dict:
+    """People reached by all the ads opened, by age, gender and country: also the ads merged under another one."""
+    women, men, countries, opened = [0] * len(BANDS), [0] * len(BANDS), {}, 0
+    for ad in ads:
+        for reach in [ad.get("reach"), *(card.get("reach") for card in (ad.get("card_details") or {}).values())]:
+            cells = (reach or {}).get("breakdown_3d") or []
+            opened += bool(cells)
+            for cell in cells:
+                female, male = cell.get("female") or 0, cell.get("male") or 0
+                code = cell.get("country") or ""
+                countries[code] = countries.get(code, 0) + female + male + (cell.get("unknown") or 0)
+                if cell.get("age_range") in BANDS:
+                    women[BANDS.index(cell["age_range"])] += female
+                    men[BANDS.index(cell["age_range"])] += male
+    return {"ads": opened, "women": women, "men": men,
+            "countries": sorted(([k, v] for k, v in countries.items() if k and v), key=lambda row: -row[1])}
+
+
 def _read(ads: list[dict], country: str | None) -> list[dict]:
     """Every opened ad that has both a chosen audience and people reached."""
     rows = []

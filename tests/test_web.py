@@ -10,6 +10,7 @@ from starlette.testclient import TestClient
 from ad_library_insights import ai_runner, briefs, consumption, project, video
 from ad_library_insights.web.app import STATIC, create_app
 from test_company import PAGE_ID, Studio
+from ad_library_insights.lab.pubblico import everyone
 
 CARD = {"product": "Standing desk", "price": "349", "product_cost": "120", "market": "de", "vat_pct": "0",
         "goal": "30 orders a day", "main_problem": "High cost per purchase"}
@@ -2558,13 +2559,13 @@ def test_now_tells_what_was_not_read_or_not_counted(site, page_of):
 def test_now_months_open_their_ads_and_the_old_controls_are_still_there(site, page_of):
     page = page_of("it", _pushing(site))
     assert page.get_attribute("[data-now-month='2026-10']", "aria-pressed") == "true"      # the fullest one: it has stopped
-    assert page.inner_text("#now-picks h2") == "Meta, ottobre 2026: 6 annunci nuovi, una sola creatività"
-    assert page.inner_text(".now-pick small") == "6 annunci con questa creatività, durati fino a 28 giorni"
+    assert page.inner_text("#now-picks h2") == "Meta, ottobre 2026: 6 annunci nuovi, un solo messaggio"
+    assert page.inner_text(".now-pick small") == "6 annunci con questo messaggio, durati fino a 28 giorni"
     assert page.is_disabled("[data-now-month='2026-08']")
     assert page.get_attribute("[data-now-month='2026-06']", "aria-label") == "giugno 2026: 2 su Meta, 0 su Google"
     page.focus("[data-now-month='2026-06']")
     page.keyboard.press("Enter")
-    assert page.inner_text("#now-picks h2") == "Meta, giugno 2026: 2 annunci nuovi, una sola creatività"
+    assert page.inner_text("#now-picks h2") == "Meta, giugno 2026: 2 annunci nuovi, un solo messaggio"
     page.click(".now-pick")
     page.wait_for_selector(".drawer")
     page.keyboard.press("Escape")
@@ -2580,7 +2581,7 @@ def test_now_the_ads_of_a_month_carry_their_own_days_not_those_of_the_idea(site,
         ["d3", "2026-12-04", "2026-12-12", False]])
     page = page_of("it", res)
     assert page.inner_text("#now-picks h2").startswith("Meta, dicembre 2026: 3 annunci nuovi")
-    assert page.inner_text(".now-pick small") == "3 annunci con questa creatività, 2 attivi oggi"
+    assert page.inner_text(".now-pick small") == "3 annunci con questo messaggio, 2 attivi oggi"
 
 
 GOOGLE = {"outcome": "ok", "problem": None, "domain": "northwind.example", "country": "ALL",
@@ -2877,7 +2878,8 @@ def _asked(site, **values):
     """Three creatives, two of them with the people they reached: 900 and 100."""
     res = _pushing(site, **values)
     for ad, reach, total in zip(res["ads"], (_reach((60,) * 6, (90,) * 6), _reach((10,) * 6, (0,) * 6), None), (900, 100, None)):
-        ad.update(reach=reach, reach_total=total, card_details={}, card_reach=None)
+        ad.update(reach=reach, reach_total=total, card_details={}, card_reach=None, reach_cards_read=1 if reach else None)
+    res["people"] = everyone(res["ads"])
     return res
 
 
@@ -2905,12 +2907,15 @@ def test_questions_people_are_added_up_and_the_dots_are_a_hundred(site, page_of)
     unread = _asked(site)
     for ad in unread["ads"]:
         ad["reach"] = None
+    unread["people"] = everyone(unread["ads"])
     page = page_of("en", unread)
     assert "On Meta the audience was not read" in page.inner_text("#q-people h2") and _count(page, ".q-crowd") == 0
 
 
 def test_questions_the_larger_tile_is_the_ad_that_reached_more(site, page_of):
     page = page_of("it", _asked(site))
+    # 6 + 2 ads in the two messages, one opened for each: the page says the totals are partial
+    assert "2 annunci su 8: i totali sono parziali" in page.inner_text("#q-ads .q-line") and "del pubblico letto" in page.inner_text("#q-ads h2")
     page.evaluate("document.querySelector('#q-ads').scrollIntoView()")
     page.wait_for_function("""() => { const a = [...document.querySelectorAll('.q-map button')].map((b) => b.offsetWidth * b.offsetHeight);
         return a.length === 2 && a[0] > a[1] * 6 && a[0] < a[1] * 12; }""")
@@ -2924,7 +2929,29 @@ def test_questions_days_ideas_and_google_say_what_was_read(site, page_of):
                                                 "member_ids": [res["ads"][0]["library_id"]]}]}}
     _with_google(page, res, GOOGLE)
     page.wait_for_function("document.querySelector('[data-google=formats]').textContent !== ''")
-    assert "Su Google 2 annunci su 2 sono di testo" in page.inner_text("#q-ideas h2") and "6 creatività per 2 idee" in page.inner_text("#q-ideas h2")
-    assert "Un'altra idea" in page.inner_text("#q-ideas")
+    assert "Su Google 2 annunci su 2 sono di testo" in page.inner_text("#q-ideas h2") and "6 messaggi per 2 idee" in page.inner_text("#q-ideas h2")
+    assert "Un altro gruppo" in page.inner_text("#q-ideas")
     assert "8 finiti" in page.inner_text("#q-days .q-lines >> nth=0") and "2 finiti" in page.inner_text("[data-google=lines]")      # the one of 2024 is out of the year
     assert page.text_content("#q-days [data-google=last]") == ""                         # two ended ads are too few for a half
+
+
+def test_questions_claim_no_more_than_what_was_read(site, page_of):
+    page = page_of("it")
+    res = _asked(site)
+    for ad, code in zip(res["ads"], ("de", "it", None)):
+        ad.update(body="Neue Woche", languages=[code] if code else [])
+    res["ads"] = [{**ad, "library_id": f"{ad['library_id']}{i}"} for ad in res["ads"] for i in range(2)]
+    res["struttura"] = {"copy_families": {"measurable": True, "evaluated": 6, "families_count": 5, "capped": False, "total_with_text": 6, "top_families": []}}
+    ads = [{**GOOGLE["ads"][0], "id": f"g{i}", "days_shown": 3 + i} for i in range(12)]
+    _with_google(page, res, {**GOOGLE, "ads": ads, "total": {"min": 900, "max": 1000, "exact": False}, "list": {"read": 12, "complete": False, "more": True}})
+    page.wait_for_function("document.querySelector('[data-google=formats]').textContent !== ''")
+    assert "in più lingue" in page.inner_text("#q-ideas h2") and "idee in" not in page.inner_text("#q-ideas h2")
+    assert "tra i 12 annunci più recenti" in page.inner_text("#q-ads h2")
+    assert "Su Google non si sa: letti solo i 12" in page.inner_text("#q-days h2") and "Solo i 12 più recenti" in page.inner_text("[data-google=lines]")
+    assert "dei 12 annunci più recenti" in page.inner_text("#q-ideas h2")
+
+
+def test_everyone_counts_also_the_ads_merged_under_another_one():
+    ads = [{"reach": _reach((1,) * 6, (2,) * 6), "card_details": {"9": {"reach": _reach((3,) * 6, (0,) * 6)}, "8": {"reach": None}}}, {"reach": None}]
+    got = everyone(ads)
+    assert got["ads"] == 2 and got["women"] == [4] * 6 and got["men"] == [2] * 6 and got["countries"] == [["IT", 96]]
