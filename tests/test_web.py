@@ -3034,3 +3034,12 @@ def test_questions_say_that_translations_may_count_apart(site, page_of):
     assert page.evaluate("[8, 11, 82, 12, 18, 811, 1100, 11000].map((n) => t('now.d.google.part', { read: num(n), which: '' }).match(/letti solo (\\S+)/)[1])") == \
         ["gli", "gli", "gli", "i", "i", "gli", "i", "gli"]
     assert page.evaluate("t('now.i.g.text.latest', { n: 57, of: 82, which: '' })").startswith("Su Google 57 degli 82")
+
+
+def test_questions_four_languages_are_enough_even_when_most_are_not_recognised(site, page_of):
+    page = page_of("it")
+    ask = """(codes) => { const ads = codes.map((c, i) => ({ body: 'x' + i, languages: c ? [c] : [] }));
+        return Questions.tongues({ evaluated: codes.length }, { ads }) > 1; }"""
+    many = ["de", "de", "it", "it", "fr", "fr", "es", "es"] + [None] * 30
+    assert page.evaluate(ask, many) is True
+    assert page.evaluate(ask, ["it"] * 50 + ["en", "de", "pt"]) is False          # three lone guesses are not three languages

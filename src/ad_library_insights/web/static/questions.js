@@ -205,7 +205,7 @@ const Questions = (() => {
   function tongues(f, r) {
     const by = {}; (r.ads || []).filter((ad) => ad.body).slice(0, f.evaluated).forEach((ad) => (ad.languages || []).forEach((code) => { by[code] = (by[code] || 0) + 1; }));
     const used = Object.values(by).sort((a, b) => b - a);                             // one or two texts may only be a wrong guess of the language
-    return used.length > 1 && used[1] >= f.evaluated / 4 ? used.length : used.filter((n) => n >= 3).length >= 3 ? used.length : 1;
+    return used.length > 1 && used[1] >= f.evaluated / 4 ? used.length : used.filter((n) => n >= 3).length >= 3 || used.filter((n) => n >= 2).length >= 4 ? used.length : 1;
   }
   function ideasTitle(f, r) {
     if (!f || !f.measurable) return t((r.ads || []).length < 2 ? 'now.i.single' : 'now.i.unknown');
@@ -319,5 +319,5 @@ const Questions = (() => {
   });
   let wide = innerWidth, turn = 0;
   window.addEventListener('resize', () => { if (innerWidth === wide) return; wide = innerWidth; clearTimeout(turn); turn = setTimeout(() => { const map = $('#questions [data-map]'); crowdSize(); if (map && shown) lay(map, shown, true); if ($('#q-days.in')) drawLines(false); }, 160); });
-  return { html, mount, fill, jump, many: LIST.length };
+  return { html, mount, fill, jump, tongues, many: LIST.length };
 })();
