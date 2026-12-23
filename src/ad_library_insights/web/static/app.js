@@ -289,10 +289,10 @@ async function _mcpRoute(path, options = {}) {
     const lvl = url.searchParams.get('level') || 'data';
     const ads = Number(url.searchParams.get('ads') || 10);
     const fr = url.searchParams.get('frames') === '1';
-    if (lvl === 'data') return { level: lvl, uses_assistant: false, ads, images: 0, tokens: 0, band: 'none', concepts: ads, ceiling: ads * 2, seconds: ads * 3 };
+    if (lvl === 'data') return { level: lvl, uses_assistant: false, ads, images: 0, tokens: 0, band: 'none', concepts: ads, ceiling: ads * 4, seconds: ads * 12 + 46 };
     const tokens = (2500 + ads * 400) * (lvl === 'plan' ? 4 : 3) + 3000;
     const band = tokens < 35000 ? 'low' : tokens < 110000 ? 'medium' : 'high';
-    return { level: lvl, uses_assistant: true, ads, images: fr ? Math.min(ads, 10) * 3 : 0, tokens, band, concepts: ads, ceiling: ads * 2, seconds: ads * 4 + (fr ? 15 : 0) };
+    return { level: lvl, uses_assistant: true, ads, images: fr ? Math.min(ads, 10) * 3 : 0, tokens, band, concepts: ads, ceiling: ads * 4, seconds: ads * 12 + 46 + (fr ? 15 : 0) };
   }
   if (url.pathname === '/api/project' && options.method === 'PUT') return mcpCall('save_project', body);
   if (url.pathname === '/api/rivals') return mcpCall('rivals', Object.fromEntries(url.searchParams));
@@ -657,8 +657,8 @@ function renderSearch() {
 function renderSearchBand() {
   const active = S.mode === 'keyword' || S.mode === 'company';
 /* web only */
-  if (isSearchCollapsed() && S.resultMode === S.mode && (Now.can(S.result) || Others.can(S.result)) && !S.job && !S.busy) { $('#search').innerHTML = ''; return; }     // its first screen carries the same controls
-  if (S.mode === 'news' || S.mode === 'compare' && !S.home && !S.searchExpandedManual && hasModeResult('compare') && !S.cmp && !S.job && !S.busy) { $('#search').innerHTML = ''; return; }
+  if (isSearchCollapsed() && S.resultMode === S.mode && (Now.can(S.result) || Others.can(S.result)) && !S.job && !S.busy) { $('#search').innerHTML = noticeBannerHtml(); return; }     // its first screen carries the same controls
+  if (S.mode === 'news' || S.mode === 'compare' && !S.home && !S.searchExpandedManual && hasModeResult('compare') && !S.cmp && !S.job && !S.busy) { $('#search').innerHTML = S.mode === 'news' ? '' : noticeBannerHtml(); return; }
 /* end web only */
   if (isSearchCollapsed()) {
     const label = (S.result && S.resultMode === S.mode)
@@ -3075,7 +3075,6 @@ function adDrawer(ad, r) {
         ${(ad.languages || []).length > 1 ? `<dt>${esc(t('d.variants.languages'))}</dt><dd>${ad.languages.map((code) => esc(named('language', code))).join(', ')}</dd>` : ''}
         ${ad.products ? `<dt>${esc(t('d.variants.products'))}</dt><dd>${num(ad.products)}</dd>` : ''}</dl>
       ${ad.kind && ad.kind !== 'standard' ? `<p class="smallnote">${esc(t(`d.kind.${ad.kind}`))}</p>` : ''}
-      <p class="smallnote">${esc(t('d.longevity', { n: ad.longevity_score != null ? Math.round(ad.longevity_score) : '—' }))}</p>
       <p style="margin-top:12px"><button class="linklike" data-action="guide">${esc(t('link.guide'))}</button></p></section>
     <section><h3>${esc(t('d.text'))}</h3><p class="copy">${esc(ad.body || t('t.notext'))}</p>
       <dl style="margin-top:14px">${ad.headline ? `<dt>${esc(t('d.headline'))}</dt><dd>${esc(ad.headline)}</dd>` : ''}
@@ -3272,7 +3271,14 @@ async function refreshEstimate() {
   if (S.opts && !S.job && !S.busy) renderSearch();
 }
 const failed = (why) => note(/^BrowserMissing/.test(why) && hasT('now.browser') ? 'now.browser' : 'error.title', null, true);
-function note(key, vars, err) { S.notice = { key, vars, err }; render(); }
+function note(key, vars, err) {
+  S.notice = { key, vars, err };
+/* web only */
+  if (kept && (err || key === 'error.blocked')) { Object.assign(S, kept, { mode: kept.resultMode }); if (key !== 'now.browser') S.notice = { key: key === 'error.blocked' ? 'now.kept.blocked' : 'now.kept', err: true }; }
+  kept = null;
+/* end web only */
+  render();
+}
 
 async function submit() {
   const typed = onStage() && $('#search .home input'), at = typed && typed.getBoundingClientRect();
@@ -3303,8 +3309,15 @@ function gate(request) {
   S.pending = { fresh: false, ...request, country: S.country };
   return launch();
 }
+/* web only */
+/* An update that fails gives back the results it started from: they are still true, only older. */
+let kept = null;
+/* end web only */
 async function launch() {
   S.home = false; S.opts = false;
+/* web only */
+  kept = S.pending.fresh && S.result && !S.job ? { result: S.result, resultMode: S.resultMode, jobId: S.jobId, tab: S.tab, stratLevel: S.stratLevel } : null;
+/* end web only */
   const seq = ++S.searchSeq;
   S.overlay = null; S.pages = null; S.result = null; S.resultMode = null; S.notice = null;
   S.searchExpandedManual = false;
@@ -3350,6 +3363,9 @@ async function launch() {
     window.scrollTo({ top: 0, behavior: 'instant' });
     return;
   }
+/* web only */
+  kept = null;
+/* end web only */
   S.result = job.result; S.result._live = true; S.resultMode = job.params.mode; S.jobId = job.id;
   S.tab = job.params.level === 'data' || job.result.sides ? 'overview' : 'strategy';        // the level chosen is what opens
   S.stratLevel = (job.params.level === 'plan') ? 'plan' : 'analysis';

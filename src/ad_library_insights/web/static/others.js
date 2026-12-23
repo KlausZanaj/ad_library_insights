@@ -59,6 +59,8 @@ const Others = (() => {
   /* The same ages one beside the other: the first company to the left, the second to the right. */
   function ages(r) {
     const x = r.sides.map((side) => Questions.crowd(side)), names = [0, 1].map((i) => sideName(r, i)), missing = x.findIndex((c) => !c.total);
+    const empty = r.sides.findIndex((side) => side.spinta && side.spinta.state === 'none');
+    if (empty >= 0) return { title: t('now.v.people.noads', { name: names[empty] }), line: '', body: '' };
     if (missing >= 0) return { title: t(x[0].total || x[1].total ? 'now.v.people.missing' : 'now.v.people.none', { name: names[missing] }), line: t('now.v.people.none.x'), body: '' };
     const band = x.map((c) => c.women.map((n, i) => (n + c.men[i]) / c.total)), most = Math.max(...band[0], ...band[1]), top = band.map((b) => b.indexOf(Math.max(...b))), w = x.map((c) => Math.round(100 * c.share));
     const title = t(top[0] === top[1] ? 'now.v.people.same' : 'now.v.people', { a: names[0], b: names[1], age: whole(Questions.age(top[0])), other: whole(Questions.age(top[1])) });
@@ -132,7 +134,7 @@ const Others = (() => {
     if (both && whole_ && p.active_ads !== q.active_ads && !parts.length) line.push(t('now.n.moved.x'));
     if (word) line.push(t('now.n.sample')); else if (!whole_) line.push(t('now.n.partial'));
     const each = both ? unit(Math.max(p.active_ads, q.active_ads)) : 1, side = (x, off) => name(stamp(x.taken_at), least(x.active_ads, x.at_least), t(x.active_ads === 1 ? 'now.v.unit.one' : 'now.v.unit')) + (x.active_ads ? dots(x.active_ads, each, off) : '');
-    const gap = c.days_between < 1 ? oneOrMore('gap.hours', Math.max(1, Math.round(c.days_between * 24))) : days(Math.round(c.days_between));
+    const hours = (Date.parse(c.current.taken_at) - Date.parse(c.previous.taken_at)) / 36e5, gap = hours < 1 ? t('now.n.gap.short') : hours < 24 ? oneOrMore('gap.hours', Math.round(hours)) : days(Math.round(c.days_between));
     return `<div class="now">${head(`<div class="now-who"><strong>${esc(word ? quoted(subject.label) : subject.label)}</strong><small>${esc(region(subject.country))}</small></div>`, '', t('now.n.span', { gap }), link('news-refresh', 'now.again', subject.key))}</div>
       ${question('first', t('now.n.ask'), title, line.join(' '), both ? pair(side(p, true), side(q)) + `<p class="now-key"><span><i class="dot"></i>${esc(t('now.n.key.was'))}</span><span><i class="dot on"></i>${esc(t('now.n.key.is'))}</span><span>${esc(t(each === 1 ? 'now.v.key' : 'now.v.key.many', { n: num(each) }))}</span></p>` : '')}
       ${shelf('new', fresh, t('now.n.new.x'))}${shelf('again', again, t('now.n.again.x'))}${shelf(word ? 'left' : 'stopped', over, t('now.n.stopped.x'))}${shelf('changed', c.changed, t('news.changed.x'))}`;
@@ -157,9 +159,9 @@ const Others = (() => {
   function keyword(r) {
     const x = sellers(r), [got, total] = listSize(r), n = x.rows.length, share = (k) => pct(x.rows.slice(0, k).reduce((sum, row) => sum + row.n, 0) / x.total), many = window.matchMedia('(max-width: 720px)').matches ? 7 : 14, off = (r.signals || {}).off_query || 0;
     const title = n === 1 ? t('now.k.one', { name: x.rows[0].who }) : n <= 4 ? t('now.k.few', { n: num(n), name: x.rows[0].who, share: share(1) }) : t(x.rows[0].n / x.total >= .3 ? 'now.k.lead' : 'now.k.many', { n: num(n), name: x.rows[0].who, share: share(x.rows[0].n / x.total >= .3 ? 1 : 3) });
-    const on = x.rows.filter((row) => row.on).length, line = [t(total > got ? 'now.k.sample' : history(r) ? 'now.k.whole.all' : 'now.k.whole', { n: num(got), all: num(total) })]; if (history(r)) line.push(tOne(on ? on === n ? 'now.k.on.all' : 'now.k.on' : 'now.k.on.none', { n: num(on) })); if (off) line.push(count(off, 'now.k.off'));
+    const on = x.rows.filter((row) => row.on).length, listed = (r.signals || {}).listed_ads, line = [t(listed == null ? 'now.k.sample.area' : total > got ? 'now.k.sample' : history(r) ? 'now.k.whole.all' : 'now.k.whole', { n: num(got), all: num(total) })]; if (history(r)) line.push(tOne(on ? on === n ? 'now.k.on.all' : 'now.k.on' : 'now.k.on.none', { n: num(on) })); if (off) line.push(count(off, 'now.k.off'));
     return `<div class="qs o" id="others" data-o="keyword"><div class="now">${head(`<div class="now-who"><strong>${esc(quoted(r.query))}</strong><small>${esc([t('news.kind.keyword'), region(r.country)].join(' · '))}</small></div>`, '', read(r.fetched_at), link('search-fresh', 'now.again') + link('search-expand', 'now.other'))}</div>
-      ${question('first', t('now.k.ask'), title, line.join(' '), `<div class="q-map" data-o-map="who">${x.rows.slice(0, many).map((row) => `<button type="button" data-action="jump-company" data-value="${esc(row.who)}" aria-label="${esc(`${row.who}, ${count(row.n, 'n.ads')}`)}">${row.ad.thumbnail ? mediaImg(row.ad.thumbnail, '') : `<em>${esc(row.who)}</em>`}<b>${esc(row.who)} <span>${esc(num(row.n))}</span></b></button>`).join('')}</div><p class="q-said">${esc(t('now.k.key'))}${n > many ? esc(oneOrMore('now.k.rest', n - many)) : ''}</p>`)}</div>`;
+      ${question('first', t('now.k.ask'), title, line.join(' '), `<div class="q-map" data-o-map="who">${x.rows.slice(0, many).map((row) => `<button type="button" data-action="jump-company" data-value="${esc(row.who)}" aria-label="${esc(`${row.who}, ${count(row.n, 'n.ads')}`)}">${row.ad.thumbnail ? mediaImg(row.ad.thumbnail, '') : `<em>${esc(t('now.k.nopic'))}</em>`}<b>${esc(row.who)} <span>${esc(num(row.n))}</span></b></button>`).join('')}</div><p class="q-said">${esc(t('now.k.key'))}${n > many ? esc(oneOrMore('now.k.rest', n - many)) : ''}</p>`)}</div>`;
   }
 
   /* ---------- on the page ---------- */

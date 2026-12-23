@@ -293,7 +293,9 @@ async def research_company(client: AdLibraryClient, country: str, page_id: str =
             durata_report=result.get("durata"),
             active_status=listed_status(result),
         )
-        result["spinta"] = spinta.analyze(result["ads"], result["signals"], as_of or date.today(), active_status,
+    if result["outcome"] != "blocked":               # an empty list was read to the end: "no ads" is an answer
+        found = {**result["signals"], "loaded_share": 1.0} if result["outcome"] == "no_results" else result["signals"]
+        result["spinta"] = spinta.analyze(result["ads"], found, as_of or date.today(), active_status,
                                           country in KEEPS_ENDED, lists["uk_read"])
     refresh_structure(result)
     return result

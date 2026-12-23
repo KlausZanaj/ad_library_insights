@@ -24,6 +24,7 @@ from .storage import DiskCache
 SECONDS_PER_AD = 2.0          # measured: open, read, close
 SECONDS_PER_VIDEO = 1.5       # three frames
 SESSION_START = 6.0           # loading the results page once
+LIST_SECONDS = 40.0           # measured: finding the list of a page, pauses included
 
 NO_REACH_NOTE = ("Meta publishes reach only for ads delivered in the European Union or the "
                  "United Kingdom. This ad has no such section.")

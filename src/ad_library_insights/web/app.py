@@ -35,6 +35,21 @@ from ..storage import DiskCache, Throttle
 STATIC = Path(__file__).parent / "static"
 GOOGLE_PAGES = 5               # of 100 ads each, only when asked for: every page is a request, and Google may refuse them
 TABLE_THUMBNAILS = 150         # thumbnails kept for the ads listed in the table
+
+
+def _pictured(result: dict) -> list[dict]:
+    """The ads whose thumbnail is kept: the first of the table and, for a keyword, one of each advertiser."""
+    shown = result["ads"][:TABLE_THUMBNAILS]
+    if result.get("mode") != "keyword":
+        return shown
+    seen, more = {ad.get("advertiser") for ad in shown if ad.get("image_url")}, []
+    for ad in result["ads"][TABLE_THUMBNAILS:]:
+        if ad.get("image_url") and ad.get("advertiser") not in seen:
+            seen.add(ad.get("advertiser"))
+            more.append(ad)
+    return shown + more
+
+
 KEYWORD_SCROLLS = 8
 DURATA_WINDOWS = (60, 90, 120, 180)
 _SAFE_NAME = re.compile(r"^[\w.-]+$")
@@ -164,7 +179,7 @@ class Workspace:
 
             await service.deepen(self.client, result, deep, params["frames"], progress, use_cache)
             job.phase, job.detail = "media", dict(mark)
-            await asyncio.to_thread(media.save_ad_media, result["ads"][:TABLE_THUMBNAILS], self.client.media)
+            await asyncio.to_thread(media.save_ad_media, _pictured(result), self.client.media)
             # what changed is told on the active ads: the ended ones stay in the list for a year
             result["changes"] = history.summary(self.history.record(history.active_only(result)))
             key = history.subject(result)["key"]
@@ -408,7 +423,8 @@ class Workspace:
         """Usage before a search starts. ``ads`` is the number of concepts asked for.
 
         The ads that will really be opened are known only once the list is loaded, so
-        the time is given for the ceiling: at most two ads opened per concept asked.
+        the time is given for the ceiling: at most two ads opened per concept, for the
+        concepts asked and as many that are over. The list itself has to be read first.
         """
         query = request.query_params
         frames = query.get("frames") == "1"
@@ -417,8 +433,8 @@ class Workspace:
             found = consumption.estimate(query.get("level", "data"), concepts, frames)
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
-        ceiling = rating.read_ceiling(concepts)
-        found.update(concepts=concepts, ceiling=ceiling, seconds=details.estimate_seconds(
+        ceiling = rating.read_ceiling(2 * concepts)
+        found.update(concepts=concepts, ceiling=ceiling, seconds=round(details.LIST_SECONDS) + details.estimate_seconds(
             ceiling, min(concepts, consumption.ADS_WITH_FRAMES) if frames else 0))
         return JSONResponse(found)
 

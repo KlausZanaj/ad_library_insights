@@ -66,8 +66,9 @@ def test_estimate_endpoint_follows_the_choices(app):
 def test_estimate_counts_concepts_and_the_ceiling_of_ads_opened(app):
     client, _ = app
     found = client.get("/api/estimate?level=analysis&ads=20&frames=1").json()
-    assert found["concepts"] == 20 and found["ceiling"] == 40           # two ads opened per concept asked
+    assert found["concepts"] == 20 and found["ceiling"] == 80           # two ads opened per concept, on air and over
     assert found["images"] == 30 and found["tokens"] > 0 and found["band"] in ("low", "medium", "high")
+    assert 150 <= client.get("/api/estimate?level=data&ads=10").json()["seconds"] <= 180                 # measured on a real search: 165
     assert "percent" not in json.dumps(found)                            # an estimate, no share of a limit
 
 
@@ -3344,6 +3345,26 @@ def _versus(page, a, b, rows=()):
     return page.locator("#others .o-a").all_inner_texts()
 
 
+def test_an_update_that_fails_leaves_the_results_it_started_from(site, page_of):
+    page = page_of("it")
+    pace = {"state": "above", "recent": 30, "usual": 10, "complete": True}
+    _versus(page, _company("Alfa", 7, pace), _company("Beta", 30, pace))
+    answer = {"status": 500, "body": "{}"}
+    page.route("**/api/jobs", lambda route: route.fulfill(content_type="application/json", **answer))
+    page.evaluate("S.result.request = { mode: 'compare', page_id: '1', page_id_b: '2', country: 'IT' }; ACTIONS['o-again']()")
+    page.wait_for_selector("#search .notice-banner.err")
+    assert "ancora i dati della lettura precedente" in page.inner_text("#search") and page.inner_text("#others h1") == "Beta ha 30 annunci attivi, Alfa 7."
+    # the source refused: the same, and it is said who did not answer
+    answer.update(status=200, body='{"id": "x", "status": "done", "params": {"mode": "compare"}, "result": {"outcome": "blocked", "sides": [{"outcome": "blocked", "ads": []}]}}')
+    page.evaluate("ACTIONS['o-again']()")
+    page.wait_for_function("S.notice && S.notice.key === 'now.kept.blocked'")
+    assert "Meta non ha risposto" in page.inner_text("#search") and _count(page, "#others h1") == 1
+    # a new search is not an update: nothing old stays on screen
+    page.evaluate("gate({ mode: 'compare', page_id: '3', page_id_b: '4' })")
+    page.wait_for_function("S.notice && S.notice.key === 'error.blocked'")
+    assert _count(page, "#others h1") == 0
+
+
 def test_two_companies_get_one_true_sentence_for_each_question(site, page_of):
     page = page_of("it")
     old, young = [0, 0, 0, 0, 30, 10] * 2, [10, 40, 0, 0, 0, 0] + [5, 20, 0, 0, 0, 0]
@@ -3369,6 +3390,9 @@ def test_two_companies_get_one_true_sentence_for_each_question(site, page_of):
     assert said[4] == "Beta usa caroselli nel 60% degli annunci, Alfa quasi mai."
     said = _versus(page, _company("Alfa", 1, pace, forms={"image": .5, "video": .5}), _company("Beta", 3, pace, forms={"image": .4, "carousel": .6}))
     assert said[4].endswith("Alfa in nessuno di quelli letti.")
+    nobody = {**_company("Alfa", 0, {"state": "none", "recent": 0, "usual": None, "complete": True}), "ads": []}
+    said = _versus(page, nobody, _company("Beta", 3, pace))
+    assert said[1] == "Negli ultimi 28 giorni Beta ha lanciato 30 annunci, Alfa nessuno." and said[3] == "Non si può confrontare: Alfa non ha annunci."
     assert "mancano gli annunci finiti" in _versus(page, _company("Alfa", 1, {**pace, "recent": None, "complete": False, "reason": "active_only"}), _company("Beta", 3, pace))[1]
     floor = _company("Beta", 1234, pace); floor["signals"]["active_ads_at_least"] = True
     assert _versus(page, _company("Alfa", 1, pace), floor)[0] == "Beta ha almeno 1.234 annunci attivi, Alfa 1."
@@ -3385,12 +3409,23 @@ def test_a_keyword_shows_who_advertises_and_each_ad_counts_once(site, page_of):
     assert "Letti tutti gli annunci attivi: 10." in page.inner_text("#o-first")
     page.evaluate("S.result = { ...S.result, request: { active_status: 'all' }, ads: S.result.ads.map((ad) => ({ ...ad, status: ad.advertiser === 'Alfa' ? 'inactive' : 'active' })) }; renderResults()")
     assert "Letti tutti gli annunci, attivi e finiti: 10. Un inserzionista ha annunci attivi, gli altri solo annunci finiti." in page.inner_text("#o-first")
+    # the EU and the UK together have no total: what was read is never called "all"
+    page.evaluate("S.result = { ...S.result, country: 'EU', signals: { ...S.result.signals, listed_ads: null, loaded_share: .01, active_ads: 4 } }; renderResults()")
+    assert "Letti 10 annunci, tra i più mostrati da Meta" in page.inner_text("#o-first") and "Letti tutti" not in page.inner_text("#o-first")
     assert _count(page, "#search > *") == 0 and _count(page, "#q-people") == 0 and _count(page, ".q-index a") == 4
     page.keyboard.press("3")
     page.wait_for_function("document.activeElement.id === 'q-ideas'")
     page.click("[data-q-more=ads]")
     assert _count(page, "#others h1") == 1 and page.locator("table.ads tbody tr").count() == 3
     assert "Google" not in page.inner_text("#results")
+
+
+def test_every_advertiser_of_a_keyword_has_a_picture_kept():
+    from ad_library_insights.web import app as web
+    ads = [{"advertiser": "Alfa", "image_url": "a", "library_id": str(i)} for i in range(web.TABLE_THUMBNAILS)]
+    late = [{"advertiser": "Beta", "image_url": None, "library_id": "x"}, {"advertiser": "Beta", "image_url": "b", "library_id": "y"}, {"advertiser": "Beta", "image_url": "b", "library_id": "z"}]
+    assert [ad["library_id"] for ad in web._pictured({"mode": "keyword", "ads": ads + late})[web.TABLE_THUMBNAILS:]] == ["y"]
+    assert len(web._pictured({"mode": "company", "ads": ads + late})) == web.TABLE_THUMBNAILS
 
 
 def test_news_say_what_changed_and_what_did_not(site, page_of):
@@ -3417,9 +3452,11 @@ def test_news_say_what_changed_and_what_did_not(site, page_of):
     # read in part, or only a minimum: never "the same", never a bare number
     found.update(counts={"new": 0, "new_texts": 0, "stopped": 0, "changed": 0}, new=[], stopped=[], previous={**found["previous"], "at_least": True}, current={**found["current"], "at_least": True})
     rows[0]["active_ads_at_least"] = True
+    found["previous"]["taken_at"] = "2026-11-13T09:50:00+00:00"
     page.evaluate("(k) => openNews(k)", key)
     page.wait_for_function("document.querySelectorAll('.o-shelf').length === 0")
     first = page.inner_text("#o-first")
+    assert "Due ricerche a meno di un'ora di distanza" in page.inner_text("#others")
     assert "passano da almeno 9 a almeno 18" in first and "I messaggi sono gli stessi" not in first and "almeno 1 annunci attivi" in page.inner_text(".o-saved")
 
 

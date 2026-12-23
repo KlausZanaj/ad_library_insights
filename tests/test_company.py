@@ -5,6 +5,7 @@ suggestions and detail views, all captured from real pages.
 """
 import asyncio
 import json
+import time
 from datetime import date
 from pathlib import Path
 
@@ -12,7 +13,7 @@ import pytest
 
 from ad_library_insights import records, report, server, service
 from ad_library_insights.browser import PageSnapshot
-from ad_library_insights.client import AdLibraryClient, build_page_url
+from ad_library_insights.client import AdLibraryClient, FetchResult, build_page_url
 from ad_library_insights.media import MediaStore, save_ad_media
 from ad_library_insights.storage import DiskCache, Throttle
 
@@ -389,6 +390,20 @@ def test_video_meta_is_saved_and_attached_during_deepen(tmp_path):
     result = deep_result(studio, top_n=2, frames=True)
     assert result["ads"][0]["video_meta"] == {"duration": 15.5, "width": 720, "height": 1280}
     assert "video_meta" not in result["ads"][2]
+
+
+def test_a_company_without_ads_is_an_answer_and_a_list_that_did_not_load_is_not():
+    class Empty:
+        def __init__(self, outcome):
+            self.outcome = outcome
+
+        async def fetch(self, url, **how):
+            return FetchResult(url=url, outcome=self.outcome, fetched_at=time.time())
+
+    read = lambda outcome: asyncio.run(service.research_company(Empty(outcome), "EU", page_id="42", active_status="all"))
+    found = read("no_results")["spinta"]
+    assert (found["state"], found["complete"], found["recent"], found["active"]) == ("none", True, 0, 0)
+    assert "spinta" not in read("blocked")
 
 
 def test_analyze_durata_loads_all_ads_and_computes_cohort_survival(tmp_path):

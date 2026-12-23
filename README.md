@@ -61,7 +61,7 @@ One page, six questions, and for each a sentence and a drawing: how hard it is p
   <img src="docs/images/company-first-light.png" alt="How hard is it pushing right now? It publishes less than usual: 84 new ads in four weeks, usually 179. Today 44 are active. Under the sentence, a year of ads: one dot for each ad, in the week it started, blue if it is active today.">
 </picture>
 
-Copies of an ad are joined into one message, so the same video does not count twenty times. People reached are read for the 10, 20 or 50 most shown messages, as you choose: reading 10 takes about one minute, 50 about five.
+Copies of an ad are joined into one message, so the same video does not count twenty times. People reached are read for the 10, 20 or 50 most shown messages, as you choose, and for as many that have ended: 10 takes about three minutes, 50 about eleven.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/company-ads-dark.png">
