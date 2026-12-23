@@ -739,3 +739,22 @@ def test_a_chain_of_translations_never_joins_two_texts_of_one_language():
         ad("it2", body="Il regalo che non ti aspetti per chi lavora da casa ogni giorno", **video)], AS_OF)
     groups = [item for item in ranked if item["texts"] > 1]
     assert all(len(set(item["languages"])) == item["texts"] for item in groups)
+
+
+def test_one_picture_under_two_products_is_not_a_translation():
+    picture = {"image_url": "https://i/a.jpg", "video_url": None}
+    known = [ad("k1", body="Discover the Northwind Lift for your home and work better"),
+             ad("k2", body="Scopri la Northwind Lift per la tua casa e lavora meglio")]
+    other = ad("it", body="Le nostre lampade Northwind Glow sono pronte per la tua casa", **picture)
+    glow = ad("k3", body="The new Northwind Glow is ready for your home")
+    lift = ad("en", body="With the Northwind Lift you raise your desk in no time at all", **picture)
+    ranked = rating.group_concepts([*known, other, glow, lift], AS_OF)
+    together = [{item["library_id"], *item["variant_ids"]} for item in ranked]
+    assert not any({"it", "en"} <= ids for ids in together)
+
+
+def test_a_product_name_kept_by_the_translation_does_not_part_it():
+    ranked = rating.group_concepts([
+        ad("en", body="Compiano – our suede jacket with details finished by hand", video_url="https://v/a.mp4"),
+        ad("it", body="Compiano – la nostra giacca in camoscio con dettagli rifiniti a mano", video_url="https://v/a.mp4")], AS_OF)
+    assert len(ranked) == 1 and ranked[0]["texts"] == 2

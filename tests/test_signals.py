@@ -159,3 +159,10 @@ def test_summary_says_when_no_checked_ad_has_reach():
     found = signals.refresh(signals.summarize(ranked, ranked, AS_OF), ranked)
     assert found["reach"]["available"] is False and found["reach"]["checked_ads"] == 2
     assert "European Union" in found["reach"]["note"]
+
+
+def test_a_language_not_listed_is_not_taken_for_another():
+    from ad_library_insights.signals import detect_language
+    assert detect_language("Dopřejte svému výtahu rychlé vylepšení. Nájemníci si nás téměř nevšimnou, jen to bude fungovat lépe") is None
+    assert detect_language("Att bygga bostadsområden kräver mer än ett fundament, det kräver framförhållning för en stad") is None
+    assert detect_language("𝐏𝐞𝐫𝐬𝐨𝐧𝐚𝐥𝐢𝐳𝐳𝐚 𝐥𝐞 𝐧𝐮𝐨𝐯𝐞 𝐛𝐨𝐭𝐭𝐢𝐠𝐥𝐢𝐞 𝐜𝐨𝐧 𝐢𝐥 𝐭𝐮𝐨 𝐧𝐨𝐦𝐞 𝐩𝐞𝐫 𝐥𝐚 𝐟𝐞𝐬𝐭𝐚") == "it"

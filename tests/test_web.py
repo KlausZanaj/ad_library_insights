@@ -3021,3 +3021,16 @@ def test_questions_keep_the_formulas_under_the_plain_words(site, page_of):
         assert not any(word in page.inner_text(f"[data-more={tab}] .sheet") for word in words)       # closed: plain words only
         figures.locator("summary").click()
         assert all(word in figures.inner_text() for word in words)
+
+
+def test_questions_say_that_translations_may_count_apart(site, page_of):
+    res = _asked(site)
+    for index, code in enumerate(("it", "de", "fr", "it", "de", "fr")):
+        res["ads"][index % len(res["ads"])].update(languages=[code], body=f"Testo numero {index} della scrivania")
+    res["struttura"] = {**(res.get("struttura") or {}), "copy_families": {"measurable": True, "evaluated": len(res["ads"]), "families_count": len(res["ads"]),
+        "capped": False, "total_with_text": len(res["ads"]), "top_families": []}}
+    page = page_of("it", res)
+    assert "tradotto può contare a parte" in page.inner_text("#q-ads .q-line")
+    assert page.evaluate("[8, 11, 82, 12, 18, 811, 1100, 11000].map((n) => t('now.d.google.part', { read: num(n), which: '' }).match(/letti solo (\\S+)/)[1])") == \
+        ["gli", "gli", "gli", "i", "i", "gli", "i", "gli"]
+    assert page.evaluate("t('now.i.g.text.latest', { n: 57, of: 82, which: '' })").startswith("Su Google 57 degli 82")

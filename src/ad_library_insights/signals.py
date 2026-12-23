@@ -13,6 +13,7 @@ import json
 import math
 import re
 import statistics
+import unicodedata
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from importlib import resources
@@ -41,13 +42,24 @@ _SCRIPTS = (("ko", re.compile("[가-힯]")), ("ja", re.compile("[぀-ヿ]")),
             ("hi", re.compile("[ऀ-ॿ]")))
 
 
+# the accented letters each language uses: a text full of others is in a language not listed here
+_ACCENTS = {"en": "éèêïç", "it": "àèéìíòóùú", "es": "áéíóúüñ", "fr": "àâæçéèêëîïôœùûüÿ", "de": "äöüßé",
+            "pt": "áâãàçéêíóôõú", "nl": "éèëêïóöü"}
+
+
+def _foreign(text: str, code: str) -> bool:
+    letters = [ch for ch in text.casefold() if ch.isalpha()]
+    odd = sum(ch > "z" and ch not in _ACCENTS[code] for ch in letters)
+    return odd >= 3 and odd > 0.015 * len(letters)
+
+
 def detect_language(text: str) -> str | None:
     """Best guess of the language of ``text``, or None when it cannot be told.
 
     Non-Latin scripts are recognised by their characters; Latin-script languages by
     their most common function words, which needs a sentence or two to work.
     """
-    text = _ADDRESS.sub(" ", text or "")
+    text = _ADDRESS.sub(" ", unicodedata.normalize("NFKC", text or ""))       # bold or script letters count as letters
     letters = len(_WORD.findall(text))
     for code, pattern in _SCRIPTS:
         if len(pattern.findall(text)) >= max(3, letters // 2):
@@ -60,7 +72,7 @@ def detect_language(text: str) -> str | None:
         return None
     if best == 1 and (runner_up or sum(counts.values()) > 12):
         return None                       # one common word settles it only in a short text
-    return ranked[0][0]
+    return None if _foreign(text, ranked[0][0]) else ranked[0][0]
 
 
 def _share(count: int, total: int) -> float:

@@ -63,6 +63,8 @@ MIN_COMPARABLE = 5                # fewer than this, no ad is called scaling or 
 CARDS_PER_CONCEPT = 3             # ads of one concept whose reach is read and added up
 READS_PER_CONCEPT_ASKED = 2       # ceiling of ads opened: this many for every concept asked for
 TRANSLATION_LENGTH = 0.55         # a translation is at least this long, in words, beside the longer text
+_OPENING_NAME = re.compile(r"\s*([^\W\d_]\w{2,})\s[-\u2013\u2014]\s")
+_INNER_CAPITAL = re.compile(r"(?<=[^\s.!?:\u2013\u2014-][ \u00a0])[^\W\d_a-z]\w{2,}")
 _WORDS = re.compile(r"[^\W_]+")
 
 
@@ -89,7 +91,7 @@ def _are_translations(first: dict, second: dict, common: frozenset | set = froze
     """Two texts of one advertiser that say the same thing in different languages.
 
     Never two texts recognised as the same language, never two texts that share their
-    words, never one much longer than the other. Then the same emoji and digits in the
+    words or name different products, never one much longer than the other. Then the same emoji and digits in the
     same order, and something that says which text it is: two emoji at least, a figure,
     or the video or picture. A figure or a picture found under several texts of one
     language is in ``common`` and says nothing: a discount returns in every campaign.
@@ -98,6 +100,8 @@ def _are_translations(first: dict, second: dict, common: frozenset | set = froze
     known = bool(first["language"] and second["language"])
     if (known and first["language"] == second["language"]) or _share_words(first, second):
         return False
+    if first.get("names", ()) != second.get("names", ()):
+        return False
     shorter, longer = sorted((first["words"], second["words"]))
     if first["skeleton"] != second["skeleton"] or shorter < TRANSLATION_LENGTH * longer:
         return False
@@ -105,6 +109,35 @@ def _are_translations(first: dict, second: dict, common: frozenset | set = froze
     if sum(unicodedata.category(ch) == "So" for ch in marks) >= 2:
         return True
     return known and (bool((first["media"] & second["media"]) - common) or bool(marks) and marks not in common)
+
+
+def _name_products(groups: list[dict], advertiser: str) -> None:
+    """Write in each text group the products it names; a translation keeps them.
+
+    A product name is a capitalised word that follows the advertiser's name in two
+    languages, or stands alone before the first dash ("Compiano - our suede jacket")
+    and is never written in lower case.
+    """
+    bodies = [group["members"][0].get("body") or "" for group in groups]
+    plain = {word for body in bodies for word in _WORDS.findall(body) if word.islower()}
+    after = re.compile("(?i:" + re.escape(advertiser) + r")((?:[ \u00a0]+[^\W\d_a-z]\w{2,}){1,2})") if advertiser else None
+    seen: dict[str, set] = defaultdict(set)
+    known = set()
+    for group, body in zip(groups, bodies):
+        for run in after.findall(body) if after else ():
+            for word in run.split():
+                if word[0].isupper():
+                    seen[word.casefold()].add(group["language"])
+        opening = _OPENING_NAME.match(body)
+        if opening:
+            known.add(opening[1].casefold())
+    known -= plain
+    known |= {word for word, languages in seen.items() if len(languages - {None}) >= 2}
+    for group, body in zip(groups, bodies):
+        opening = _OPENING_NAME.match(body)
+        # the first word of a sentence is capitalised anyway: it names nothing
+        words = {word.casefold() for word in _INNER_CAPITAL.findall(body)} | ({opening[1].casefold()} if opening else set())
+        group["names"] = frozenset(words & known)
 
 
 def _one_language(first: list[dict], second: list[dict]) -> bool:
@@ -173,7 +206,8 @@ def group_concepts(ads: list[dict], as_of: date | None = None) -> list[dict]:
     for index, group in enumerate(groups):
         if group["text"]:
             by_advertiser[group["advertiser"]].append(index)
-    for indexes in by_advertiser.values():
+    for advertiser, indexes in by_advertiser.items():
+        _name_products([groups[i] for i in indexes], advertiser)
         told = Counter((sign, groups[i]["language"]) for i in indexes if groups[i]["language"]
                        for sign in {groups[i]["skeleton"], *groups[i]["media"]})
         common = {sign for (sign, _), texts_ in told.items() if texts_ > 1}

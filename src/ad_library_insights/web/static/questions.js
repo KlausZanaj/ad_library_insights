@@ -31,11 +31,12 @@ const Questions = (() => {
     if (!w.byPeople) return t(n === 1 ? 'now.w.used.one' : 'now.w.used', { share: share(n) });
     return t(n === 1 ? 'now.w.reach.one' : 'now.w.reach', { share: share(n) });
   }
-  function adsLine(w) {
+  function adsLine(r, w) {
+    const f = (r.struttura || {}).copy_families, more_ = w.rows.length > 1 && f && f.measurable && tongues(f, r) > 1 ? ` ${t('now.w.tongues')}` : '';
     if (!w.rows.length) return '';
-    if (!w.byPeople) return t('now.w.unread');
+    if (!w.byPeople) return t('now.w.unread') + more_;
     const opened = w.rows.reduce((sum, { ad }) => sum + (ad.reach_cards_read || 1), 0), own = w.rows.reduce((sum, { ad }) => sum + Math.max((ad.runs || []).length, ad.reach_cards_read || 1), 0);
-    return `${t(w.rows.length === w.all ? 'now.w.whole' : 'now.w.read', { read: num(w.rows.length), all: num(w.all) })} ${opened < own ? t('now.w.opened', { read: num(opened), all: num(own) }) : ''}`;
+    return `${t(w.rows.length === w.all ? 'now.w.whole' : 'now.w.read', { read: num(w.rows.length), all: num(w.all) })} ${opened < own ? t('now.w.opened', { read: num(opened), all: num(own) }) : ''}${more_}`;
   }
   const lasting = (a) => (a && a.outcome === 'ok' ? a.ads.filter((x) => x.days_shown).sort((x, y) => y.days_shown - x.days_shown) : []);
   function adsGoogle(r) {
@@ -52,7 +53,7 @@ const Questions = (() => {
     return `<section class="q" id="q-ads" aria-labelledby="q-ads-a">
       <p class="now-q">${esc(t('now.ask.ads'))}</p>
       <h2 class="q-a" id="q-ads-a"><span>${esc(adsTitle(r, w))}</span><span data-google="title">${esc(google)}</span></h2>
-      <p class="q-line">${esc(adsLine(w))}</p>
+      <p class="q-line">${esc(adsLine(r, w))}</p>
       ${w.rows.length ? `<div class="q-map" data-map>${w.rows.slice(0, count_).map(({ ad, n }) => `<button type="button" data-action="open-ad" data-value="${esc(ad.library_id)}" aria-label="${esc(`${text(ad)}. ${w.byPeople ? t('now.w.people', { n: num(n) }) : count(n, 'n.ads')}`)}">${ad.thumbnail ? mediaImg(ad.thumbnail, '') : `<em>${esc(text(ad))}</em>`}<b>${esc(w.byPeople ? people(n) + (ad.reach_cards_read < (ad.runs || []).length ? '+' : '') : count(n, 'n.ads'))}</b></button>`).join('')}</div>
       <p class="q-said" id="q-said">${esc(t(w.byPeople ? 'now.w.key' : 'now.w.key.ads'))}${w.rows.length > count_ ? esc(t('now.w.rest', { shown: num(count_), n: num(w.rows.length - count_) })) : ''}</p>` : ''}
       <div class="q-google" data-google="list">${googleBars(r)}</div>

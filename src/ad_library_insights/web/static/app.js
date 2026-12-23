@@ -57,7 +57,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function t(key, vars) {
   let text = (T[S.lang] && T[S.lang][key]) ?? (T.en && T.en[key]) ?? key;
   for (const name in vars || {}) text = text.replaceAll(`{${name}}`, vars[name]);
-  return text;
+  return vars && S.lang === 'it' ? text.replace(/\b(de|ne|a)?i (?=(8[\d.]*|11(\.\d{3})?)\b)/g, '$1gli ') : text;      // gli 8, degli 82, gli 11
 }
 const hasT = (key) => Boolean((T[S.lang] && T[S.lang][key]) ?? (T.en && T.en[key]));
 const num = (value) => (value == null ? '—' : new Intl.NumberFormat(S.lang, { useGrouping: 'always' }).format(value));
