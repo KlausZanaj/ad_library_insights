@@ -1083,7 +1083,7 @@ function ageNames(ranges, total) {
   const others = ranges.length > 1 ? `${share ? ',' : ''} ${count(ranges.length - 1, 'f.age.more')}` : '';
   return esc(ageRange(main.age_min, main.age_max)) + (share || others ? `<span class="dim">${esc(share + others)}</span>` : '');
 }
-const shareRows = (rows, label) => `<ul class="rows">${(rows || []).slice(0, 5).map((row) => `<li><span>${esc(label(row))}</span><span>${pct(row.share)}</span></li>`).join('') || `<li><span class="dim">—</span></li>`}</ul>`;
+const shareRows = (rows, label) => `<ul class="rows">${(rows || []).slice(0, 5).map((row) => `<li><span>${esc(label(row))}</span><span>${pct(row.share).replace(/^0%/, '<1%')}</span></li>`).join('') || `<li><span class="dim">—</span></li>`}</ul>`;
 function factsSection(r) {
   const s = r.signals || {}, audience = s.audience, reach = s.reach || {};
   const places = audience && (audience.locations_included || []).length
@@ -1191,13 +1191,13 @@ function filteredAds(r) {
 }
 function tableRowsHtml(r) {
   const company = r.mode === 'company';
-  const ads = filteredAds(r);
+  const ads = filteredAds(r), by = (ad) => ({ perday: ad.reach_per_day, days: ad.days_running }[S.sort] ?? (S.sort === 'score' ? ad.score : 0)) || 0, most = Math.max(1, ...ads.map(by));
   return ads.map((ad, index) => {
     const thumb = ad.thumbnail ? mediaImg(ad.thumbnail, 'thumb', '', true) : '<span class="thumb"></span>';
     const sub = company
       ? esc([t(`format.${ad.media_type || 'unknown'}`), ad.cta, kindTag(ad)].filter(Boolean).join(' · '))
       : `${ad.advertiser ? `<button type="button" class="adv-jump" data-action="jump-company" data-value="${esc(ad.advertiser)}">${esc(ad.advertiser)}</button>` : ''}${kindTag(ad) ? ` · ${esc(kindTag(ad))}` : ''}`;
-    return `<tr class="pick" data-action="open-ad" data-value="${esc(ad.library_id)}">
+    return `<tr class="pick${ad.status === 'active' ? ' live' : ''}" style="--long:${(by(ad) / most).toFixed(3)}" data-action="open-ad" data-value="${esc(ad.library_id)}">
     <td class="rank">${index + 1}</td>
     <td><div class="adcell">${thumb}<div class="adtext"><div>${esc(firstLine(ad) || t('t.notext'))}</div><small>${sub}</small></div></div></td>
     <td class="tier">${verdictCell(ad, r)}</td>
@@ -1560,8 +1560,9 @@ function durataSection(r) {
       : `<strong>${esc(t('dur.kpi.lindy.none'))}</strong><small>${esc(t('dur.kpi.lindy.none.sub'))}</small>`;
     const longItem = (d.longest_active || [])[0];
     const fastItem = (d.fastest_ended || [])[0];
-    const exLong = (d.longest_active || []).slice(0, 2).map((x) => `${x.library_id} (${t('dur.days.short', { n: x.days })})`).join(', ');
-    const exFast = (d.fastest_ended || []).slice(0, 2).map((x) => `${x.library_id} (${t('dur.days.short', { n: x.days })})`).join(', ');
+    const example = (x) => { const ad = (r.ads || []).find((a) => a.library_id === x.library_id), name = `${t('dur.days.short', { n: x.days })} · ${ad ? firstLine(ad) || t('t.notext') : x.library_id}`; return ad ? `<button type="button" class="linklike" data-action="open-ad" data-value="${esc(ad.library_id)}">${esc(name)}</button>` : esc(name); };
+    const exLong = (d.longest_active || []).slice(0, 2).map(example).join('');
+    const exFast = (d.fastest_ended || []).slice(0, 2).map(example).join('');
     const smallNote = (d.small_sample || Number(d.ended_in_window || 0) < 20)
       ? `<p class="notice" style="margin-top:10px">${esc(t('dur.small_sample', { ended: num(d.ended_in_window || 0) }))}</p>`
       : '';
@@ -1587,7 +1588,7 @@ function durataSection(r) {
             <div class="km-extreme-row"><span>${esc(t('dur.extremes.fast_cut'))}</span><strong class="num">${esc(fastItem ? days(fastItem.days) : '—')}</strong></div>
             <div class="km-extreme-row"><span>${esc(t('dur.extremes.cohort', { window: num(d.window_days || activeWin) }))}</span><strong class="num">${esc(t('dur.extremes.cohort.val', { total: num(d.concepts_in_window), active: num(d.active_in_window), ended: num(d.ended_in_window) }))}</strong></div>
           </div>
-          ${(exLong || exFast) ? `<div class="durata-examples">${exLong ? `<span>${esc(t('dur.examples.long'))}: ${esc(exLong)}</span>` : ''}${exFast ? `<span>${esc(t('dur.examples.fast'))}: ${esc(exFast)}</span>` : ''}</div>` : ''}
+          ${(exLong || exFast) ? `<div class="durata-examples">${exLong ? `<span>${esc(t('dur.examples.long'))}: ${exLong}</span>` : ''}${exFast ? `<span>${esc(t('dur.examples.fast'))}: ${exFast}</span>` : ''}</div>` : ''}
         </div>
       </div>
       ${durFunnelHtml(d)}
@@ -1713,7 +1714,7 @@ function ritmoSection(r, inNews = false) {
       const head = !st.sta_count ? t('rit.stalta.zero') : st.ratio != null ? t('rit.stalta.ratio', { ratio: num(st.ratio) }) : t('rit.stalta.burst');
       const stateLbl = hasT(`rit.state.${st.state}`) ? t(`rit.state.${st.state}`) : (st.state || '');
       stHtml = `<strong>${esc(head)}</strong>
-        <small>${esc(stateLbl)} · ${esc(t('rit.stalta.meta', { sta: num(st.sta_count), lta: num(st.lta_mean), p: num(st.p_value) }))}</small>
+        <small>${st.sta_count ? `${esc(stateLbl)} · ` : ''}${esc(t('rit.stalta.meta', { sta: num(st.sta_count), lta: num(st.lta_mean), p: num(st.p_value) }))}</small>
         ${st.survivor_bias_caveat ? `<small>${esc(t('rit.stalta.caveat'))}</small>` : ''}`;
     } else {
       stHtml = `<strong>${esc(t('rit.state.none'))}</strong>
@@ -2004,7 +2005,7 @@ function tableSection(r) {
       <button class="btn quiet small" data-action="export-csv">${esc(t('export.csv'))}</button>
     </div>
     ${tableLegend()}
-    ${bodyHtml}<p class="tablenote">${esc(t(concepts === 1 ? 't.note.one' : 't.note', { concepts: count(concepts, 'n.concepts'), opened: count(opened, 'n.ads') }))}</p></section>`;
+    ${bodyHtml}${opened ? `<p class="tablenote">${esc(t(concepts === 1 ? 't.note.one' : 't.note', { concepts: count(concepts, 'n.concepts'), opened: count(opened, 'n.ads') }))}</p>` : ''}</section>`;
 }
 function liveStepperHtml() {
   const title = S.mode === 'compare' ? t('ask.both', { a: S.company, b: S.companyB }) : S.mode === 'company' ? ((S.job && S.pending && S.pending.page_name) || S.company || t('mode.company')) : (S.query || t(`mode.${S.mode}`));

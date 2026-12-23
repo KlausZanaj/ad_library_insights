@@ -39,7 +39,7 @@ const Questions = (() => {
   function adsLine(r, w) {
     const f = (r.struttura || {}).copy_families, more_ = w.rows.length > 1 && f && f.measurable && tongues(f, r) > 1 ? ` ${t('now.w.tongues')}` : '';
     if (!w.rows.length) return '';
-    return t(!w.byPeople ? 'now.w.unread' : w.rows.length === w.all ? 'now.w.whole' : 'now.w.read', { read: num(w.rows.length), all: num(w.all) }) + more_;
+    return t(!w.byPeople ? 'now.w.unread' : w.rows.length < w.all ? 'now.w.read' : adsRead(w) ? 'now.w.whole.part' : 'now.w.whole', { read: num(w.rows.length), all: num(w.all) }) + more_;
   }
   const lasting = (a) => (a && a.outcome === 'ok' ? a.ads.filter((x) => x.days_shown).sort((x, y) => y.days_shown - x.days_shown) : []);
   function adsGoogle(r) {
@@ -89,7 +89,9 @@ const Questions = (() => {
     tiles.forEach((tile, i) => {
       const c = cells[i];
       tile.style.cssText = `left:${c.x + gap / 2}px;top:${c.y + gap / 2}px;width:${Math.max(0, c.w - gap)}px;height:${Math.max(0, c.h - gap)}px`;
-      tile.classList.toggle('tiny', c.w < 84 || c.h < 48); tile.classList.toggle('big', c.w > 260 && c.h > 200);
+      const big = c.w > 260 && c.h > 200, words = $('em', tile);
+      tile.classList.toggle('tiny', c.w < 84 || c.h < 48); tile.classList.toggle('big', big);
+      if (words) words.style.webkitLineClamp = Math.max(1, Math.floor((c.h - gap - (big ? 66 : 46)) / (parseFloat(getComputedStyle(words).fontSize) * 1.35)));      // whole lines, clear of the label
     });
   }
 
@@ -268,11 +270,12 @@ const Questions = (() => {
   /* The full figures of one question, under it: one at a time. */
   function fill(tab, body, plan) {
     const box = $('#questions'); if (!box) return;
+    bar(); requestAnimationFrame(bar);                                  // once more when the header has its final height
     box.querySelectorAll('[data-more]').forEach((el) => {
       const open = el.dataset.more === tab, button = $('button', el); button.setAttribute('aria-expanded', open); button.textContent = t(open ? 'now.more.close' : `now.more.${el.dataset.more}`);
       el.lastElementChild.innerHTML = open ? `<div class="sheet">${hasT(`now.more.${tab}.x`) ? `<p class="q-line">${esc(t(`now.more.${tab}.x`))}</p>` : ''}${body}${stats(shown || S.result, tab)}</div>` : '';
       const table = open && $('.table-scroll, .ads-grid', el);
-      if (table && $('table.ads', table)) table.style.cssText = [5, 7].map((n) => `--l${n}: ${JSON.stringify($(`th:nth-child(${n})`, table).firstChild.textContent.replace(/^./, (x) => x.toLowerCase()))}`).join(';');                // on a phone the two figures say their name
+      if (table && $('table.ads', table)) table.dataset.by = S.sort, table.style.cssText = [4, 5, 7, 8].map((n) => `--l${n}: ${JSON.stringify($(`th:nth-child(${n})`, table).firstChild.textContent.replace(/^./, (x) => x.toLowerCase()))}`).join(';');                // on a phone the two figures say their name
       if (table && $('tbody', table) && $('tbody', table).childElementCount > 10 || table && table.matches('.ads-grid') && table.childElementCount > 10) { if (S.rowsOf === shown) table.classList.add('all'); else table.insertAdjacentHTML('afterend', `<button type="button" class="btn quiet q-rows">${esc(t('now.more.rows'))}</button>`); }
     });
     $('[data-do]', box).innerHTML = plan;

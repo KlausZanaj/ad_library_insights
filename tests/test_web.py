@@ -798,7 +798,7 @@ def test_page_table_shows_reach_when_only_a_later_ad_of_the_concept_was_read(sit
     row = page.locator("table.ads tbody tr").filter(has_text=f"{123456:,}").first
     cells = row.locator("td.r")
     texts = cells.all_inner_texts()
-    assert any(x.startswith("123,456") and "2 of 3 ads read" in x for x in texts) and "789" in texts
+    assert any(x.startswith("123,456") and "ads read: 2 of 3" in x for x in texts) and "789" in texts
     assert "2 ads read out of 3" in (cells.filter(has_text="123,456").first.get_attribute("title") or "")
 
 
@@ -1397,7 +1397,7 @@ def test_page_durata_section_renders_states_svg_and_runs_endpoint(site, page_of)
             page.click(".topbar #theme button")
         _part(page, "durata")
         sec = page.inner_text(".durata-sec")
-        assert expected_word in sec and expected_small in sec and "101" in sec and "202" in sec
+        assert expected_word in sec and expected_small in sec and page.locator(".durata-examples > span").count() == 2
         assert _count(page, ".durata-chart svg path") >= 1
         assert _count(page, ".durata-chart svg polygon") == 1
 
@@ -2988,7 +2988,7 @@ def test_questions_closing_a_long_table_brings_back_its_button(site, page_of):
     page.set_viewport_size({"width": 390, "height": 844})                                         # on a phone: the name, the days, the people
     page.click("[data-q-more=ads]")
     row = page.locator("#ads-tbody tr").first
-    assert [row.locator("td").nth(i).is_visible() for i in range(8)] == [False, True, False, False, True, False, True, False]
+    assert [row.locator("td").nth(i).is_visible() for i in range(8)] == [False, True, False, True, True, False, True, False]
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
 
 
@@ -3079,7 +3079,7 @@ def test_questions_between_phone_and_desktop_the_close_button_and_the_people_sta
             page.click("[data-q-more=ads]")
         page.evaluate("document.querySelector('#ads-tbody tr:nth-child(9)').scrollIntoView()")
         header, button = page.locator(".topbar").bounding_box(), page.locator("[data-q-more=ads]").bounding_box()
-        assert button["y"] >= header["y"] + header["height"]
+        assert 0 <= button["y"] - header["y"] - header["height"] < 20
         people = page.locator("#ads-tbody tr").first.locator("td").nth(6).bounding_box()
         assert people and people["x"] + people["width"] <= width
 
@@ -3105,3 +3105,35 @@ def test_questions_the_header_fits_every_width(site, page_of, lang):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
         if width >= 768 and width <= 1100:
             assert page.locator(".topbar").bounding_box()["height"] < 70, width
+
+
+def test_questions_the_close_button_is_in_sight_on_a_page_never_resized(site, page_of):
+    res = _asked(site)
+    res["ads"] += [{**res["ads"][2], "library_id": f"x{i}", "runs": []} for i in range(30)]
+    page = page_of("it")
+    page.evaluate("document.body.classList.add('stage'); document.documentElement.classList.add('stage')")         # the header of the first screen does not stick
+    page.evaluate("(r) => { document.body.classList.remove('stage'); document.documentElement.classList.remove('stage'); S.mode = r.mode; S.result = r; S.resultMode = r.mode; render(); }", res)
+    page.evaluate("document.documentElement.style.setProperty('--bar', '0px')")                                   # as it was measured on the first screen
+    page.click("[data-q-more=ads]")
+    page.click(".q-rows")
+    page.evaluate("document.querySelector('#ads-tbody tr:nth-child(25)').scrollIntoView()")
+    header, button = page.locator(".topbar").bounding_box(), page.locator("[data-q-more=ads]").bounding_box()
+    assert header["height"] > 40 and header["y"] + header["height"] <= button["y"] < 200
+    page.locator("[data-q-more=ads]").click(timeout=2000)
+
+
+def test_questions_each_row_shows_the_value_it_is_sorted_by(site, page_of):
+    res = _asked(site)
+    for ad, days in zip(res["ads"], (40, 10, 20)):
+        ad["days_running"] = days
+    page = page_of("it", res)
+    page.click("[data-q-more=ads]")
+    page.click(".sortbar [data-value=days]")
+    longs = page.evaluate("[...document.querySelectorAll('#ads-tbody tr')].map((row) => +row.style.getPropertyValue('--long'))")
+    assert longs[:2] == [1, .5] and longs == sorted(longs, reverse=True)                                          # the line is the value
+    page.set_viewport_size({"width": 800, "height": 900})
+    row = page.locator("#ads-tbody tr").first
+    page.click(".sortbar [data-value=score]")
+    assert row.locator("td").nth(3).is_visible() and row.locator("td").nth(2).is_visible()                        # rating and verdict
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert row.locator("td").nth(3).is_visible() and not row.locator("td").nth(2).is_visible()
