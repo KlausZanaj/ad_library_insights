@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from ad_library_insights import briefs, project, prossima, quaderno
+from ad_library_insights import breakeven, briefs, project, prossima, quaderno
 from ad_library_insights.lab import prova
 
 GYM = {"kind": "contact", "product": "Gym", "customer_value": 300, "close_rate_pct": 10, "market": "DE",
@@ -214,6 +214,32 @@ def test_calibration_recovers_the_account():
     assert found["own_data"] and found["mean"] == pytest.approx(0.7, abs=0.06) and found["spread"] == pytest.approx(0.6, abs=0.12)
 
 
+def test_one_test_of_five_ads_does_not_turn_off_a_good_ad():
+    limit = 34.65
+    found = prova.calibrate([(2.5, results) for results in (2, 2, 1, 2, 1)])
+    assert found["mean"] == 0.64 and 0.45 < found["spread"] < 0.51              # five ads that look alike prove little
+    best = prova.read([{"name": "A", "spend": 216.56, "results": 10}, {"name": "B", "spend": 216.56, "results": 3}], limit,
+                      found["mean"], found["spread"], 216.56)["ads"][0]
+    assert best["name"] == "A" and best["verdict"] == "raise" and best["expected"] < limit
+    rng, shape, off, good = random.Random(5), 1 / 0.51 ** 2, 0, 0
+    for _ in range(3000):
+        past = []
+        for _ in range(5):
+            past.append((2.5, _poisson(rng, 2.5 * rng.gammavariate(shape, 1 / shape))))
+        known, sales = prova.calibrate(past), _poisson(rng, 6.25 * rng.gammavariate(shape, 1 / shape))
+        if sales >= 12.5:                                                        # it costs half the limit or less
+            good += 1
+            off += prova.read([{"name": "A", "spend": 625, "results": sales}], 100, known["mean"], known["spread"], 625)["ads"][0]["verdict"] == "stop"
+    assert good > 100 and off == 0
+
+
+def _poisson(rng, mean):
+    n, clock = 0, rng.expovariate(1)
+    while clock < mean:
+        n, clock = n + 1, clock + rng.expovariate(1)
+    return n
+
+
 # --- card, notebook and the whole round ----------------------------------------------
 
 def test_card_asks_only_what_the_kind_needs():
@@ -251,7 +277,8 @@ def test_results_change_the_next_plan(tmp_path):
 
 def test_csv_of_ads_manager_in_italian_without_the_totals_row():
     text = ("Nome dell'inserzione,Risultati,Importo speso (EUR)\nTrainer,5,\"75,00\"\nPrezzo,2,\"75,50\"\n,7,\"150,50\"\n")
-    assert prossima.csv_rows(text) == [{"name": "Trainer", "spend": 75.0, "results": 5.0, "add_to_cart": None},
+    assert prossima.csv_rows(text)[1] == "Risultati"
+    assert prossima.csv_rows(text)[0] == [{"name": "Trainer", "spend": 75.0, "results": 5.0, "add_to_cart": None},
                                        {"name": "Prezzo", "spend": 75.5, "results": 2.0, "add_to_cart": None}]
 
 
@@ -269,6 +296,25 @@ def test_a_file_with_other_campaigns_does_not_close_the_test(tmp_path):
     every = head + "".join(f"{name},3,48\n{name},3,47\n" for name in names[:test["ads"]]) + other     # two ad sets for each ad
     done = prossima.finish(test["id"], csv=every, home=tmp_path)
     assert done["over"] and [row["spend"] for row in done["ads"]] == [95.0] * test["ads"] and "Brand" not in str(done["ads"])
+
+
+def test_the_results_come_from_a_column_that_counts_them(tmp_path):
+    def read(head, row, kind):
+        path = tmp_path / "x.csv"
+        path.write_text(f"Ad name,Amount spent (EUR),{head}\nA,90,{row}\n", encoding="utf-8")
+        rows, column = breakeven.read_ads_csv(path, kind)
+        return rows[0]["purchases"], column
+    assert read("Purchases,Results", ",7", "contact") == (7, "Results")
+    assert read("Cost per result,Results,Lead", "12,,7", "contact") == (7, "Lead")
+    assert read("Purchases conversion value,Purchases", "269.7,3", "sale") == (3, "Purchases")
+    assert read("Results,Purchases", "400,3", "sale") == (3, "Purchases")
+    for head, row in (("Purchases conversion value", "269.7"), ("Purchase ROAS,Cost per purchase", "3,30"), ("Clicks", "9"),
+                      ("Results,Result indicator", "400,actions:link_click")):
+        with pytest.raises(breakeven.MissingColumn):
+            read(head, row, "sale")
+    test = prossima.start(GYM, [{"name": "Idea 1"}], home=tmp_path)["test"]
+    refused = prossima.finish(test["id"], csv="Ad name,Amount spent (EUR),Form\nIdea 1,95,7\n", home=tmp_path)
+    assert refused == {"ok": False, "error": "column", "columns": ["Ad name", "Amount spent (EUR)", "Form"]}
 
 
 def test_a_spend_without_results_is_not_zero_results(tmp_path):

@@ -30,7 +30,7 @@ if args[:2] == ["mcp", "list"]:
     if mode == "list_fail":
         sys.exit(1)
     if mode == "list_slow":
-        time.sleep(1.5)
+        time.sleep(5)
     print("Checking MCP server health...")
     for name in servers:
         print(name + ": some command - Connected")
@@ -74,7 +74,7 @@ def fake(tmp_path, monkeypatch):
         (source / skill / "references" / "note.md").write_text(f"notes of {skill}\n", encoding="utf-8")
     settings = link.Settings(skills_source=source, skills_target=tmp_path / "user-skills",
                              python=str(tmp_path / "a folder with spaces" / "python.exe"),
-                             mcp_timeout=0.4)
+                             mcp_timeout=2.0)
 
     def calls():
         return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []

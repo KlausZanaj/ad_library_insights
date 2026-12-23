@@ -542,7 +542,8 @@ def read_test(test_id: str = "", ads: list[dict] | None = None, csv_path: str = 
 
     A CSV may hold other campaigns. When its names do not cover the planned ads, nothing is read: the
     answer is error "choose" with the rows; call again with ads set to the rows that belong to the test.
-    A row with a spend and no results counts as missing: send 0 when there were none.
+    A row with a spend and no results counts as missing: send 0 when there were none. The answer says
+    in test.column where the results of a file come from; with error "column" the file has none.
 
     Args:
         ads: rows like {"name": str, "spend": number, "results": number, "add_to_cart": number}.
@@ -849,7 +850,8 @@ async def app_studio_action(action: str, payload: dict | None = None) -> dict:
         if action == "add_test":
             return prossima.start(data.get("card") or {}, data.get("ads") or [], str(data.get("name") or ""))
         if action == "test_results":
-            return prossima.finish(str(data.get("id") or ""), data.get("rows") or [], str(data.get("csv") or ""))
+            return prossima.finish(str(data.get("id") or ""), data.get("rows") or [], str(data.get("csv") or ""),
+                                   column=str(data.get("column") or ""))
         if action == "changes":
             key = str(data.get("key") or "")
             found = history.History().changes(key)

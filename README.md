@@ -13,7 +13,7 @@ Free and open source. It runs on your computer and needs no API key.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/opening-dark.gif">
-  <img src="docs/images/opening-light.gif" width="900" alt="First the answer for one company: it makes an offer less often than the others, in 26% of its texts against 68% and 76%. Then the opening screen: a search field for a company name, with drawings made of dots below it.">
+  <img src="docs/images/opening-light.gif" width="900" alt="The answer for one company: it makes an offer less often than the others, in 26% of its texts against 68% and 76%. Then how to get there: the opening screen, with drawings made of dots, where the company name is typed into the search field.">
 </picture>
 
 [Install](#install) · [Three questions](#three-questions) · [How it decides](#how-it-decides) · [Meta and Google](#meta-and-google) · [AI assistants](#use-it-with-an-ai-assistant) · [Limits](#what-it-cannot-tell-you)
@@ -24,11 +24,13 @@ The Meta Ad Library shows every ad a company is running in one long list: the sa
 
 ## Install
 
-1. Install [Python 3.13](https://www.python.org/downloads/release/python-31317/): the installers for Windows and macOS are at the bottom of that page. The app is tested with 3.13 on Windows; 3.10 is the oldest that works. In the Windows installer tick **Add python.exe to PATH**.
+1. Install [Python 3.13](https://www.python.org/downloads/release/python-31317/): at the bottom of that page choose **Windows installer (64-bit)** or **macOS installer**. Ignore the link to the newer 3.13.18, which has no installer. On Windows tick **Add python.exe to PATH** while installing. The app is tested with 3.13 on Windows; 3.10 is the oldest that works.
 2. [Download the ZIP](https://github.com/KlausZanaj/ad_library_insights/archive/refs/heads/main.zip) and extract it.
 3. Open the folder and double-click **`avvia.bat`** on Windows or **`start.command`** on macOS.
 
 The first start installs what is missing and takes a few minutes. The app opens in your browser, under the name Ad Library Studio. Windows may ask you to confirm a file that comes from the internet. If macOS blocks it, allow it in System Settings, under Privacy & Security.
+
+Keep the terminal window open while you use the app: closing it stops the app. To open it again, double-click the same file.
 
 <details>
 <summary>Install by hand, or on Linux</summary>
@@ -74,10 +76,10 @@ A discount means little if every competitor offers one. Choose up to four compet
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-2-dark.png">
-  <img src="docs/images/level-2-light.png" alt="Comparison with two competitors. The company makes an offer in 26% of its texts, 37 of 140, the competitors in 68% and 76%. It uses pictures to swipe in 37%, the competitors in 0% and 5%. It uses video less than one competitor, with no clear difference from the other. Nobody quotes reviews or gives a guarantee.">
+  <img src="docs/images/level-2-light.png" alt="Comparison of Brand A with two competitors. Brand A makes an offer in 26% of its texts, 37 of 140, the competitors in 68% and 76%. It uses pictures to swipe in 37%, the competitors in 0% and 5%. It uses video less than one competitor, with no clear difference from the other. Nobody quotes reviews or gives a guarantee.">
 </picture>
 
-About two thirds of the ads of Competitor A had been read, and the app says so below the table.
+For Brand B, 497 ads were read. With their copies they cover about two thirds of its 1,941 ads, and the app says so below the table.
 
 ### 3. What should I test?
 
@@ -103,7 +105,7 @@ Every figure is computed by Python code you can read. No AI model counts, ranks 
 | When do I turn an ad off? | After 2.5 times the most a result may cost, with no result | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 | Does the best ad deserve more money? | Only if its expected cost is below the most a result may cost. With few results the estimate stays close to the average ad, so a lucky start does not pass for a winner | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 
-When advice rests on a study, the app names it, says what was measured and where it does not apply. An example: the app assumes ads differ from each other by about half of their average, a spread measured on [617 ads in 146 experiments](https://alexandercoppock.com/hewitt_etal_2024.pdf). Those were political ads in the United States, and the app says so. After five ads and eight results of your own, it uses your figures.
+When advice rests on a study, the app names it, says what was measured and where it does not apply. An example: the app assumes ads differ from each other by about half of their average, a spread measured on [617 ads in 146 experiments](https://alexandercoppock.com/hewitt_etal_2024.pdf). Those were political ads in the United States, and the app says so. After five ads and eight results of your own, it takes the average from your ads and moves the spread towards yours little by little.
 
 All formulas, thresholds and studies are in [docs/methods.md](docs/methods.md).
 
@@ -136,7 +138,7 @@ Setup by hand or from a terminal: [docs/connect.md](docs/connect.md). All tools 
 - **Spend and sales.** For commercial ads Meta publishes neither. An ad that has run for months is a clue that it pays, not proof.
 - **Reach and audience of every ad.** They are read for the 10, 20 or 50 most shown ideas. The rest has an estimated place and no audience.
 - **Reach outside the EU and the UK.** Meta does not publish it for commercial ads. There the ranking uses the order of Meta's list and says so.
-- **Offers and prices without mistakes.** The app recognises them by their wording and sometimes gets one wrong: the offer rule was right on 133 of 149 real ads picked at random, the price rule on 189 of 200 invented sentences. [How this was checked](docs/methods.md#level-2-differences).
+- **Offers and prices without mistakes.** The app recognises them by their wording and sometimes gets one wrong: the offer rule was right on 133 of 149 real ads picked at random from saved searches, the price rule on 189 of 200 invented sentences. [How this was checked](docs/methods.md#level-2-differences).
 - **Why a difference exists.** The app says what a company does more often than others. Whether it works for you takes a test.
 - **Very large advertisers in full.** When a list is read only in part, the results say how much was read.
 - **Anything, for a while, if Meta changes the page.** The app opens the public page in an automated browser and reads it. When it cannot, it reports an error, never "0 ads".

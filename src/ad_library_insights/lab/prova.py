@@ -35,6 +35,7 @@ DRAWS = 6000
 RAISE_AT, DROP_AT = 0.8, 0.1
 LEVEL = 1.02                   # two ads whose expected costs are this close are level
 MIN_PAST_ADS, MIN_PAST_RESULTS = 5, 8
+PRIOR_ADS = 30                 # how many ads the general spread weighs: a few of the user's cannot tell it
 
 
 def _positive(value, name: str) -> float:
@@ -261,7 +262,9 @@ def calibrate(units: list[tuple[float, float]]) -> dict:
     """Average yield and spread of the user's own ads, from ``(spend / max cost, results)`` pairs.
 
     Method of moments for Poisson counts with unequal exposure. Below five ads or eight results
-    the general assumptions stay.
+    the general assumptions stay. The average is taken from the user's ads at once; the spread moves
+    from the general one little by little, because five ads often look alike by chance, and a spread
+    too small would make the results of a new ad count for almost nothing.
     """
     used = [(float(t), float(v)) for t, v in units if t and t > 0]
     results = sum(v for _, v in used)
@@ -273,5 +276,6 @@ def calibrate(units: list[tuple[float, float]]) -> dict:
     scatter = sum(t * (v / t - mean) ** 2 for t, v in used)
     room = total - sum(t * t for t, _ in used) / total
     variance = max(0.0, (scatter - (len(used) - 1) * mean) / room) if room > 0 else 0.0
-    return {**base, "mean": round(min(max(mean, 0.2), 3.0), 2),
-            "spread": round(min(max(math.sqrt(variance) / mean, 0.2), 1.5), 2), "own_data": True}
+    own = len(used) - 1
+    spread = math.sqrt((PRIOR_ADS * SPREAD ** 2 + own * variance / mean ** 2) / (PRIOR_ADS + own))
+    return {**base, "mean": round(min(max(mean, 0.2), 3.0), 2), "spread": round(min(max(spread, 0.2), 1.5), 2), "own_data": True}

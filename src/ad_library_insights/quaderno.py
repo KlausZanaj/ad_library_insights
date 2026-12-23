@@ -57,7 +57,8 @@ def add(plan: dict, ads: list[dict] | None = None, name: str = "", kind: str = "
     return item
 
 
-def record(test_id: str, rows: list[dict], directory: Path | None = None, today: date | None = None) -> dict:
+def record(test_id: str, rows: list[dict], directory: Path | None = None, today: date | None = None,
+           column: str = "") -> dict:
     """Store the results of a test and return their reading."""
     tests = load(directory)
     test = next((t for t in tests if t["id"] == test_id), None)
@@ -78,7 +79,7 @@ def record(test_id: str, rows: list[dict], directory: Path | None = None, today:
     test["missing"] = missing
     test["results"] = [{key: row[key] for key in ("name", "spend", "results", "add_to_cart", "verdict", "beats", "best", "expected")}
                        for row in found["ads"]]
-    test["over"] = found["over"]
+    test["over"], test["column"] = found["over"], str(column)[:_TEXT]
     test["read_on"] = (today or date.today()).isoformat()
     _store(tests, directory)
     return {**found, "test": test}

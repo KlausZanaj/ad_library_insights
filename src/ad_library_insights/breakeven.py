@@ -26,6 +26,12 @@ COLUMN_ALIASES = {
     "purchases": ("purchases", "acquisti", "website purchases", "orders", "ordini", "results", "risultati",
                   "leads", "contatti"),
 }
+RESULT_ALIASES = {
+    "sale": ("purchases", "acquisti", "website purchases", "orders", "ordini", "subscriptions", "abbonamenti", "results", "risultati"),
+    "contact": ("results", "risultati", "lead", "contatti", "website leads", "on-facebook leads", "messaging conversations", "conversazioni"),
+}
+_NOT_A_COUNT = re.compile(r"\b(?:per|value|valore|roas|rate|tasso|ritorno|return)\b", re.I)
+_NOT_A_RESULT = re.compile(r"click|view|visualizz|reach|copertura|impression|engagement|interazion|thruplay", re.I)
 
 
 def breakeven_cpa(price: float, product_cost: float = 0.0, shipping_cost: float = 0.0,
@@ -91,22 +97,49 @@ def _number(value: str) -> float:
 
 
 def load_ads_csv(path: str | Path) -> list[dict]:
-    """Read an Ads Manager CSV export, matching columns by the aliases above."""
+    """Rows of an Ads Manager CSV export: name, spend, adds to cart and results."""
+    return read_ads_csv(path)[0]
+
+
+class MissingColumn(ValueError):
+    """The file has no column of results that can be counted. ``columns`` are those it has."""
+
+    def __init__(self, columns: list[str]):
+        super().__init__(f"no column with the results found in {columns}")
+        self.columns = columns
+
+
+def read_ads_csv(path: str | Path, result: str = "") -> tuple[list[dict], str]:
+    """The rows and the name of the column the results come from.
+
+    ``result`` is "sale", "contact" or empty for any. A column of values, costs or rates is never
+    a number of results, nor is "Results" when the file says that they are clicks or views.
+    """
     with open(path, newline="", encoding="utf-8-sig") as handle:
         sample = handle.read(4096)
         handle.seek(0)
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t") if sample.strip() else csv.excel
         reader = csv.DictReader(handle, dialect=dialect)
-        headers = reader.fieldnames or []
-        mapping = {}
-        for field, aliases in COLUMN_ALIASES.items():
-            mapping[field] = next((h for alias in aliases for h in headers
-                                   if h.strip().casefold().startswith(alias)), None)
-        if not mapping["spend"]:
-            raise ValueError(f"no spend column found in {headers}")
-        return [{
-            "name": row.get(mapping["name"], "") if mapping["name"] else "",
-            "spend": _number(row.get(mapping["spend"], "")),
-            "add_to_cart": _number(row.get(mapping["add_to_cart"], "")) if mapping["add_to_cart"] else 0.0,
-            "purchases": _number(row.get(mapping["purchases"], "")) if mapping["purchases"] else 0.0,
-        } for row in reader]
+        headers, rows = [h for h in reader.fieldnames or [] if h], list(reader)
+
+    def columns(aliases) -> list[str]:
+        return [h for alias in aliases for h in headers
+                if h.strip().casefold().startswith(alias) and not _NOT_A_COUNT.search(h)]
+    name, spend, cart = (next(iter(columns(COLUMN_ALIASES[field])), None) for field in ("name", "spend", "add_to_cart"))
+    if not spend:
+        raise ValueError(f"no spend column found in {headers}")
+    found = columns(RESULT_ALIASES.get(result, COLUMN_ALIASES["purchases"]))
+    kinds = [h for h in headers if h.strip().casefold().startswith(("result indicator", "result type", "indicatore de", "tipo di risultat"))]
+    if any(_NOT_A_RESULT.search(row.get(h) or "") for h in kinds for row in rows):
+        found = [h for h in found if not h.strip().casefold().startswith(("results", "risultati"))]
+    if not found:
+        raise MissingColumn(headers)
+    column = found[0]
+    if result == "contact":                # "Results" is empty when the campaign had another goal
+        column = next((h for h in found if any(_number(row.get(h) or "") for row in rows)), column)
+    return [{
+        "name": (row.get(name) or "") if name else "",
+        "spend": _number(row.get(spend) or ""),
+        "add_to_cart": _number(row.get(cart) or "") if cart else 0.0,
+        "purchases": _number(row.get(column) or ""),
+    } for row in rows], column

@@ -1183,6 +1183,9 @@ body.mcp-host .page { padding-bottom: 40px; }
 .tp-enter td:first-child { width: 44%; }
 .tp-enter input[type="text"] { width: 100%; }
 .tp-enter .ai-actions { gap: 20px; }
+.tp-enter h4 { margin-top: 22px; }
+.df-picks ~ .ai-actions { margin-top: 20px; }
+.df-picks + .muted { margin-top: 12px; }
 .tp-file { position: relative; cursor: pointer; }
 .tp-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .tp-file:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
