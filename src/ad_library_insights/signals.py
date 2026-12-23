@@ -21,6 +21,7 @@ from importlib import resources
 from . import copy_analysis, rating, records
 
 LIBRARY_COUNTS_TO = 50_000
+FOREIGN_WORDS = 0.1                  # more words than this with letters of another language, and the language is another
 AGE_FLOOR, AGE_CEILING = 18, 65      # the age range Meta's targeting spans
 _WORD = re.compile(r"[^\W\d_]+")
 _ADDRESS = re.compile(r"https?://\S+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b(?:/\S*)?", re.I)
@@ -48,9 +49,10 @@ _ACCENTS = {"en": "éèêïç", "it": "àèéìíòóùú", "es": "áéíóúü�
 
 
 def _foreign(text: str, code: str) -> bool:
-    letters = [ch for ch in text.casefold() if ch.isalpha()]
-    odd = sum(ch > "z" and ch not in _ACCENTS[code] for ch in letters)
-    return odd >= 3 and odd > 0.015 * len(letters)
+    """Letters of another language in many of the common words; names and a borrowed word are not enough."""
+    words = _WORD.findall(text)
+    odd = [sum(ch > "z" and ch.isalpha() and ch not in _ACCENTS[code] for ch in word) for word in words if word.islower()]
+    return sum(odd) >= 3 and sum(map(bool, odd)) > FOREIGN_WORDS * len(words)
 
 
 def detect_language(text: str) -> str | None:

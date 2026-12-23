@@ -758,3 +758,11 @@ def test_a_product_name_kept_by_the_translation_does_not_part_it():
         ad("en", body="Compiano – our suede jacket with details finished by hand", video_url="https://v/a.mp4"),
         ad("it", body="Compiano – la nostra giacca in camoscio con dettagli rifiniti a mano", video_url="https://v/a.mp4")], AS_OF)
     assert len(ranked) == 1 and ranked[0]["texts"] == 2
+
+
+def test_a_common_word_before_the_dash_or_at_the_start_is_not_a_product_that_parts_translations():
+    def pair(first, second, name="Northwind"):
+        video = {"video_url": "https://v/a.mp4"}
+        return len(rating.group_concepts([ad("a", body=first, advertiser=name, **video), ad("b", body=second, advertiser=name, **video)], AS_OF))
+    assert pair("Novità – la scrivania che si alza da sola con un tocco", "New – the desk that rises by itself with one touch") == 1
+    assert pair("Halo is back and it is ready for your home", "Torna la Halo ed è pronta per la tua casa") == 1

@@ -31,12 +31,15 @@ const Questions = (() => {
     if (!w.byPeople) return t(n === 1 ? 'now.w.used.one' : 'now.w.used', { share: share(n) });
     return t(n === 1 ? 'now.w.reach.one' : 'now.w.reach', { share: share(n) });
   }
+  function adsRead(w) {
+    if (!w.byPeople) return '';
+    const opened = w.rows.reduce((sum, { ad }) => sum + (ad.reach_cards_read || 1), 0), own = w.rows.reduce((sum, { ad }) => sum + Math.max((ad.runs || []).length, ad.reach_cards_read || 1), 0);
+    return opened < own ? ` ${t('now.w.opened', { read: num(opened), all: num(own) })}` : '';
+  }
   function adsLine(r, w) {
     const f = (r.struttura || {}).copy_families, more_ = w.rows.length > 1 && f && f.measurable && tongues(f, r) > 1 ? ` ${t('now.w.tongues')}` : '';
     if (!w.rows.length) return '';
-    if (!w.byPeople) return t('now.w.unread') + more_;
-    const opened = w.rows.reduce((sum, { ad }) => sum + (ad.reach_cards_read || 1), 0), own = w.rows.reduce((sum, { ad }) => sum + Math.max((ad.runs || []).length, ad.reach_cards_read || 1), 0);
-    return `${t(w.rows.length === w.all ? 'now.w.whole' : 'now.w.read', { read: num(w.rows.length), all: num(w.all) })} ${opened < own ? t('now.w.opened', { read: num(opened), all: num(own) }) : ''}${more_}`;
+    return t(!w.byPeople ? 'now.w.unread' : w.rows.length === w.all ? 'now.w.whole' : 'now.w.read', { read: num(w.rows.length), all: num(w.all) }) + more_;
   }
   const lasting = (a) => (a && a.outcome === 'ok' ? a.ads.filter((x) => x.days_shown).sort((x, y) => y.days_shown - x.days_shown) : []);
   function adsGoogle(r) {
@@ -57,7 +60,7 @@ const Questions = (() => {
       ${w.rows.length ? `<div class="q-map" data-map>${w.rows.slice(0, count_).map(({ ad, n }) => `<button type="button" data-action="open-ad" data-value="${esc(ad.library_id)}" aria-label="${esc(`${text(ad)}. ${w.byPeople ? t('now.w.people', { n: num(n) }) : count(n, 'n.ads')}`)}">${ad.thumbnail ? mediaImg(ad.thumbnail, '') : `<em>${esc(text(ad))}</em>`}<b>${esc(w.byPeople ? people(n) + (ad.reach_cards_read < (ad.runs || []).length ? '+' : '') : count(n, 'n.ads'))}</b></button>`).join('')}</div>
       <p class="q-said" id="q-said">${esc(t(w.byPeople ? 'now.w.key' : 'now.w.key.ads'))}${w.rows.length > count_ ? esc(t('now.w.rest', { shown: num(count_), n: num(w.rows.length - count_) })) : ''}</p>` : ''}
       <div class="q-google" data-google="list">${googleBars(r)}</div>
-      <details class="now-how"><summary>${esc(t('now.w.how'))}</summary><p>${esc(t(w.byPeople ? 'now.w.how.reach' : 'now.w.how.ads'))}</p><p>${esc(t('now.w.how.google'))}</p></details>
+      <details class="now-how"><summary>${esc(t('now.w.how'))}</summary><p>${esc(t('now.w.message') + adsRead(w))}</p><p>${esc(t(w.byPeople ? 'now.w.how.reach' : 'now.w.how.ads'))}</p><p>${esc(t('now.w.how.google'))}</p></details>
       ${more('ads')}
     </section>`;
   }
@@ -132,7 +135,10 @@ const Questions = (() => {
   }
 
   /* The dots grow until the tallest column fills the drawing. */
+  /* The close button stays below the header, whatever the header's height. */
+  const bar = () => { const top = $('.topbar'); if (top) document.documentElement.style.setProperty('--bar', `${getComputedStyle(top).position === 'sticky' ? top.offsetHeight : 0}px`); };
   function crowdSize() {
+    bar();
     const box = $('.q-crowd'); if (!box) return;
     const cell = $('div', box), gap_ = innerWidth <= 640 ? 3 : 5, wide = (cell.clientWidth - 8) / 2, high = cell.clientHeight - 14;
     const most = Math.max(...[...box.querySelectorAll('span')].map((side) => side.childElementCount)); let best = 0, cols = 1;
@@ -234,23 +240,25 @@ const Questions = (() => {
   /* The first ad to look at, whether it still runs, and what its place does not prove. */
   function first(r) {
     const w = weigh(r), top = w.rows[0], line = top && text(top.ad).trim();
-    return top && line !== t('t.notext') && (w.byPeople || top.n > 1) ? { ad: top.ad, byPeople: w.byPeople, line: line.length > 70 ? `${line.slice(0, 70).replace(/[\s,.;:–-]+\S*$/, '')}…` : line } : null;
+    return top && line !== t('t.notext') && (w.byPeople || top.n > 1) ? { ad: top.ad, byPeople: w.byPeople, tied: !w.byPeople && w.rows[1] && w.rows[1].n === top.n, line: line.length > 70 ? `${line.slice(0, 70).replace(/[\s,.;:–-]+\S*$/, '')}…` : line } : null;
   }
   function doHtml(r) {
     const x = first(r); if (!x) return `<h2 class="q-a" id="q-do-a"><span>${esc(t('now.do'))}</span></h2>`;
-    const state = x.ad.status === 'active' ? t('now.do.on') : x.ad.ended ? t('now.do.over', { date: day(x.ad.ended) }) : '';
-    return `<h2 class="q-a" id="q-do-a"><span>${esc(t(x.byPeople ? 'now.do.reach' : 'now.do.used', { text: x.line }))}</span></h2>
-      <p class="q-line">${esc(`${state} ${t(x.byPeople ? 'now.do.why' : 'now.do.why.used')}`)} <button type="button" class="linklike" data-action="open-ad" data-value="${esc(x.ad.library_id)}">${esc(t('now.do.open'))}</button></p>
+    const f = (r.struttura || {}).copy_families, own = (x.ad.languages || []).length === 1 && x.ad.languages[0], day_ = (r.fetched_at || '').slice(0, 10);
+    const language = own && own !== S.lang && f && f.measurable && tongues(f, r) > 1 ? ` ${t('now.do.in', { language: new Intl.DisplayNames(S.lang, { type: 'language' }).of(own) })}` : '';
+    const state = x.ad.status === 'active' ? (day_ && day_ < new Date().toISOString().slice(0, 10) ? t('now.do.was', { date: day(day_) }) : t('now.do.on')) : x.ad.ended ? t('now.do.over', { date: day(x.ad.ended) }) : '';
+    return `<h2 class="q-a" id="q-do-a"><span>${esc(t(x.byPeople ? 'now.do.reach' : x.tied ? 'now.do.tied' : 'now.do.used', { text: x.line }))}</span></h2>
+      <p class="q-line">${esc(`${state} ${t(x.byPeople ? 'now.do.why' : 'now.do.why.used')}${language}`)} <button type="button" class="linklike" data-action="open-ad" data-value="${esc(x.ad.library_id)}">${esc(t('now.do.open'))}</button></p>
       <p class="q-line">${esc(t('now.do'))}</p>`;
   }
   /* The figures behind the words, for those who know them. */
   function stats(r, tab) {
     const out = [], put = (name, value) => { if (value != null) out.push(`${name} ${value.toLocaleString(S.lang, { maximumSignificantDigits: 3 })}`); };
-    const says = { structure: ['conc', 'ncd'], seismo: ['stalta', 'cusum'] }[tab] || [];
+    const c_ = (r.struttura || {}).reach_concentration || {}, says = { structure: [c_.hhi != null && 'conc', ((r.struttura || {}).copy_families || {}).median_pairwise_ncd != null && 'ncd'], seismo: ['stalta', 'cusum'] }[tab] || [];
     if (tab === 'structure') { const s = r.struttura || {}, c = s.reach_concentration || {}, f = s.copy_families || {}; put('HHI', c.hhi); put('N eff.', c.effective_n); put('Gini', c.gini); put('NCD', f.median_pairwise_ncd); }
     if (tab === 'durata') { const w = (r.durata || {}).weibull || {}; put('Weibull k', w.shape_k); put('Weibull λ', w.scale_days); }
     if (tab === 'seismo') { const m = r.ritmo || {}, p = (m.cusum || {}).primary || {}; put('p', (m.sta_lta || {}).p_value); put('CUSUM', p.cusum_peak); put('h', p.threshold); }
-    return out.length ? `<details class="now-how"><summary>${esc(t('now.more.stats'))}</summary><p>${esc(out.join(' · '))}</p>${says.map((k) => `<p><b>${esc(t(`help.${k}.title`))}.</b> ${esc(t(`help.${k}.body`))}</p>`).join('')}</details>` : '';
+    return out.length ? `<details class="now-how"><summary>${esc(t('now.more.stats'))}</summary><p>${esc(out.join(' · '))}</p>${tab === 'durata' ? `<p>${esc(t('now.more.stats.life'))}</p>` : ''}${says.filter(Boolean).map((k) => `<p><b>${esc(t(`help.${k}.title`))}.</b> ${esc(t(`help.${k}.body`))}</p>`).join('')}</details>` : '';
   }
   const how = (...keys) => `<details class="now-how"><summary>${esc(t('now.w.how'))}</summary>${keys.map((k) => `<p>${esc(t(k))}</p>`).join('')}</details>`;
   const part = (id, body, after) => `<section class="q" id="q-${id}" aria-labelledby="q-${id}-a"><p class="now-q">${esc(t(`now.ask.${id}`))}</p>${body}${after}</section>`;

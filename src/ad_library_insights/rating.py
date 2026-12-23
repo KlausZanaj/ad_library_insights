@@ -100,7 +100,7 @@ def _are_translations(first: dict, second: dict, common: frozenset | set = froze
     known = bool(first["language"] and second["language"])
     if (known and first["language"] == second["language"]) or _share_words(first, second):
         return False
-    if first.get("names", ()) != second.get("names", ()):
+    if _name_different_products(first, second):
         return False
     shorter, longer = sorted((first["words"], second["words"]))
     if first["skeleton"] != second["skeleton"] or shorter < TRANSLATION_LENGTH * longer:
@@ -114,30 +114,36 @@ def _are_translations(first: dict, second: dict, common: frozenset | set = froze
 def _name_products(groups: list[dict], advertiser: str) -> None:
     """Write in each text group the products it names; a translation keeps them.
 
-    A product name is a capitalised word that follows the advertiser's name in two
-    languages, or stands alone before the first dash ("Compiano - our suede jacket")
-    and is never written in lower case.
+    A product name is a capitalised word that, in at least two languages, follows the
+    advertiser's name or stands alone before the first dash ("Compiano - our suede
+    jacket"). A page often adds something to the brand, so only its first word is looked for.
     """
     bodies = [group["members"][0].get("body") or "" for group in groups]
-    plain = {word for body in bodies for word in _WORDS.findall(body) if word.islower()}
-    after = re.compile("(?i:" + re.escape(advertiser) + r")((?:[ \u00a0]+[^\W\d_a-z]\w{2,}){1,2})") if advertiser else None
-    seen: dict[str, set] = defaultdict(set)
-    known = set()
+    brand = next(iter(_WORDS.findall(advertiser)), "")
+    after = re.compile("(?i:" + re.escape(brand) + r")((?:[ \u00a0]+[^\W\d_a-z]\w{2,}){1,2})") if brand else None
+    follows: dict[str, set] = defaultdict(set)
+    opens: dict[str, set] = defaultdict(set)
     for group, body in zip(groups, bodies):
         for run in after.findall(body) if after else ():
             for word in run.split():
                 if word[0].isupper():
-                    seen[word.casefold()].add(group["language"])
+                    follows[word.casefold()].add(group["language"])
         opening = _OPENING_NAME.match(body)
         if opening:
-            known.add(opening[1].casefold())
-    known -= plain
-    known |= {word for word, languages in seen.items() if len(languages - {None}) >= 2}
+            opens[opening[1].casefold()].add(group["language"])            # not recognised counts as one more language
+    names = {word for word, languages in follows.items() if len(languages - {None}) >= 2}
+    names |= {word for word, languages in opens.items() if len(languages) >= 2}
     for group, body in zip(groups, bodies):
         opening = _OPENING_NAME.match(body)
-        # the first word of a sentence is capitalised anyway: it names nothing
+        # the first word of a sentence is capitalised anyway: alone it names nothing
         words = {word.casefold() for word in _INNER_CAPITAL.findall(body)} | ({opening[1].casefold()} if opening else set())
-        group["names"] = frozenset(words & known)
+        group["names"] = frozenset(words & names)
+        group["vocabulary"] = frozenset(word.casefold() for word in _WORDS.findall(body))
+
+
+def _name_different_products(first: dict, second: dict) -> bool:
+    return bool(first.get("names", frozenset()) - second.get("vocabulary", frozenset())
+                or second.get("names", frozenset()) - first.get("vocabulary", frozenset()))
 
 
 def _one_language(first: list[dict], second: list[dict]) -> bool:

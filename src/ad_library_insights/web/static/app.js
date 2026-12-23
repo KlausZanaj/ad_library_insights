@@ -57,7 +57,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function t(key, vars) {
   let text = (T[S.lang] && T[S.lang][key]) ?? (T.en && T.en[key]) ?? key;
   for (const name in vars || {}) text = text.replaceAll(`{${name}}`, vars[name]);
-  return vars && S.lang === 'it' ? text.replace(/\b(de|ne|a)?i (?=(8[\d.]*|11(\.\d{3})?)\b)/g, '$1gli ') : text;      // gli 8, degli 82, gli 11
+  if (!vars || S.lang !== 'it') return text;                                  // gli 8, degli 82, l'8%, all'84%
+  return text.replace(/\b(de|ne|a|da|su|)(il?|l) (?=(8[\d.]*|11(\.\d{3})?)\b)/g, (all, pre, art) => (art === 'i' ? `${pre}gli ` : pre && art === 'l' ? `${pre}ll'` : !pre && art === 'il' ? "l'" : all));
 }
 const hasT = (key) => Boolean((T[S.lang] && T[S.lang][key]) ?? (T.en && T.en[key]));
 const num = (value) => (value == null ? '—' : new Intl.NumberFormat(S.lang, { useGrouping: 'always' }).format(value));
@@ -1552,7 +1553,7 @@ function durataSection(r) {
       : t('dur.summary.open', { total: num(d.concepts_in_window), window: num(d.window_days || activeWin), active: num(d.active_in_window), ended: num(d.ended_in_window), share });
     const w = d.weibull;
     const weibullHtml = w
-      ? `<strong>${esc(t(`dur.regime.${w.regime}`))}</strong><small>${esc(t('dur.kpi.weibull.meta', { k: num(w.shape_k), scale: num(w.scale_days) }))}</small>`
+      ? `<strong>${esc(t(`dur.regime.${w.regime}`))}</strong>`
       : `<strong>${esc(t('dur.kpi.weibull.none'))}</strong><small>${esc(t('dur.kpi.weibull.none.sub'))}</small>`;
     const lindyHtml = (d.lindy && d.lindy.length)
       ? `<ul class="durata-lindy">${d.lindy.map((row) => `<li>${esc(t('dur.kpi.lindy.row', { age: num(row.after_days), share: pct(row.still_active_share), risk: num(row.at_risk) }))}</li>`).join('')}</ul>`
@@ -1666,13 +1667,13 @@ function ritWeekInspectorHtml(m, st) {
   let desc = '';
   if (Number(w.concepts || 0) === 0) desc = t('rit.week.desc.zero');
   else if (ratioVal >= 2.5) desc = t('rit.week.desc.spike', { lta: num(st.lta_mean || 0) });
-  else desc = t('rit.week.desc.norm', { lta: num(st.lta_mean || 0) });
+  else desc = t(`rit.week.desc.${ratioVal > 1.25 ? 'more' : ratioVal < .75 ? 'less' : 'norm'}`, { lta: num(st.lta_mean || 0) });
 
   return `<aside class="week-detail-card">
     <div class="sec-eyebrow">${esc(t('rit.week.eyebrow', { idx: idx + 1, tot: weeks.length }))}</div>
-    <h3 style="font-size:1rem;font-weight:660;margin-top:2px">${esc(t('rit.week.title', { date: dateLbl, n: num(w.concepts || 0) }))}</h3>
+    <h3 style="font-size:1rem;font-weight:660;margin-top:2px">${esc(t('rit.week.title', { date: dateLbl, n: count(w.concepts || 0, 'n.concepts') }))}</h3>
     <div style="margin:10px 0">
-      <div class="week-stat"><span class="muted">${esc(t('rit.week.ratio'))}</span><strong class="num">${esc(t('rit.week.ratio.val', { ratio: num(ratioVal) }))}</strong></div>
+      ${w.concepts ? `<div class="week-stat"><span class="muted">${esc(t('rit.week.ratio'))}</span><strong class="num">${esc(t('rit.week.ratio.val', { ratio: num(ratioVal) }))}</strong></div>` : ''}
       <div class="week-stat"><span class="muted">${esc((t('rit.chart.baseline', { n: num(st.lta_mean || 0) }).split(':')[0] || '').trim())}</span><strong class="num">${esc((t('rit.chart.baseline', { n: num(st.lta_mean || 0) }).split(':')[1] || '').trim())}</strong></div>
     </div>
     <p style="font-size:.86rem;color:var(--muted);line-height:1.48">${esc(desc)}</p>
@@ -1709,7 +1710,7 @@ function ritmoSection(r, inNews = false) {
 
     let stHtml;
     if (st.measurable) {
-      const head = st.ratio != null ? t('rit.stalta.ratio', { ratio: num(st.ratio) }) : t('rit.stalta.burst');
+      const head = !st.sta_count ? t('rit.stalta.zero') : st.ratio != null ? t('rit.stalta.ratio', { ratio: num(st.ratio) }) : t('rit.stalta.burst');
       const stateLbl = hasT(`rit.state.${st.state}`) ? t(`rit.state.${st.state}`) : (st.state || '');
       stHtml = `<strong>${esc(head)}</strong>
         <small>${esc(stateLbl)} · ${esc(t('rit.stalta.meta', { sta: num(st.sta_count), lta: num(st.lta_mean), p: num(st.p_value) }))}</small>
@@ -1759,7 +1760,8 @@ function ritmoSection(r, inNews = false) {
       const exIds = [...new Set([...(st.trigger_ai ? (st.recent_ids || []) : []), ...(cu.trigger_ai ? (cu.example_ids || []) : [])])].slice(0, 4);
       alertHtml = `<div class="ritmo-alert">
         <strong>${esc(t('rit.alert.lead'))} ${esc(parts.join(' · '))}</strong>
-        <small>${esc(t('rit.alert.ids', { ids: exIds.join(', ') || '—' }))}</small>
+        <small>${esc(t('rit.alert.ids'))}</small>
+        ${exIds.map((id) => (r.ads || []).find((ad) => ad.library_id === id)).filter(Boolean).map((ad) => `<button type="button" class="linklike" data-action="open-ad" data-value="${esc(ad.library_id)}">${esc(firstLine(ad) || t('t.notext'))}</button>`).join('')}
       </div>`;
     }
 

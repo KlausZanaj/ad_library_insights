@@ -645,7 +645,7 @@ def test_page_says_concepts_and_explains_the_ceiling(site, page_of):
     page = page_of("it", _result(site, deep=deep))
     _part(page, "ads")
     text = page.inner_text("#results")
-    assert ("Letti 18 messaggi su 20: raggiunto il tetto di 40 annunci aperti. Di questi messaggi "
+    assert ("Letti 18 dei 20 messaggi richiesti: raggiunto il tetto di 40 annunci aperti. Di questi messaggi "
             "restano chiusi 7 annunci: la loro copertura è un minimo.") in text
     assert "Stopped at the ceiling" not in page.content()
     page.click("[data-action=search-expand]")
@@ -658,7 +658,7 @@ def test_page_says_concepts_and_explains_the_ceiling(site, page_of):
     page = page_of("en", _result(site, deep={**deep, "left_out": 1}))
     _part(page, "ads")
     text = page.inner_text("#results")
-    assert ("Read 18 messages out of 20: the ceiling of 40 ads opened was reached. 1 more ad of these "
+    assert ("Read 18 of the 20 messages asked for: the ceiling of 40 ads opened was reached. 1 more ad of these "
             "messages was left closed: their reach is a floor.") in text
     page = page_of("it", _result(site, deep={**deep, "capped": False}))
     _part(page, "ads")
@@ -1668,7 +1668,7 @@ def test_page_ritmo_section_and_news_detail_render_svg_and_alerts(site, page_of)
         sec = page.locator(".ritmo-sec")
         assert sec.is_visible()
         sec_text = sec.inner_text()
-        assert expected_alert in sec_text and expected_little in sec_text and "901" in sec_text
+        assert expected_alert in sec_text and expected_little in sec_text and "901" not in sec_text      # an ad is named by its text, not by its number
         assert _count(page, ".ritmo-alert") == 1
         assert _count(page, ".ritmo-chart svg rect") == 9
         assert "ritmo" not in _drawn(page, "tldrSection", "seismo").casefold()               # the first screen answers that, alone
@@ -2915,7 +2915,7 @@ def test_questions_people_are_added_up_and_the_dots_are_a_hundred(site, page_of)
 def test_questions_the_larger_tile_is_the_ad_that_reached_more(site, page_of):
     page = page_of("it", _asked(site))
     # 6 + 2 ads in the two messages, one opened for each: the page says the totals are partial
-    assert "2 annunci su 8: i totali sono parziali" in page.inner_text("#q-ads .q-line") and "del pubblico letto" in page.inner_text("#q-ads h2")
+    assert "2 messaggi su 3, fino a tre annunci ciascuno: i totali sono parziali" in page.inner_text("#q-ads .q-line") and "del pubblico letto" in page.inner_text("#q-ads h2")
     page.evaluate("document.querySelector('#q-ads').scrollIntoView()")
     page.wait_for_function("""() => { const a = [...document.querySelectorAll('.q-map button')].map((b) => b.offsetWidth * b.offsetHeight);
         return a.length === 2 && a[0] > a[1] * 6 && a[0] < a[1] * 12; }""")
@@ -3043,3 +3043,65 @@ def test_questions_four_languages_are_enough_even_when_most_are_not_recognised(s
     many = ["de", "de", "it", "it", "fr", "fr", "es", "es"] + [None] * 30
     assert page.evaluate(ask, many) is True
     assert page.evaluate(ask, ["it"] * 50 + ["en", "de", "pt"]) is False          # three lone guesses are not three languages
+
+
+def test_questions_the_open_detail_says_only_what_the_numbers_say(site, page_of):
+    res = _asked(site)
+    ritmo = json.loads(json.dumps(SAMPLE_RITMO))
+    weeks = ritmo["sta_lta"]["weeks"]
+    weeks[0]["concepts"], weeks[1]["concepts"] = 0, 1
+    ritmo["trigger_ai"], ritmo["sta_lta"]["trigger_ai"], ritmo["sta_lta"]["recent_ids"] = True, True, [res["ads"][0]["library_id"]]
+    res["ritmo"], res["durata"] = ritmo, SAMPLE_DURATA
+    page = page_of("it", res)
+    page.click("[data-q-more=seismo]")
+    page.locator(".ritmo-bar-hit").nth(0).dispatch_event("click")
+    card = page.inner_text(".week-detail-card")
+    assert "Nessun messaggio nuovo in questa settimana." in card and "spenti" not in card
+    page.locator(".ritmo-bar-hit").nth(1).dispatch_event("click")
+    assert "1 messaggio" in page.inner_text(".week-detail-card h3") and "manutenzione" not in page.inner_text(".week-detail-card")
+    page.click(".ritmo-alert [data-action=open-ad]")
+    page.wait_for_selector(".drawer")
+    page.keyboard.press("Escape")
+    page.click("[data-q-more=durata]")
+    assert "ita tipica" not in page.inner_text("[data-more=durata]")
+    assert page.evaluate("[['al {n}%', 84], ['fanno il {n}%', 8], ['dal {n} nov', 11], ['dal {n}%', 43]].map(([k, n]) => { T.it.x = k; return t('x', { n }); })") == \
+        ["all'84%", "fanno l'8%", "dall'11 nov", "dal 43%"]
+
+
+def test_questions_between_phone_and_desktop_the_close_button_and_the_people_stay_in_sight(site, page_of):
+    res = _asked(site)
+    res["ads"] += [{**res["ads"][2], "library_id": f"x{i}", "runs": []} for i in range(9)]
+    page = page_of("it", res)
+    for width in (768, 844, 1024):
+        page.set_viewport_size({"width": width, "height": 700})
+        page.wait_for_timeout(350)
+        if not page.locator("[data-q-more=ads][aria-expanded=true]").count():
+            page.click("[data-q-more=ads]")
+        page.evaluate("document.querySelector('#ads-tbody tr:nth-child(9)').scrollIntoView()")
+        header, button = page.locator(".topbar").bounding_box(), page.locator("[data-q-more=ads]").bounding_box()
+        assert button["y"] >= header["y"] + header["height"]
+        people = page.locator("#ads-tbody tr").first.locator("td").nth(6).bounding_box()
+        assert people and people["x"] + people["width"] <= width
+
+
+def test_questions_the_last_one_says_the_day_of_the_data_and_a_tie(site, page_of):
+    res = _asked(site)
+    for ad in res["ads"]:
+        ad["reach"], ad["reach_total"], ad["reach_per_day"] = None, None, None
+    for ad in res["ads"][:2]:
+        ad["runs"] = [[f"{ad['library_id']}{i}", "2026-06-01", None, True] for i in range(5)]
+        ad["status"] = "active"
+    res["fetched_at"] = "2026-06-30T10:00:00+00:00"
+    text = page_of("it", res).inner_text("#q-do")
+    assert "Era attivo il 30 giu 2026" in text and "è tra i messaggi che usa in più annunci" in text
+
+
+@pytest.mark.parametrize("lang", ["it", "en"])
+def test_questions_the_header_fits_every_width(site, page_of, lang):
+    page = page_of(lang, _asked(site))
+    for width in (721, 767, 768, 844, 861, 941, 1024, 1100, 1101, 1180):
+        page.set_viewport_size({"width": width, "height": 700})
+        page.wait_for_timeout(60)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        if width >= 768 and width <= 1100:
+            assert page.locator(".topbar").bounding_box()["height"] < 70, width
