@@ -1586,12 +1586,14 @@ a.now-pick:hover strong { text-decoration: underline; text-underline-offset: 3px
 .q-said { overflow: hidden; margin-top: 12px; color: var(--muted); font-size: .95rem; white-space: nowrap; text-overflow: ellipsis; }
 .q-a .soft { color: var(--muted); } .q .now-key { align-items: center; margin-top: 26px; }
 .q.first { padding-top: 0; }
-.q-more { margin-top: 26px; } .q-more > button { max-width: 100%; white-space: normal; } .q.first .q-more { margin-top: 18px; }
-.q-more > div > .sheet { margin-top: 20px; }
-.q-more > button[aria-expanded=true] { position: sticky; z-index: 6; top: 76px; }
+.q-more { margin-top: 26px; } .q-bar button { max-width: 100%; white-space: normal; padding-top: 9px; padding-bottom: 9px; height: auto; } .q.first .q-more { margin-top: 18px; }
+.q-more > div > .sheet { margin-top: 8px; } .q-try { margin: 18px 0 0; }
+.q-bar:has([aria-expanded=true]) { position: sticky; z-index: 6; top: 60px; padding: 12px 0; background: var(--page); }
 .q-more > div > .sheet { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
 .q-more > div > .sheet > section, .q-more > div > .sheet > .q-line { padding-left: 0; padding-right: 0; } .q-more > div > .sheet > .q-line { margin: 0; padding-top: 22px; }
-.q-more .sec-eyebrow { font-size: .92rem; letter-spacing: 0; text-transform: none; font-weight: 500; } .q-more .sec-eyebrow:not(:has(button)), .q-more .tier-panel, .q-more .struttura-families { display: none; }
+.q-more .sec-eyebrow { font-size: .92rem; letter-spacing: 0; text-transform: none; font-weight: 500; } .q-more .sec-eyebrow:not(:has(button)), .q-more .tier-panel, .q-more .struttura-families, .q-more .struttura-kpi:nth-child(-n+2), .q-more .struttura-head, .q-more .ritmo-sec .sec-eyebrow { display: none; }
+.q-more .anom-card { padding: 16px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; } .q-more .anom-card:hover .anom-open { text-decoration: underline; text-underline-offset: 3px; } .q-more .anom-tag { font-size: .86rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.q-more .struttura-kpi:last-child { border-top: 0; } .q-more .struttura-kpi-label { color: var(--text); font-size: 1rem; font-weight: 600; } .q-more .struttura-kpis { grid-template-columns: 1fr; } .q-more .sheet > .now-how { margin: 0; padding: 22px 0; }
 .q-more :is(.durata-kpi, .ritmo-kpi, .struttura-kpi, .durata-chart, .ritmo-chart, .km-extremes-box, .week-detail-card, .lifecycle-card) { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; padding-left: 0; padding-right: 0; }
 .q-more :is(.durata-kpi-label, .ritmo-kpi-label, .struttura-kpi-label) { font-size: .92rem; letter-spacing: 0; text-transform: none; }
 .q-more .table-scroll:not(.all) tbody tr:nth-child(n+11), .q-more .ads-grid:not(.all) > :nth-child(n+11) { display: none; } .q-rows { margin-top: 14px; }
@@ -1637,6 +1639,12 @@ a.now-pick:hover strong { text-decoration: underline; text-underline-offset: 3px
   .q-lines canvas { height: 280px; }
   .q-map { height: 520px; }
   .q-said { white-space: normal; }
+  .q-map em { padding-bottom: 40px; overflow: hidden; }
+  .q-more .table-scroll { overflow: visible; } .q-more table.ads, .q-more table.ads tbody { display: block; min-width: 0; width: 100%; } .q-more table.ads thead { display: none; }
+  .q-more table.ads tbody tr { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+  .q-more table.ads td { display: none; padding: 0; border: 0; } .q-more table.ads td:nth-child(2) { display: block; flex: 1 0 100%; min-width: 0; max-width: 100%; }
+  .q-more table.ads td:nth-child(5), .q-more table.ads td:nth-child(7) { display: block; text-align: left; font-size: .92rem; } .q-more table.ads td:nth-child(5) { margin-left: 56px; } .q-more table.ads td small { display: none; } .q-more table.ads td .adtext small { display: block; }
+  .q-more table.ads td:nth-child(5)::after { content: " " var(--l5); color: var(--muted); } .q-more table.ads td:nth-child(7).dim { display: none; } .q-more table.ads td:nth-child(7)::after { content: " " var(--l7); color: var(--muted); }
   .q-bars a { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; } .q-bars i { grid-row: 2; grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .q-map > *, .q-map img { transition: none !important; } }

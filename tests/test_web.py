@@ -1674,10 +1674,10 @@ def test_page_ritmo_section_and_news_detail_render_svg_and_alerts(site, page_of)
         assert "ritmo" not in _drawn(page, "tldrSection", "seismo").casefold()               # the first screen answers that, alone
 
         # Check every ? popover inside .ritmo-sec stays within 1440px viewport and closes on Escape
-        help_count = page.locator(".ritmo-sec [data-action=help-toggle]").count()
+        help_count = page.locator(".ritmo-sec [data-action=help-toggle]:visible").count()
         assert help_count >= 4
         for idx in range(help_count):
-            page.locator(".ritmo-sec [data-action=help-toggle]").nth(idx).click()
+            page.locator(".ritmo-sec [data-action=help-toggle]:visible").nth(idx).click()
             pop = page.locator(".help-wrap.open .help-pop")
             assert pop.is_visible()
             box = pop.bounding_box()
@@ -1773,8 +1773,8 @@ def test_page_struttura_anomalie_pianka_and_js_drift(site, page_of):
     lead_id = base["ads"][0]["library_id"]
     comp = _result(site, struttura=_sample_struttura(lead_id), anomalie=_sample_anomalie(lead_id))
 
-    for lang, expected_fam, expected_anom in (("it", "3 famiglie", "Annunci fuori schema"),
-                                              ("en", "3 copy families", "Out-of-pattern ads")):
+    for lang, expected_fam, expected_anom in (("it", "3 testi diversi", "Annunci fuori schema"),
+                                              ("en", "3 different texts", "Out-of-pattern ads")):
         page = page_of(lang, comp)
         if lang == "en":
             page.click(".topbar #theme button")
@@ -1890,8 +1890,8 @@ def test_page_mobile_layout_has_no_overflow_and_clamps_popovers(site, page_of):
 
     _part(page, "ads")
     page.wait_for_selector("table.ads")
-    cnt = page.locator("table.ads thead [data-action=help-toggle]").count()
-    assert cnt >= 1
+    cnt = page.locator("table.ads thead [data-action=help-toggle]:visible").count()        # on a phone each row says its own figures
+    assert cnt == 0 and page.locator("#ads-tbody tr").first.locator("td").nth(6).is_visible()
     for idx in range(cnt):
         btn = page.locator("table.ads thead [data-action=help-toggle]").nth(idx)
         btn.scroll_into_view_if_needed()
@@ -2963,7 +2963,7 @@ def test_questions_last_one_starts_from_the_ads_and_no_button_opens_an_empty_pan
     res["ads"][0].update(body="Desk week, half price\nOnly here")
     res["ads"] += [{**res["ads"][2], "library_id": f"x{i}", "runs": []} for i in range(12)]
     page = page_of("it", res)
-    assert page.inner_text("#q-do h2") == "Parti da «Desk week, half price»: tra i messaggi letti è quello con più pubblico."
+    assert page.inner_text("#q-do h2") == "Guarda per primo «Desk week, half price»: tra i messaggi letti è quello con più pubblico."
     assert _count(page, "[data-q-more=durata]") == 0
     page.click("[data-q-more=ads]")
     assert page.locator("#ads-tbody tr:visible").count() == 10
@@ -2972,3 +2972,52 @@ def test_questions_last_one_starts_from_the_ads_and_no_button_opens_an_empty_pan
     page.locator(".q-index a").nth(3).focus()
     page.keyboard.press("Enter")
     assert page.evaluate("document.activeElement.id") == "q-days"                       # the keyboard goes on from the question
+
+
+def test_questions_closing_a_long_table_brings_back_its_button(site, page_of):
+    res = _asked(site)
+    res["ads"] += [{**res["ads"][2], "library_id": f"x{i}", "runs": []} for i in range(40)]
+    page = page_of("it", res)
+    page.click("[data-q-more=ads]")
+    page.click(".q-rows")
+    assert page.evaluate("document.activeElement.matches('#ads-tbody tr:nth-child(11)')")          # the keyboard goes on from the new rows
+    page.evaluate("document.querySelector('#ads-tbody tr:last-child').scrollIntoView()")
+    page.click("[data-q-more=ads]")
+    top = page.evaluate("document.querySelector('[data-q-more=ads]').getBoundingClientRect().top")
+    assert 60 < top < 840
+    page.set_viewport_size({"width": 390, "height": 844})                                         # on a phone: the name, the days, the people
+    page.click("[data-q-more=ads]")
+    row = page.locator("#ads-tbody tr").first
+    assert [row.locator("td").nth(i).is_visible() for i in range(8)] == [False, True, False, False, True, False, True, False]
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+def test_questions_say_when_an_ad_has_ended_and_when_nothing_more_can_be_read(site, page_of):
+    page = page_of("it")
+    res = _asked(site)
+    res["ads"][0].update(status="inactive", ended="2026-11-02")
+    _with_google(page, res, {**GOOGLE, "total": {"min": 200, "max": 300, "exact": False}, "list": {"read": 2, "complete": False, "more": False}})
+    page.wait_for_function("document.querySelector('[data-google=formats]').textContent !== ''")
+    assert "È finito il 2 nov 2026" in page.inner_text("#q-do") and "non che funzioni" in page.inner_text("#q-do")
+    assert "dei 2 annunci disponibili" in page.inner_text("#q-ideas h2") and "letti solo i 2 annunci disponibili" in page.inner_text("#q-days h2")
+    page.click("#q-do .q-line [data-action=open-ad]")
+    page.wait_for_selector(".drawer")
+    away = _asked(site)
+    for ad in away["ads"]:
+        ad["reach"] = None
+    away["people"], away["pubblico"], away["deep"] = everyone(away["ads"]), {"groups": [], "reason": "no_reach"}, {"read": 3, "concepts": 3, "failed": [], "requested": 3}
+    page = page_of("it", away)
+    assert "solo per gli annunci usciti" in page.inner_text("#q-people") and _count(page, "#q-people [data-action=search-fresh]") == 0
+
+
+def test_questions_keep_the_formulas_under_the_plain_words(site, page_of):
+    res = _asked(site)
+    lead = res["ads"][0]["library_id"]
+    res["struttura"], res["anomalie"], res["ritmo"], res["durata"] = _sample_struttura(lead), _sample_anomalie(lead), SAMPLE_RITMO, SAMPLE_DURATA
+    page = page_of("it", res)
+    for tab, words in (("structure", ("HHI", "Gini", "NCD")), ("seismo", ("CUSUM", "STA/LTA")), ("durata", ("Weibull k",))):
+        page.click(f"[data-q-more={tab}]")
+        figures = page.locator(f"[data-more={tab}] .sheet > .now-how")
+        assert not any(word in page.inner_text(f"[data-more={tab}] .sheet") for word in words)       # closed: plain words only
+        figures.locator("summary").click()
+        assert all(word in figures.inner_text() for word in words)

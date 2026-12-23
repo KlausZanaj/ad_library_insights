@@ -1632,7 +1632,7 @@ function renderRitmoSvg(m) {
     const bh = Math.max(4, rawH);
     const y = +(padT + plotH - bh).toFixed(1);
     const fill = w.is_sta ? (m.trigger_ai ? 'var(--warn)' : 'var(--accent)') : 'var(--line)';
-    const lbl = (w.week_start || '').slice(5);
+    const lbl = w.week_start ? new Date(`${w.week_start}T12:00`).toLocaleDateString(S.lang, { day: 'numeric', month: 'short' }) : '';
     const isSel = idx === selIdx;
     const strokeAttr = isSel ? ' stroke="var(--text)" stroke-width="2"' : '';
     const hitX0 = +(padL + slot * idx).toFixed(1);
@@ -1835,7 +1835,7 @@ function strutturaSection(r) {
   };
   const fmtLine = shLine(sh.formats, 'str.shannon.fmt', (d) => (hasT(`format.${d}`) ? t(`format.${d}`) : d));
   const destLine = shLine(sh.destinations, 'str.shannon.dest');
-  let shHtml = `<strong>${esc(t('str.kpi.shannon'))}</strong>`;
+  let shHtml = '';
   if (fmtLine || destLine) shHtml += `${fmtLine}${destLine}`;
   else shHtml += `<small>${esc(t('str.shannon.none'))}</small>`;
 
@@ -2694,7 +2694,7 @@ function renderResults() {
     S.tab = 'strategy';                                                               // levels 2 and 3 are always the last question
     const same = $('#now', el) && Now.shows(r);                    // the drawings stay where they are
     if (!same) el.innerHTML = `${Now.html(r)}${Questions.html(r)}`;
-    const body = { seismo: () => `${changesSection(r)}${ritmoSection(r)}`, ads: () => `${cappedSection(r)}${tableSection(r)}${metricsSection(r)}${factsSection(r)}`, audience: () => audienceSection(r), durata: () => durataSection(r), structure: () => `${strutturaSection(r)}${anomalieSection(r)}` }[S.more];
+    const body = { seismo: () => `${ritmoSection(r)}${changesSection(r)}`, ads: () => `${cappedSection(r)}${tableSection(r)}${metricsSection(r)}${factsSection(r)}`, audience: () => audienceSection(r), durata: () => durataSection(r), structure: () => `${strutturaSection(r)}${anomalieSection(r)}` }[S.more];
     Questions.fill(S.more, body ? body() : '', strategyTabSection(r));
     document.body.classList.add('with-now');
     if (!same) { Now.mount(r); Questions.mount(r); }
