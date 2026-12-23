@@ -692,7 +692,7 @@ class GoogleAdsClient:
             "country": code,
             "total": total,
             "dates_cover": "all countries",
-            "list": {"read": len(ads), "complete": complete, "pages": len(pages), "unreadable": unreadable,
+            "list": {"read": len(ads), "complete": complete, "more": bool(pages and pages[-1].token), "pages": len(pages), "unreadable": unreadable,
                      "missing_fields": missing},
             "status": status(ads, today, complete, no_ads=empty and not problem),
             "on_air_by_month": on_air_by_month(ads, today, complete) if pages else [],

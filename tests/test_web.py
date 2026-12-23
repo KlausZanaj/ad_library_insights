@@ -2611,7 +2611,7 @@ def test_now_a_part_of_the_list_of_google_is_called_a_part(site, page_of):
     page.wait_for_function(SAID % "800-900")
     text = page.inner_text(".now-g")
     assert page.inner_text("#now-ga") == "Su Google ha 38 annunci attivi in tutti i paesi, ma nessuno risulta nuovo in quattro settimane."
-    assert "letti i 2 annunci più recenti su circa 800-900, gli altri non sono attivi." in text
+    assert "letti i 2 annunci più recenti su circa 800-900. Gli altri erano già finiti il 23 novembre." in text
     assert "letti gli ultimi 2" in page.inner_text(".now-lab.down")
 
 
@@ -2708,12 +2708,14 @@ def test_now_google_is_told_with_the_same_measure_as_meta(site, page_of):
         page.wait_for_function(SAID % "letti")
         assert page.inner_text("#now-ga") == f"Su Google ha 3 annunci attivi in tutti i paesi{end}."
     # what was not read may be as new as the oldest one read: the title counts what is new and says how much of it is left
-    for rows, left in ((ads[:3], "2 ancora attivi"), ([ads[0], {**ads[1], "last_shown": "2026-12-10"}, ads[2]], "uno ancora attivo")):
+    for rows, active, said in ((ads[:3], 2, "ha almeno 2 annunci nuovi in tutti i paesi in quattro settimane, tutti ancora attivi."),
+                               ([ads[0], {**ads[1], "last_shown": "2026-12-10"}, ads[2]], 1, "ha almeno 2 annunci nuovi in tutti i paesi in quattro settimane, di cui uno ancora attivo."),
+                               (ads[:3], 60, "ha almeno 60 annunci attivi in tutti i paesi, almeno 2 nuovi in quattro settimane.")):    # older ones still active are never left out
         page = page_of("it")
         _with_google(page, _pushing(site), {**GOOGLE, "ads": rows, "total": {"min": 8, "max": 9, "exact": False},
-                                              "list": {"read": 3, "complete": False}, "status": {**on, "at_least": True}})
+                                              "list": {"read": 3, "complete": False}, "status": {**on, "at_least": True, "running_ads": active}})
         page.wait_for_function(SAID % "letti")
-        assert page.inner_text("#now-ga") == f"Su Google ne ha almeno 2 nuovi in tutti i paesi in quattro settimane, di cui {left}."
+        assert page.inner_text("#now-ga") == f"Su Google {said}"
 
 
 def test_now_the_four_weeks_are_named_once_in_the_title(site, page_of):
@@ -2731,7 +2733,7 @@ def test_now_a_pause_that_ends_does_not_take_away_the_site_being_typed(site, pag
     page = page_of("it")
     when = (datetime.now(timezone.utc) + timedelta(seconds=2)).isoformat()
     asked = _with_google(page, _pushing(site), {**GOOGLE, "outcome": "blocked", "ads": [], "problem": {"kind": "own_limit", "detail": "", "retry_at": when}})
-    page.wait_for_function(SAID % "per prudenza l'app fa poche letture")       # the app's own limit is not put on Google
+    page.wait_for_function(SAID % "l'app ha finito le letture di quest'ora")       # the app's own limit is not put on Google
     page.click("[data-now-edit]")
     page.fill("#now-site", "southw")
     page.wait_for_timeout(4200)
@@ -2748,11 +2750,30 @@ def test_now_ads_google_sent_but_could_not_be_read_leave_the_count_open(site, pa
                                         "status": {**GOOGLE["status"], "state": "running", "running_ads": 1, "at_least": True}})
     page.wait_for_function(SAID % "quindi gli attivi possono essere di più")
     assert page.inner_text("#now-ga") == "Su Google ha almeno un annuncio attivo in tutti i paesi."
+    # Google ended its list before the total it had told: what is missing is not known either
+    page = page_of("it")
+    _with_google(page, _pushing(site), {**GOOGLE, "total": {"min": 200, "max": 300, "exact": False}, "list": {"read": 40, "complete": False, "more": False}})
+    page.wait_for_function(SAID % "200-300, quindi gli attivi possono essere di più")
+
+
+def test_now_the_drawing_changes_colour_with_the_page(site, page_of):
+    page = page_of("it", _pushing(site))
+    page.wait_for_timeout(3200)
+    shades = """() => { const c = document.querySelector('#now > canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = {};
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255) { const k = [d[i], d[i + 1], d[i + 2]].join(); seen[k] = (seen[k] || 0) + 1; }
+      return Object.entries(seen).sort((a, b) => b[1] - a[1])[0][0]; }"""
+    first = page.evaluate(shades)
+    page.click(".sky")
+    page.wait_for_timeout(400)
+    second = page.evaluate(shades)
+    page.click(".sky")
+    page.wait_for_timeout(400)
+    assert first != second and page.evaluate(shades) == first
 
 
 def test_now_new_ads_and_active_ads_are_told_together(site, page_of):
     text = page_of("it", _pushing(site, state="steady", active=5, recent=20, usual=18, previous=16, most=30, least=4, lasted=8)).inner_text(".now-lines")
-    assert "metà di quelli finiti è durata al massimo 8 giorni." in text
+    assert "Nell'ultimo anno un annuncio è durato di solito 8 giorni." in text
 
 
 def test_now_the_drawing_rests_under_the_words_when_google_takes_a_line_more(site, page_of):

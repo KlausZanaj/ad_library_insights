@@ -113,7 +113,7 @@ def test_a_complete_list(world):
     result = w.read("https://shop.northwind.example/desks")
     assert (result["outcome"], result["problem"], result["domain"]) == ("ok", None, "northwind.example")
     assert result["total"] == {"min": 7, "max": 7, "exact": True}
-    assert result["list"] == {"read": 7, "complete": True, "pages": 1, "unreadable": 0, "missing_fields": {}}
+    assert result["list"] == {"read": 7, "complete": True, "more": False, "pages": 1, "unreadable": 0, "missing_fields": {}}
     assert result["requests"] == 1 and not result["from_cache"]
     assert result["read_at"] == "2026-12-22T20:00:00+00:00"
     ad = result["ads"][3]

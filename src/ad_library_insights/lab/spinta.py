@@ -54,9 +54,9 @@ def _peak(starts: list[date]) -> dict | None:
 
 
 def _lasted(runs: list[list], as_of: date) -> int | None:
-    """Days within which half of the ended ads of the year were over, first and last day included."""
+    """Days within which half of the ended ads of the year were over, counted as everywhere in the app: from the first day to the last."""
     ran = [(_day(run[1]), _day(run[2])) for run in runs if not run[3]]
-    lengths = [(end - start).days + 1 for start, end in ran
+    lengths = [(end - start).days for start, end in ran
                if start and end and start <= end <= as_of and (as_of - start).days < YEAR_DAYS]
     return median_low(lengths) if len(lengths) >= MIN_ENDED else None
 

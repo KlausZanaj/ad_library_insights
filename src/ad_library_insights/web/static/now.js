@@ -48,7 +48,7 @@ const Now = (() => {
     if (r.outside_active && r.area_known !== false) out.push(t('now.elsewhere', { n: num(r.outside_active) }));
     return out.join(' ') || (p.year ? t(p.year === 1 ? 'now.year.one' : 'now.year', { n: num(p.year) }) : '');
   }
-  const why = (r) => { const p = r.spinta; return t(`now.why.${p.reason === 'partial' && p.loaded_share == null ? 'missing' : p.reason}`, { share: pct(p.loaded_share), recent: num(p.recent), usual: p.usual ? num(p.usual) : t('now.nobody') }); };
+  const why = (r) => { const p = r.spinta; return t(`now.why.${p.reason === 'partial' ? p.loaded_share == null ? 'missing' : p.state === 'stopped' ? 'partial.stopped' : 'partial' : p.reason}`, { share: pct(p.loaded_share), recent: num(p.recent), usual: p.usual ? num(p.usual) : t('now.nobody') }); };
   // the rest about Meta: the year, its extremes, the ads left out
   function more(r) {
     const p = r.spinta, out = [];
@@ -74,7 +74,7 @@ const Now = (() => {
     if (a.outcome === 'empty') return t('now.g.h.empty', { where });
     if (a.outcome !== 'ok') return paused(a) ? t('now.g.h.later', { time: clock(a.problem.retry_at) }) : t('now.g.h.failed');
     const born = a.outcome === 'ok' && newOnGoogle(a);
-    if (born && born.floor && born.n > 1 && born.on) return t(born.on === 1 ? 'now.g.h.new.one' : 'now.g.h.new', { where, weeks: weeks(r), n: num(born.n), on: num(born.on) });
+    if (born && born.floor && born.n > 1 && born.on && born.on === st.running_ads) return t(`now.g.h.new${born.on === born.n ? '.all' : born.on === 1 ? '.one' : ''}`, { where, weeks: weeks(r), n: num(born.n), on: num(born.on) });
     if (st.state === 'running') return t(freshGoogle(a, r) ? 'now.g.h.on' : 'now.g.h.on.only', { where, fresh: freshGoogle(a, r), active: activeAds({ active: st.running_ads, at_least: !surely(a, st.delay_days) }) });
     return st.state === 'stopped' ? t('now.g.h.off', { where, date: date(st.last_shown, r) }) : t('now.g.h.some', { where });
   }
@@ -83,8 +83,9 @@ const Now = (() => {
   // the half about Meta names the four weeks when it compares them: not said twice in one title
   const weeks = (r) => (['stopped', 'none', 'unknown', 'on_air'].includes(r.spinta.state) ? t('now.g.weeks') : '');
   function freshGoogle(a, r) {
-    const { n, floor } = newOnGoogle(a), active = a.status.running_ads;
-    if (floor || active === 1 && n === 1) return '';
+    const { n, on, floor } = newOnGoogle(a), active = a.status.running_ads;
+    if (floor) return n > 1 ? t('now.g.fresh.floor', { n: num(n), weeks: weeks(r) }) : '';
+    if (active === 1 && n === 1 && on === 1) return '';
     return t(n > 1 ? 'now.g.fresh' : n && active < 5 ? 'now.g.fresh.1.few' : `now.g.fresh.${n}`, { n: num(n), weeks: weeks(r) });
   }
   function newOnGoogle(a) {
@@ -92,7 +93,7 @@ const Now = (() => {
     return { n: born.length, on: born.filter((x) => today - at(x.last_shown) <= a.status.delay_days * DAY).length, floor: !surely(a, 27) };
   }
   /* Nothing shown in the last `days` can be missing: the whole list was read, or only its older end was not. */
-  const surely = (a, days) => a.list.complete || !a.list.unreadable && Boolean(a.total) && a.list.read < a.total.max && at(lastRead(a)) < at(a.status.as_of) - days * DAY;
+  const surely = (a, days) => a.list.complete || !a.list.unreadable && a.list.more !== false && Boolean(a.total) && a.list.read < a.total.max && at(lastRead(a)) < at(a.status.as_of) - days * DAY;
   const lastRead = (a) => (a.list.complete ? null : a.ads.map((x) => x.last_shown).filter(Boolean).sort()[0]);
   const many = (n) => (n === 1 ? count(n, 'n.ads') : t('now.fate.many', { n: num(n) }));
   const known = (r) => { const a = (google[keyOf(r)] || {}).answer; return Boolean(a && answered(a)); };
@@ -103,7 +104,7 @@ const Now = (() => {
     if (!a) return t('now.g.failed', { site });
     if (a.outcome === 'empty') return t('now.g.empty', { site, where: a.country === 'ALL' ? t('now.in.all') : t('now.in', { country: region(a.country) }) });
     if (a.outcome !== 'ok') return silent(a, site);
-    return a.list.complete ? t(a.list.read === 1 ? 'now.g.all.one' : 'now.g.all', { site, n: num(a.list.read) }) : t(surely(a, a.status.delay_days) ? 'now.g.part' : 'now.g.part.maybe', { site, read: num(a.list.read), total: a.total.exact ? num(a.total.max) : range(a.total) });
+    return a.list.complete ? t(a.list.read === 1 ? 'now.g.all.one' : 'now.g.all', { site, n: num(a.list.read) }) : t(surely(a, a.status.delay_days) ? 'now.g.part' : 'now.g.part.maybe', { site, read: num(a.list.read), total: a.total.exact ? num(a.total.max) : range(a.total), date: date(lastRead(a), r) });
   }
 
   /* ---------- the page ---------- */
@@ -281,10 +282,9 @@ const Now = (() => {
         const base = side ? axis + V.band : axis, sign = side ? 1 : -1, wide = d.measureText(text).width;
         const free = (from_, to_, low, high) => from_ >= V.gut && to_ <= (side ? w : V.nowX - 24) && !V.dots.some((e) => { const away = Math.abs(e.y + axis - V.axis - base); return Boolean(e.g) === Boolean(side) && e.x + size / 2 > from_ && e.x - size / 2 < to_ && away + size / 2 > low && away - size / 2 < high; });
         if (!free(x - 3, x + 3, 0, 38)) return;       // the line never crosses the dots
-        d.beginPath(); d.moveTo(x + .5, base); d.lineTo(x + .5, base + sign * 34); d.stroke();
-        // the words above it, or on the side with room; without room the title says them
+        // the words above it, or on the side with room; without room no line either: the title says it
         const [from_, up] = [[x - wide / 2, 41], [x + 7, 24], [x - wide - 7, 24]].find(([at_, away]) => free(at_ - 4, at_ + wide + 4, away - 6, away + 14)) || [];
-        if (up) { d.textAlign = 'left'; d.fillText(text, from_, base + sign * up + (side ? 10 : 0)); }
+        if (up) { d.beginPath(); d.moveTo(x + .5, base); d.lineTo(x + .5, base + sign * 34); d.stroke(); d.textAlign = 'left'; d.fillText(text, from_, base + sign * up + (side ? 10 : 0)); }
       });
       if (V.peak) {
         const { a, b, text } = V.peak, py = V.peak.y + axis - V.axis, wide = V.shown ? (d.font = `600 14px ${look.font}`, d.measureText(text).width) : 0;
@@ -447,8 +447,9 @@ const Now = (() => {
   const shownDays = () => (V.meta.some((e) => !e.out) ? V.meta : V.google).filter((e) => !e.out).map((e) => e.start).sort();
   function refreshGoogle(r) {
     const box = $('#now-google');
-    if (box && V && V.r === r) { box.innerHTML = googleHtml(r); $('#now-out').innerHTML = before(r); const head = $('#now-ga'), said = googleHead(r), fresh = head.textContent !== said; head.textContent = said; head.className = known(r) ? '' : 'soft';
-      if (fresh && !CALM.matches) head.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: SLIDE + 400 }); }        // when what is under it has made room
+    if (box && V && V.r === r) { const held = box.contains(document.activeElement) && document.activeElement.matches('[data-now-edit]'), title = $('#now-a'), before_ = title.offsetHeight;
+      box.innerHTML = googleHtml(r); if (held && $('[data-now-edit]', box)) $('[data-now-edit]', box).focus({ preventScroll: true }); $('#now-out').innerHTML = before(r); const head = $('#now-ga'), said = googleHead(r), fresh = head.textContent !== said; head.textContent = said; head.className = known(r) ? '' : 'soft';
+      if (fresh && !CALM.matches) head.animate(title.offsetHeight === before_ ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: title.offsetHeight === before_ ? 300 : SLIDE + 400 }); }        // another line: once what is under it has made room
   }
 
   /* ---------- life ---------- */
@@ -470,6 +471,12 @@ const Now = (() => {
     el.style.height = PHONE.matches ? '' : `${Math.round(Math.max(280, Math.min(660, innerHeight - ($('#now').getBoundingClientRect().top + scrollY + el.offsetTop) - 14)))}px`;
     return el.clientHeight;
   }
+  function colours() {
+    const tone = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
+    return { accent: tone('accent'), soft: tone('now-dot'), line: tone('line'), text: tone('text'), muted: tone('muted'), font: getComputedStyle(document.body).fontFamily };
+  }
+  // light or dark while the page is open: the drawing takes the new colours where it is
+  new MutationObserver(() => { if (V) { V.look = colours(); V.theme = S.theme; paint(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   function mount(r) {
     const el = $('#now-stage'); stop(); if (!el) return;
     tall(el);
@@ -477,10 +484,10 @@ const Now = (() => {
     if (!w || !h) return;
     const s = el.getBoundingClientRect();
     tiles = tiles.map((q) => ({ ...q, x: q.x - s.left, y: q.y - s.top })).filter((q) => q.y < h);
-    const tone = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim(), key = keyOf(r), arrived = seen === key;
+    const key = keyOf(r), arrived = seen === key;
     V = { r, el, canvas, d: canvas.getContext('2d'), w, h, dpr, gut: NARROW.matches ? 0 : 104, band: 42, shown: 0, ...span(r), lang: S.lang, theme: S.theme, meta: events(r), google: googleRows(r), marks: [],
       hover: null, settled: 0, chosen: arrived && mount.chosen, slid: 0, box: $('.now-months', el), labUp: $('.now-lab.up', el), labDown: $('.now-lab.down', el),
-      look: { accent: tone('accent'), soft: tone('now-dot'), line: tone('line'), text: tone('text'), muted: tone('muted'), font: getComputedStyle(document.body).fontFamily } };
+      look: colours() };
     fit(); lines.disconnect(); lines.observe($('.now-lines', box)); lines.observe($('h1', box));
     measure(); layout(); V.was = V.axis;
     V.month = arrived ? mount.month : opening(shownDays()); mount.month = V.month;
