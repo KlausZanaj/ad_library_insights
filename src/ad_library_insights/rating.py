@@ -42,7 +42,7 @@ import math
 import re
 import statistics
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
@@ -62,6 +62,7 @@ MIN_REACH_SAMPLE = 3              # fewer ads with reach than this cannot set a 
 MIN_COMPARABLE = 5                # fewer than this, no ad is called scaling or forgotten against the others
 CARDS_PER_CONCEPT = 3             # ads of one concept whose reach is read and added up
 READS_PER_CONCEPT_ASKED = 2       # ceiling of ads opened: this many for every concept asked for
+TRANSLATION_LENGTH = 0.55         # a translation is at least this long, in words, beside the longer text
 _WORDS = re.compile(r"[^\W_]+")
 
 
@@ -84,23 +85,31 @@ def _share_words(first: dict, second: dict) -> bool:
     return len(shared) > 0.25 * max(1, min(len(first["long_words"]), len(second["long_words"])))
 
 
-def _are_translations(first: dict, second: dict) -> bool:
+def _are_translations(first: dict, second: dict, common: frozenset | set = frozenset()) -> bool:
     """Two texts of one advertiser that say the same thing in different languages.
 
-    Never two texts recognised as the same language, and never two texts that share
-    their words. Then one of these: the same video or picture under both, with two
-    different languages recognised or the same emoji and digits in the same order; or
-    different creatives, with the same emoji and digits at a similar length. A single
-    shared mark is weak evidence, so it also asks for two recognised languages.
+    Never two texts recognised as the same language, never two texts that share their
+    words, never one much longer than the other. Then the same emoji and digits in the
+    same order, and something that says which text it is: two emoji at least, a figure,
+    or the video or picture. A figure or a picture found under several texts of one
+    language is in ``common`` and says nothing: a discount returns in every campaign.
+    Without two emoji both languages must be recognised.
     """
     known = bool(first["language"] and second["language"])
     if (known and first["language"] == second["language"]) or _share_words(first, second):
         return False
-    marks = first["skeleton"] if first["skeleton"] == second["skeleton"] else ""
-    if first["media"] & second["media"]:
-        return known or bool(marks)
     shorter, longer = sorted((first["words"], second["words"]))
-    return bool(marks) and shorter >= 0.55 * longer and (len(marks) >= 2 or known)
+    if first["skeleton"] != second["skeleton"] or shorter < TRANSLATION_LENGTH * longer:
+        return False
+    marks = first["skeleton"]
+    if sum(unicodedata.category(ch) == "So" for ch in marks) >= 2:
+        return True
+    return known and (bool((first["media"] & second["media"]) - common) or bool(marks) and marks not in common)
+
+
+def _one_language(first: list[dict], second: list[dict]) -> bool:
+    """Two sets of texts that cannot be one message: some language, or its words, would be there twice."""
+    return any((a["language"] and a["language"] == b["language"]) or _share_words(a, b) for a in first for b in second)
 
 
 def _page_of(url: str) -> str:
@@ -152,6 +161,7 @@ def group_concepts(ads: list[dict], as_of: date | None = None) -> list[dict]:
     # translations: union of text groups within one advertiser
     groups = list(texts.values())
     parent = list(range(len(groups)))
+    joined = {index: [group] for index, group in enumerate(groups)}
 
     def find(i: int) -> int:
         while parent[i] != i:
@@ -164,10 +174,18 @@ def group_concepts(ads: list[dict], as_of: date | None = None) -> list[dict]:
         if group["text"]:
             by_advertiser[group["advertiser"]].append(index)
     for indexes in by_advertiser.values():
+        told = Counter((sign, groups[i]["language"]) for i in indexes if groups[i]["language"]
+                       for sign in {groups[i]["skeleton"], *groups[i]["media"]})
+        common = {sign for (sign, _), texts_ in told.items() if texts_ > 1}
         for a, i in enumerate(indexes):
             for j in indexes[a + 1:]:
-                if find(i) != find(j) and _are_translations(groups[i], groups[j]):
-                    parent[find(j)] = find(i)
+                one, other = find(i), find(j)
+                if one == other or not _are_translations(groups[i], groups[j], common):
+                    continue
+                # a chain of translations never joins two texts of one language
+                if not _one_language(joined[one], joined[other]):
+                    parent[other] = one
+                    joined[one] += joined.pop(other)
 
     concepts: dict[int, list[dict]] = defaultdict(list)
     for index, group in enumerate(groups):

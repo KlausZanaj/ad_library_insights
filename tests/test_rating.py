@@ -719,3 +719,23 @@ def test_a_search_in_europe_and_the_uk_adds_both_totals_and_does_not_reward_ads_
         ad["reach"] = elsewhere if ad["library_id"] == first else {**both, "eu_total": 90_000}
     rated = signals.annotate(ranked)
     assert next(ad for ad in rated if ad["library_id"] == first)["score_parts"]["scale"] == 0
+
+
+def test_a_year_or_a_discount_does_not_make_two_campaigns_one_message():
+    texts = {"sale": "I più amati della collezione, con il 20% di sconto per pochi giorni.",
+             "friday": "Il nostro Black Friday è arrivato: il 20% in meno su tutto quello che vedi.",
+             "summer": "Our summer promotion has started: it is 20% off for a few more days.",
+             "spring": "Primavera ‘26, fuori rotta.", "lookbook": "Browse the new FW26 edit from the farmhouse."}
+    ranked = rating.group_concepts([ad(key, body=text, video_url=f"https://v/{key}.mp4") for key, text in texts.items()], AS_OF)
+    assert len(ranked) == len(texts)
+
+
+def test_a_chain_of_translations_never_joins_two_texts_of_one_language():
+    video = {"video_url": "https://v/a.mp4"}
+    ranked = rating.group_concepts([
+        ad("it", body="Una scrivania che cresce con la squadra e si monta in un attimo", **video),
+        ad("en", body="The desk that grows with your team and is ready in no time", **video),
+        ad("de", body="Der Tisch, der mit deinem Team wächst und sofort bereit ist", **video),
+        ad("it2", body="Il regalo che non ti aspetti per chi lavora da casa ogni giorno", **video)], AS_OF)
+    groups = [item for item in ranked if item["texts"] > 1]
+    assert all(len(set(item["languages"])) == item["texts"] for item in groups)
