@@ -49,6 +49,11 @@ class DiskCache:
             return None
         return entry["payload"]
 
+    def last(self, key: str, seconds: float) -> dict | None:
+        """What was kept under ``key`` even past its time, if no older than ``seconds``: for when a new reading fails."""
+        entry = _read_json(self._path(key))
+        return entry["payload"] if entry and self._clock() - entry.get("stored_at", 0) <= seconds else None
+
     def put(self, key: str, payload: dict) -> None:
         _write_json(self._path(key), {"stored_at": self._clock(), "key": key, "payload": payload})
 

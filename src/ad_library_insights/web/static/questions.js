@@ -46,20 +46,22 @@ const Questions = (() => {
     const top = lasting(Now.google(r))[0];
     return top ? t(latest(r) ? 'now.w.google.latest' : top.days_shown === 1 ? 'now.w.google.one' : 'now.w.google', { n: num(top.days_shown), read: num(latest(r)), days: days(top.days_shown), which: latest(r) ? which(r) : '' }) : '';
   }
-  function googleBars(r) {
-    const rows = lasting(Now.google(r)).slice(0, 5), most = rows.length && rows[0].days_shown;
-    const name = (x) => (rows.filter((y) => Now.headline(y) === Now.headline(x)).length > 1 && x.first_shown ? t('now.w.google.from', { name: Now.headline(x), date: day(x.first_shown) }) : Now.headline(x));        // ads without a text are told apart by their date
-    return rows.length ? `<h3>${esc(t('now.w.google.list'))}</h3><ol class="q-bars">${rows.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener"><span>${esc(name(x))}</span><i class="${Now.live(r, x) ? 'on' : ''}" style="--long:${(x.days_shown / most).toFixed(3)}"></i><b>${esc(days(x.days_shown))}</b></a></li>`).join('')}</ol>` : '';
+  /* The ads on Google shown on the most days, as they look: their picture, or their words. Those Google gives nothing of are left out. */
+  function googleShelf(r) {
+    const a = Now.google(r), all = lasting(a), rows = all.filter((x) => x.image || Now.wrote(x)).slice(0, 6); if (!rows.length) return '';
+    const own = Now.makers(a), most = rows[0].days_shown;
+    const face = (x) => { const said = x.text || {}, item = (said.products || [])[0], under = (said.descriptions || [])[0] || (item && item.price ? new Intl.NumberFormat(S.lang, { style: 'currency', currency: item.currency || 'EUR' }).format(item.price) : '');
+      return `<em><strong>${esc(Now.headline(x))}</strong>${under ? `<span>${esc(under)}</span>` : ''}</em>${x.image ? `<img src="/google-picture/${encodeURIComponent(x.id)}" alt="" loading="lazy">` : ''}`; };
+    return `${Now.fig('google', t('now.fig.days'))}<ol class="g-shelf">${rows.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener"><span class="g-face">${face(x)}</span><i class="${Now.live(r, x) ? 'on' : ''}" style="--long:${(x.days_shown / most).toFixed(3)}"></i><b>${esc(days(x.days_shown))}</b><small>${esc(t(Now.live(r, x) ? 'now.g.on' : 'now.g.ran', { start: Now.day(x.first_shown, r), end: Now.day(x.last_shown, r) }))}${own.others && x.advertiser && x.advertiser !== own.main ? `<br>${esc(x.advertiser)}` : ''}</small></a></li>`).join('')}</ol>`;
   }
   function adsHtml(r) {
     const w = weigh(r), google = adsGoogle(r), count_ = PHONE.matches ? 7 : 12;
     return `<section class="q" id="q-ads" aria-labelledby="q-ads-a">
       <p class="now-q">${esc(t('now.ask.ads'))}</p>
-      <h2 class="q-a" id="q-ads-a"><span>${esc(adsTitle(r, w))}</span><span data-google="title">${esc(google)}</span></h2>
-      <p class="q-line">${esc(adsLine(r, w))}</p>
-      ${w.rows.length ? `<div class="q-map" data-map>${w.rows.slice(0, count_).map(({ ad, n }) => `<button type="button" data-action="open-ad" data-value="${esc(ad.library_id)}" aria-label="${esc(`${text(ad)}. ${w.byPeople ? t('now.w.people', { n: num(n) }) : count(n, 'n.ads')}`)}">${ad.thumbnail ? mediaImg(ad.thumbnail, '') : `<em>${esc(text(ad))}</em>`}<b>${esc(w.byPeople ? people(n) + (ad.reach_cards_read < (ad.runs || []).length ? '+' : '') : count(n, 'n.ads'))}</b></button>`).join('')}</div>
+      ${Now.duo('q-ads-a', Now.say('meta', esc(adsTitle(r, w))), Now.say('google', esc(google), 'data-google="title"'), esc(adsLine(r, w)))}
+      ${w.rows.length ? `${Now.fig('meta', t(w.byPeople ? 'now.fig.reach' : 'now.fig.used'))}<div class="q-map" data-map>${w.rows.slice(0, count_).map(({ ad, n }) => `<button type="button" data-action="open-ad" data-value="${esc(ad.library_id)}" aria-label="${esc(`${text(ad)}. ${w.byPeople ? t('now.w.people', { n: num(n) }) : count(n, 'n.ads')}`)}">${ad.thumbnail ? mediaImg(ad.thumbnail, '') : `<em>${esc(text(ad))}</em>`}<b>${esc(w.byPeople ? people(n) + (ad.reach_cards_read < (ad.runs || []).length ? '+' : '') : count(n, 'n.ads'))}</b></button>`).join('')}</div>
       <p class="q-said" id="q-said">${esc(t(w.byPeople ? 'now.w.key' : 'now.w.key.ads'))}${w.rows.length > count_ ? esc(t('now.w.rest', { shown: num(count_), n: num(w.rows.length - count_) })) : ''}</p>` : ''}
-      <div class="q-google" data-google="list">${googleBars(r)}</div>
+      <div class="q-google" data-google="list">${googleShelf(r)}</div>
       <details class="now-how"><summary>${esc(t('now.w.how'))}</summary><p>${esc(t('now.w.message') + adsRead(w))}</p><p>${esc(t(w.byPeople ? 'now.w.how.reach' : 'now.w.how.ads'))}</p><p>${esc(t('now.w.how.google'))}</p></details>
       ${more('ads')}
     </section>`;
@@ -125,13 +127,15 @@ const Questions = (() => {
     if (all.ads) out.push(count(all.ads, 'now.p.from'));
     return out.join(' ');
   }
+  const peopleGoogle = (r) => (Now.known(r) ? t('now.p.google') : '');            // not read: nothing to add about it here
   function peopleHtml(r) {
     const x = crowd(r);
     const why = ((r.pubblico || {}).reason) === 'not_read' || !r.deep || r.deep.failed && r.deep.failed.length ? 'now.p.unread.x' : 'now.p.none.x';
-    if (!x.total) return `<h2 class="q-a" id="q-people-a"><span>${esc(t('now.p.unread'))}</span><span class="soft">${esc(t('now.p.google'))}</span></h2><p class="q-line">${esc(t(why))}</p>${why === 'now.p.unread.x' ? `<p class="q-try"><button type="button" class="btn quiet" data-action="search-fresh">${esc(t('now.p.read'))}</button></p>` : ''}`;
+    const google = Now.say('google', esc(peopleGoogle(r)), 'data-google="people"', true);
+    if (!x.total) return `${Now.duo('q-people-a', Now.say('meta', esc(t('now.p.unread'))), google, esc(t(why)))}${why === 'now.p.unread.x' ? `<p class="q-try"><button type="button" class="btn quiet" data-action="search-fresh">${esc(t('now.p.read'))}</button></p>` : ''}`;
     const w = Math.round(100 * x.share), dots = [...hundred(x.women, w), ...hundred(x.men, 100 - w)], side = (kind, i) => { const n = dots[kind === 'women' ? i : i + 6]; return `<span class="${kind}">${Array.from({ length: n }, (_, k) => `<i style="--k:${k + i * 3}"></i>`).join('')}</span>`; };
-    return `<h2 class="q-a" id="q-people-a"><span>${esc(peopleTitle(x))}</span><span class="soft">${esc(t('now.p.google'))}</span></h2>
-      <p class="q-line">${esc(peopleLine(r))}</p>
+    return `${Now.duo('q-people-a', Now.say('meta', esc(peopleTitle(x))), google, esc(peopleLine(r)))}
+      ${Now.fig('meta', t('now.fig.people'))}
       <p class="now-key">${audTag('women', t('now.p.key.women'))}${audTag('men', t('now.p.key.men'))}<span>${esc(t('now.p.key'))}</span></p>
       <ol class="q-crowd" data-play>${BANDS.map((_, i) => `<li><div role="img" aria-label="${esc(t('now.p.age.alt', { age: age(i), w: num(dots[i]), m: num(dots[i + 6]) }))}">${side('women', i)}${side('men', i)}</div><b>${esc(age(i))}</b><small>${esc(pct((x.women[i] + x.men[i]) / x.total))}</small></li>`).join('')}</ol>`;
   }
@@ -168,13 +172,14 @@ const Questions = (() => {
     if (r.spinta.lasted != null) { const tail = x.ended[Math.floor(x.ended.length / 10)], over = x.ended.filter((n) => n > tail).length / x.ended.length; return t(tail > r.spinta.lasted && over >= .015 ? 'now.d.meta' : 'now.d.meta.flat', { days: days(r.spinta.lasted), tail: num(tail) }); }
     return t(x.ended.length && r.spinta.complete ? 'now.d.few' : 'now.d.unknown');
   }
-  function lastGoogle(r) { const x = lengthsGoogle(r); return x.part ? t('now.d.google.part', { read: num(x.part), which: which(r) }) : x.ended.length >= 10 ? t('now.d.google', { days: days(middle(x.ended)) }) : ''; }
-  const panel = (name, x) => (x.ended.length + x.on.length ? `<figure class="q-lines"><figcaption><b>${esc(name)}</b> ${esc([x.on.length && t(x.on.length === 1 ? 'now.d.on.one' : 'now.d.on', { n: num(x.on.length) }), x.ended.length && t(x.ended.length === 1 ? 'now.d.over.one' : 'now.d.over', { n: num(x.ended.length) })].filter(Boolean).join(', '))}${x.part ? `. ${esc(t('now.d.latest', { n: num(x.part), which: x.which }))}` : ''}</figcaption><canvas role="img" aria-label="${esc(t('now.d.alt', { name, n: num(x.on.length + x.ended.length) }))}${x.ended.length >= 10 && !x.part ? `. ${esc(t('now.d.half', { days: days(middle(x.ended)) }))}` : ''}"></canvas></figure>` : '');
+  function lastGoogle(r) { const x = lengthsGoogle(r); return x.part ? t('now.d.google.part', { read: num(x.part), which: which(r) }) : x.ended.length >= 10 ? t('now.d.google', { days: days(middle(x.ended)) }) : x.ended.length + x.on.length ? t('now.d.google.few') : ''; }
+  const lastSoft = (r) => { const x = lengthsGoogle(r); return Boolean(x.part || x.ended.length < 10); };
+  const panel = (name, x) => (x.ended.length + x.on.length ? `<figure class="q-lines"><figcaption>${Now.mark(name.toLowerCase())} ${esc([x.on.length && t(x.on.length === 1 ? 'now.d.on.one' : 'now.d.on', { n: num(x.on.length) }), x.ended.length && t(x.ended.length === 1 ? 'now.d.over.one' : 'now.d.over', { n: num(x.ended.length) })].filter(Boolean).join(', '))}${x.part ? `. ${esc(t('now.d.latest', { n: num(x.part), which: x.which }))}` : ''}</figcaption><canvas role="img" aria-label="${esc(t('now.d.alt', { name, n: num(x.on.length + x.ended.length) }))}${x.ended.length >= 10 && !x.part ? `. ${esc(t('now.d.half', { days: days(middle(x.ended)) }))}` : ''}"></canvas></figure>` : '');
   const span = (x) => { const every = [...x.on, ...x.ended].sort((a, b) => b - a); return every.length ? Math.max(14, Math.ceil(every[Math.floor(every.length * .03)] / 10) * 10) : 0; };
   const daysKey = (x, g) => `${x.on.length + g.on.length ? `<span><i class="line on"></i>${esc(t('now.d.key.on'))}</span>` : ''}${x.ended.length + g.ended.length ? `<span><i class="line"></i>${esc(t('now.d.key.off'))}</span>` : ''}<span>${esc(t('now.d.key'))}${span(x) && span(g) && span(x) !== span(g) ? ` ${esc(t('now.d.key.scale'))}` : ''}</span>`;
   function daysHtml(r) {
     const x = lengths(r), g = lengthsGoogle(r);
-    return `<h2 class="q-a" id="q-days-a"><span>${esc(lastTitle(r, x))}</span><span data-google="last">${esc(lastGoogle(r))}</span></h2>
+    return `${Now.duo('q-days-a', Now.say('meta', esc(lastTitle(r, x))), Now.say('google', esc(lastGoogle(r)), 'data-google="last"', lastSoft(r)))}
       <p class="now-key" data-google="key">${daysKey(x, g)}</p>
       <div class="q-two" data-play>${panel('Meta', x)}<div data-google="lines">${panel('Google', g)}</div></div>`;
   }
@@ -229,10 +234,17 @@ const Questions = (() => {
   }
   function ideasHtml(r) {
     const f = (r.struttura || {}).copy_families, groups = f && f.measurable ? f.top_families || [] : [], of = (id) => (r.ads || []).find((ad) => ad.library_id === id), rest = f && f.measurable ? f.families_count - groups.length : 0;
-    return `<h2 class="q-a" id="q-ideas-a"><span>${esc(ideasTitle(f, r))}</span><span data-google="formats">${esc(ideasGoogle(r))}</span></h2>
-      ${f && f.measurable ? `<p class="q-line">${esc(t(f.capped ? 'now.i.line.first' : 'now.i.line', { n: num(f.evaluated), all: num(f.total_with_text) }))}${tongues(f, r) > 1 ? ` ${esc(t('now.i.tongues.x'))}` : ''}</p>` : ''}
-      ${groups.length ? `<div class="q-piles" data-play>${groups.map((g) => { const ads = g.member_ids.map(of).filter(Boolean), pics = ads.filter((ad) => ad.thumbnail).slice(0, 5); return `<button type="button" data-action="open-ad" data-value="${esc((ads[0] || {}).library_id || g.representative_id)}"><span class="pile">${pics.length ? '' : `<span class="blank">${esc(t('now.i.nopic'))}</span>`}${pics.map((ad, i) => `<span style="--i:${i};--n:${pics.length}">${mediaImg(ad.thumbnail, '')}</span>`).reverse().join('')}</span><strong>${esc(g.opening || t('t.notext'))}</strong><small>${esc(t(g.size === 1 ? 'now.i.size.one' : 'now.i.size', { n: num(g.size) }))}</small></button>`; }).join('')}</div>
-      ${rest > 0 && groups[0].size > 1 ? `<p class="q-said">${esc(t(rest === 1 ? 'now.i.rest.one' : 'now.i.rest', { n: num(rest) }))}</p>` : ''}` : ''}`;
+    const under = f && f.measurable ? `${esc(t(f.capped ? 'now.i.line.first' : 'now.i.line', { n: num(f.evaluated), all: num(f.total_with_text) }))}${tongues(f, r) > 1 ? ` ${esc(t('now.i.tongues.x'))}` : ''}` : '';
+    return `${Now.duo('q-ideas-a', Now.say('meta', esc(ideasTitle(f, r))), Now.say('google', esc(ideasGoogle(r)), 'data-google="formats"'), under)}
+      ${groups.length ? `${Now.fig('meta', t('now.fig.ideas'))}<div class="q-piles" data-play>${groups.map((g) => { const ads = g.member_ids.map(of).filter(Boolean), pics = ads.filter((ad) => ad.thumbnail).slice(0, 5); return `<button type="button" data-action="open-ad" data-value="${esc((ads[0] || {}).library_id || g.representative_id)}"><span class="pile">${pics.length ? '' : `<span class="blank">${esc(t('now.i.nopic'))}</span>`}${pics.map((ad, i) => `<span style="--i:${i};--n:${pics.length}">${mediaImg(ad.thumbnail, '')}</span>`).reverse().join('')}</span><strong>${esc(g.opening || t('t.notext'))}</strong><small>${esc(t(g.size === 1 ? 'now.i.size.one' : 'now.i.size', { n: num(g.size) }))}</small></button>`; }).join('')}</div>
+      ${rest > 0 && groups[0].size > 1 ? `<p class="q-said">${esc(t(rest === 1 ? 'now.i.rest.one' : 'now.i.rest', { n: num(rest) }))}</p>` : ''}` : ''}
+      <div data-google="forms">${formsGoogle(r)}</div>`;
+  }
+  /* Text, picture, video: one bar shared out among the ads read. */
+  function formsGoogle(r) {
+    const a = Now.google(r); if (!a || a.outcome !== 'ok' || !a.ads.length) return '';
+    const rows = ['text', 'image', 'video'].map((k) => [k, a.ads.filter((x) => x.format === k).length]).filter(([, n]) => n);
+    return rows.length ? `${Now.fig('google', t('now.fig.forms'))}<ul class="q-forms">${rows.map(([k, n]) => `<li style="flex-grow:${n}"><i></i><b>${esc(num(n))}</b> ${esc(t(`now.form.${k}`))}</li>`).join('')}</ul>` : '';
   }
 
   /* ---------- the page ---------- */
@@ -244,13 +256,22 @@ const Questions = (() => {
     const w = weigh(r), top = w.rows[0], line = top && text(top.ad).trim();
     return top && line !== t('t.notext') && (w.byPeople || top.n > 1) ? { ad: top.ad, byPeople: w.byPeople, tied: !w.byPeople && w.rows[1] && w.rows[1].n === top.n, line: line.length > 70 ? `${line.slice(0, 70).replace(/[\s,.;:–-]+\S*$/, '')}…` : line } : null;
   }
+  /* On Google: the ad shown on the most days, among those still running if there are any, by the main advertiser. */
+  function doGoogle(r) {
+    const a = Now.google(r), own = a && a.outcome === 'ok' ? Now.makers(a).main : '', rows = lasting(a).filter((x) => !own || x.advertiser === own), on = rows.filter((x) => Now.live(r, x)), list = on.length ? on : rows;
+    if (!list.length) return ['', ''];
+    const same = list.filter((x) => x.days_shown === list[0].days_shown), top = same.find(Now.wrote) || same[0], wrote = Now.wrote(top), tied = same.length > 1;       // among equals, one that can be told by its words
+    const ad = wrote ? `«${wrote}»` : t(`now.do.ad.${top.format === 'unknown' ? 'text' : top.format}`, { date: Now.day(top.first_shown, r) });
+    return [esc(t(`now.do.google${on.length ? '' : '.over'}${tied ? '.tied' : ''}`, { ad: S.lang === 'it' ? ad : ad.replace('«', '“').replace('»', '”') })),
+      `${esc(t('now.do.google.why', { days: days(top.days_shown) }))} <a href="${esc(top.url)}" target="_blank" rel="noopener">${esc(t('now.do.google.open'))}</a>`];
+  }
   function doHtml(r) {
-    const x = first(r); if (!x) return `<h2 class="q-a" id="q-do-a"><span>${esc(t('now.do'))}</span></h2>`;
+    const x = first(r), [google, why] = doGoogle(r), gx = `<p class="duo-g" data-google="why">${why}</p>`, sayG = Now.say('google', google, 'data-google="do"');
+    if (!x) return Now.duo('q-do-a', Now.say('meta', esc(t('now.do'))), sayG, '', gx);
     const f = (r.struttura || {}).copy_families, own = (x.ad.languages || []).length === 1 && x.ad.languages[0], day_ = (r.fetched_at || '').slice(0, 10);
     const language = own && own !== S.lang && f && f.measurable && tongues(f, r) > 1 ? ` ${t('now.do.in', { language: new Intl.DisplayNames(S.lang, { type: 'language' }).of(own) })}` : '';
     const state = x.ad.status === 'active' ? (day_ && day_ < new Date().toISOString().slice(0, 10) ? t('now.do.was', { date: day(day_) }) : t('now.do.on')) : x.ad.ended ? t('now.do.over', { date: day(x.ad.ended) }) : '';
-    return `<h2 class="q-a" id="q-do-a"><span>${esc(t(x.byPeople ? 'now.do.reach' : x.tied ? 'now.do.tied' : 'now.do.used', { text: x.line }))}</span></h2>
-      <p class="q-line">${esc(`${state} ${t(x.byPeople ? 'now.do.why' : 'now.do.why.used')}${language}`)} <button type="button" class="linklike" data-action="open-ad" data-value="${esc(x.ad.library_id)}">${esc(t('now.do.open'))}</button></p>
+    return `${Now.duo('q-do-a', Now.say('meta', esc(t(x.byPeople ? 'now.do.reach' : x.tied ? 'now.do.tied' : 'now.do.used', { text: x.line }))), sayG, `${esc(`${state} ${t(x.byPeople ? 'now.do.why' : 'now.do.why.used')}${language}`)} <button type="button" class="linklike" data-action="open-ad" data-value="${esc(x.ad.library_id)}">${esc(t('now.do.open'))}</button>`, gx)}
       <p class="q-line">${esc(t('now.do'))}</p>`;
   }
   /* The figures behind the words, for those who know them. */
@@ -326,8 +347,10 @@ const Questions = (() => {
   new MutationObserver(() => { if ($('#q-days.in')) drawLines(false); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   document.addEventListener('google-read', () => {
     const box = $('#questions'); if (!box || !shown) return;
-    $('#q-ads [data-google=title]', box).textContent = adsGoogle(shown); $('#q-ads [data-google=list]', box).innerHTML = googleBars(shown);
-    $('[data-google=last]', box).textContent = lastGoogle(shown); $('[data-google=formats]', box).textContent = ideasGoogle(shown);
+    const put = (name, html) => { const el = $(`[data-google=${name}]`, box); if (el) el.innerHTML = html; return el; }, [first_, why] = doGoogle(shown);
+    put('title', esc(adsGoogle(shown))); put('list', googleShelf(shown)); put('people', esc(peopleGoogle(shown)));
+    put('last', esc(lastGoogle(shown))).parentElement.classList.toggle('soft', lastSoft(shown)); put('formats', esc(ideasGoogle(shown))); put('forms', formsGoogle(shown));
+    put('do', first_); put('why', why);
     $('[data-google=key]', box).innerHTML = daysKey(lengths(shown), lengthsGoogle(shown));
     $('[data-google=lines]', box).innerHTML = panel('Google', lengthsGoogle(shown)); if ($('#q-days.in')) drawLines(false);
   });

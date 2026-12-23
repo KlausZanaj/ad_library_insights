@@ -30,7 +30,7 @@ from ..lab import precheck, ritmo
 from ..storage import DiskCache, Throttle
 
 STATIC = Path(__file__).parent / "static"
-GOOGLE_PAGES = 5               # of 100 ads each: a longer list is read from its latest ads, and says so
+GOOGLE_PAGES = 5               # of 100 ads each, only when asked for: every page is a request, and Google may refuse them
 TABLE_THUMBNAILS = 150         # thumbnails kept for the ads listed in the table
 KEYWORD_SCROLLS = 8
 DURATA_WINDOWS = (60, 90, 120, 180)
@@ -94,6 +94,7 @@ class Workspace:
         self.frame_folders: dict[str, Path] = {}     # key given to the page -> stills folder of a pack
         self.opener = open_folder
         self.google = google_ads.GoogleAdsClient(Path(home) / "google" if home else None)
+        self.google_pictures: dict[str, str] = {}       # address of the picture of each ad read on Google, by id
         self._lock = asyncio.Lock()
         self._current: Job | None = None
 
@@ -299,16 +300,30 @@ class Workspace:
         return JSONResponse(self._public_ai_job(entry), status_code=202)
 
     async def read_google(self, request: Request) -> Response:
-        """The ads of one site on Google. It never fails the report: what went wrong is in the answer."""
+        """The ads of one site on Google. It never fails the report: what went wrong is in the answer.
+
+        One request, or two when they complete the list: the ads on air are the first of the list, so more
+        pages would not change them. ``all`` reads on, ``fresh`` asks again what was read less than a day ago.
+        """
         if not _allowed_origin(request):
             return JSONResponse({"error": "forbidden_origin"}, status_code=403)
         try:
             body = await _json_object(request)
             country = str(body.get("country") or "ALL")
-            found = await self.google.read(str(body.get("domain") or "")[:253], country, GOOGLE_PAGES, bool(body.get("fresh")))
+            found = await self.google.read(str(body.get("domain") or "")[:253], country, GOOGLE_PAGES if body.get("all") else None, bool(body.get("fresh")))
         except (ValueError, TypeError) as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
+        self.google_pictures.update({ad["id"]: ad["image"] for ad in found["ads"] if ad.get("image")})
         return JSONResponse(found)
+
+    async def google_picture(self, request: Request) -> Response:
+        """The picture of an ad already read on Google, kept on disk like those of Meta: only addresses Google gave are opened."""
+        name = request.path_params["name"]
+        path = await asyncio.to_thread(self.client.media.save, self.google_pictures.get(name), f"google_{name}") \
+            if name in self.google_pictures else None
+        if not path:
+            return JSONResponse({"error": "not_found"}, status_code=404)
+        return FileResponse(path, headers={"Cache-Control": "max-age=86400"})
 
     async def _run_promises(self, entry: dict, country: str, page_id: str, sheet: str) -> None:
         def read() -> dict:
@@ -849,6 +864,7 @@ def create_app(client: AdLibraryClient | None = None, home: Path | None = None,
         Route("/api/rivals", space.rivals),
         Route("/api/differences", space.create_differences_job, methods=["POST"]),
         Route("/api/google", space.read_google, methods=["POST"]),
+        Route("/google-picture/{name}", space.google_picture),
         Route("/api/ai/promises", space.run_promises, methods=["POST"]),
         Route("/api/tests/plan", space.test_plan, methods=["POST"]),
         Route("/api/tests", space.tests, methods=["GET", "POST"]),

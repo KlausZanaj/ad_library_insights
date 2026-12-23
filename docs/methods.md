@@ -117,7 +117,20 @@ Code: [`lab/prova.py`](../src/ad_library_insights/lab/prova.py).
 
 ## Meta and Google
 
-The app reads the Meta Ad Library only. For Google it opens the Ads Transparency Center on the company's website, and adds nothing to the figures of Meta.
+On the page of a company the app reads both archives and shows them one under the other, Meta first. The figures are never added up: Meta is one Facebook page, Google is every ad that leads to a website. Keyword searches, comparisons, reports and AI assistants use Meta only.
+
+What the app reads on Google:
+
+- **Which ads.** Those that lead to the site most of the company's Meta ads lead to; it can be changed on the page. Agencies and resellers may publish some of them: the page says how many are by the main advertiser.
+- **How many requests.** One for each company, with the 100 ads shown last; two when that completes a list of 200 at most. A list of up to 500 is read to its end only when asked. Never more than 25 requests an hour.
+- **Active.** Shown in the last three days, because Google publishes with a delay of two or three. The list is ordered by last day shown, so the count is exact as long as the oldest ad read is older than that; otherwise the page says "at least".
+- **Days shown.** The days on which the ad was really shown, as Google gives them, in all countries.
+- **How many in a year.** Google gives an exact total for small lists and a range for long ones.
+- **When Google refuses.** The app stops, waits at least an hour and does not try to get around it. It shows the last reading saved, up to 30 days old, with its date; without one, a link to the company's ads on Google's own page.
+
+Code: [`google_ads.py`](../src/ad_library_insights/google_ads.py).
+
+What the two archives publish:
 
 - **Meta.** Reach and audience are read on the detail page of each ad, where Meta shows them for ads delivered in the EU and in the UK. Reach counts accounts once within one ad. The apps are those named on each ad. Meta's [page about the Library](https://transparency.meta.com/researchtools/ad-library-tools) could not be read directly.
 - **Where the ads appear on Google.** Google's [guide](https://support.google.com/adspolicy/answer/13733850) names Search, Display, Gmail and YouTube. The Center also has filters for Maps, Shopping and Play.

@@ -42,6 +42,7 @@ BASE = "https://adstransparency.google.com"
 SEARCH_URL = BASE + "/anji/_/rpc/SearchService/SearchCreatives?authuser="
 PAGE_SIZE = 100                   # above 100 the service answers 200 with an empty object
 CACHE_SECONDS = 24 * 3600
+KEPT_SECONDS = 30 * 24 * 3600     # an older list is shown, with its date, when a new one cannot be read
 MIN_INTERVAL = 2.5
 MAX_PER_HOUR = 25                 # our own prudence: the real threshold is not known
 LONGEST_WAIT = 30.0               # a longer wait is reported instead of slept through
@@ -586,11 +587,11 @@ class GoogleAdsClient:
 
     async def _read(self, site: str, code: str, max_pages: int | None, refresh: bool) -> dict:
         key, before, problem = f"list|{site}|{code}", self.requests, None
-        saved = self.cache.get(key)
+        saved, old = self.cache.get(key), self.cache.last(key, KEPT_SECONDS)
         try:
-            pages = [parse_page(raw, code) for raw in saved["pages"]] if saved else []
+            pages = [parse_page(raw, code) for raw in old["pages"]] if old else []
         except (_Changed, KeyError, TypeError):      # written by a version that read other fields
-            saved, pages = None, []
+            saved, old, pages = None, None, []
         entry = saved if saved and not refresh else {"read_at": self._clock(), "pages": []}
         kept, pages = pages, pages if entry is saved else []
         while not pages or (pages[-1].token and len(pages) < (max_pages or self._pages_worth(pages[0]))):
@@ -609,9 +610,10 @@ class GoogleAdsClient:
             if not problem:
                 with contextlib.suppress(OSError):
                     self.cache.put(key, entry)
-        if not pages and kept:        # a refresh that failed: what was read earlier is still good
-            entry, pages = saved, kept
-        return self._result(site, code, pages, entry["read_at"], problem, self.requests - before)
+        stale = not pages and bool(kept)
+        if stale:                     # a new reading that failed: what was read earlier is still good, with its date
+            entry, pages = old, kept
+        return self._result(site, code, pages, entry["read_at"], problem, self.requests - before, stale)
 
     @staticmethod
     def _pages_worth(first: _Page) -> int:
@@ -668,14 +670,15 @@ class GoogleAdsClient:
         return answer
 
     def _result(self, site: str, code: str, pages: list[_Page], read_at: float,
-                problem: _Failure | None, requests: int) -> dict:
+                problem: _Failure | None, requests: int, stale: bool = False) -> dict:
         ads = list({ad["id"]: ad for page in pages for ad in page.ads}.values())
         total = pages[0].total if pages else None
         unreadable = sum(page.unreadable for page in pages)
         empty = bool(pages) and not ads
-        if empty and problem:
+        doubt = None if stale else problem        # what stopped a new reading says nothing about the earlier one
+        if empty and doubt:
             total = {**total, "exact": False}
-        complete = bool(pages) and not problem and not pages[-1].token and not unreadable \
+        complete = bool(pages) and not doubt and not pages[-1].token and not unreadable \
             and total is not None and total["min"] <= len(ads) <= total["max"]
         missing: dict[str, int] = {}
         for page in pages:
@@ -694,11 +697,12 @@ class GoogleAdsClient:
             "dates_cover": "all countries",
             "list": {"read": len(ads), "complete": complete, "more": bool(pages and pages[-1].token), "pages": len(pages), "unreadable": unreadable,
                      "missing_fields": missing},
-            "status": status(ads, today, complete, no_ads=empty and not problem),
+            "status": status(ads, today, complete, no_ads=empty and not doubt),
             "on_air_by_month": on_air_by_month(ads, today, complete) if pages else [],
             "ads": ads,
             "read_at": _iso(read_at) if pages else None,
             "from_cache": bool(pages) and not requests,
+            "stale": stale,
             "requests": requests,
         }
 
@@ -714,6 +718,8 @@ async def read_google_ads(domain: str, country: str, max_pages: int | None = Non
     Raises ValueError only for a domain or country that cannot be asked for. Anything else is told by
     ``outcome``: "ok", "empty", "blocked", "error" or "changed". With "ok" a ``problem`` that is not None
     says why the list stops early or was not refreshed; with "empty" it says the zero was not checked.
+    ``stale`` marks a list read earlier, up to a month before, shown because a new one could not be read:
+    everything in it is as of ``read_at``.
 
     One request is enough for up to 100 ads and is not repeated for 24 hours. The second page is read by
     itself only when it completes the list; ``max_pages`` asks for more.

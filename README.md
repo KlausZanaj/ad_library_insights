@@ -119,7 +119,9 @@ Both companies publish the ads they show, but the two archives measure different
 | What is counted | People reached, once each within one ad | Times shown, in ranges, 90 days later |
 | Where that figure exists | Ads shown in the EU and the UK | Ads shown in the European Economic Area and Türkiye |
 | Audience | Age, gender and places, chosen and reached | Whether a criterion was used, not which one |
-| In this app | Read and analysed | A link that opens the company's ads on Google's site |
+| In this app | Read and analysed | The ads that lead to the company's site: how many are active, since when, on how many days they were shown |
+
+Google sometimes refuses automatic readings. The app then stops, shows the last reading it saved with its date, or a link to the company's ads on Google's own page. The part about Meta does not depend on it.
 
 How each line was checked: [docs/methods.md](docs/methods.md#meta-and-google).
 

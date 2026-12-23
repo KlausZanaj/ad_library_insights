@@ -403,6 +403,19 @@ def test_the_saved_list_lasts_a_day(world):
     assert not w.read()["from_cache"]
 
 
+def test_an_old_list_is_better_than_nothing_when_google_refuses(world):
+    w = world(COMPLETE, (302, {"Location": "https://www.google.com/sorry/index"}, ""))
+    first = w.read()
+    assert first["stale"] is False
+    w.now += 3 * 24 * 3600
+    result = w.read()
+    assert result["outcome"] == "ok" and result["stale"] and result["problem"]["kind"] == "refused"
+    assert result["read_at"] == first["read_at"] and result["status"] == first["status"]      # as of the day it was read
+    w.now += 28 * 24 * 3600                                                                   # more than a month: nothing to show
+    w.answers = [(429, {}, "")]
+    assert w.read()["outcome"] == "blocked"
+
+
 # --- The real transport, against a server on this computer -------------------------------------------------
 
 def test_the_transport_does_not_follow_redirects_or_pose_as_a_browser(monkeypatch):
