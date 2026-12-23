@@ -31,8 +31,20 @@ def test_above_every_other_month_is_a_push_and_below_every_one_a_slowdown():
 def test_a_month_like_others_of_the_year_is_not_called_a_push():
     busy = ask(ads(*USUAL, *[100] * 40, *[1] * 24))                     # one batch of forty in the autumn
     assert (busy["state"], busy["recent"], busy["usual"]) == ("above", 24, 8)
+    assert (busy["previous"], busy["most"], busy["least"]) == (8, 48, 8)
     quiet = ask(ads(*[d for d in USUAL if not 84 <= d < 112], 2))
     assert (quiet["state"], quiet["recent"]) == ("below", 1)
+
+
+def test_a_quiet_month_across_two_periods_is_not_missed():
+    # nothing for four weeks, half in one period of twenty-eight days and half in the next
+    rows = ads(*[d for d in USUAL if not 126 <= d < 154], 2)
+    assert (ask(rows)["state"], ask(rows)["recent"]) == ("below", 1)
+
+
+def test_the_usual_pace_is_a_whole_number_and_it_is_the_one_compared():
+    answer = ask(ads(*USUAL, *range(1, 13)))
+    assert isinstance(answer["usual"], int) and answer["state"] == ("pushing" if answer["recent"] >= 1.5 * answer["usual"] else "steady")
 
 
 def test_a_handful_of_ads_is_told_without_a_verdict():
@@ -58,7 +70,7 @@ def test_launches_in_batches_at_a_steady_pace_are_seldom_called_a_push():
     for _ in range(400):
         dice.shuffle(days)
         said += ask(ads(*[age for age, n in enumerate(days) for _ in range(n)]))["state"] in ("pushing", "slowing")
-    assert said / 400 < .15                                             # one in twelve for each side, at the most
+    assert said / 400 < .1
 
 
 def test_a_page_without_dates_is_still_told():

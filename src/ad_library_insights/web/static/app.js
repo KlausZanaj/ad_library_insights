@@ -1323,7 +1323,7 @@ function tldrSection(r) {
       ? t('tldr.durata.median', { window: num(r.durata.window_days || 90), median: num(r.durata.median_days) })
       : t('tldr.durata.open', { window: num(r.durata.window_days || 90) });
   }
-  if (r.mode === 'company' && r.ritmo && r.ritmo.available) {
+  if (r.mode === 'company' && !r.spinta && r.ritmo && r.ritmo.available) {
     const m = r.ritmo;
     if (m.trigger_ai) {
       const parts = [];
@@ -1358,7 +1358,7 @@ function tldrSection(r) {
     const p1Sub = reach != null
       ? t('tldr.p1.s', { reach: num(reach), country: region(r.country), active: num(total) })
       : t('tldr.p1.empty', { country: region(r.country) });
-    const p2Val = t('tldr.p2.v.ritmo', { state: stLbl, weekly: num(s.new_per_week) });
+    const p2Val = r.spinta ? weeklyStr : t('tldr.p2.v.ritmo', { state: stLbl, weekly: num(s.new_per_week) });
     const p2Sub = (r.durata && r.durata.available && r.durata.median_reached)
       ? t('tldr.p2.s.dur', { median: num(r.durata.median_days) })
       : t('tldr.p2.s.nodur', { video: pct(s.video_share), holding: num(v.holding || 0) });

@@ -193,6 +193,37 @@ def test_without_the_list_of_the_united_kingdom_the_gap_is_declared():
     assert found["spinta"]["reason"] == "area" and found["spinta"]["at_least"] is True
 
 
+def test_a_few_unread_ads_of_the_united_kingdom_make_a_floor_not_a_gap():
+    here = [edge((str(i), "2026-05-01", None, True), text=f"desk {i}") for i in range(5)]
+    london = [edge((str(100 + i), "2026-12-20", None, False), text=f"chair {i}") for i in range(20)]
+    lists = (here + london, 25)
+    for total, known in ((21, True), (40, False)):                      # 20 read out of 21, then out of 40
+        found = company(client(lists, lists, uk=(london, total)), "EU")
+        assert found["area_known"] is known and (found["spinta"]["reason"] == "area") is not known
+        assert found["signals"]["active_ads_at_least"] is True          # one ad is missing: the count says "at least"
+    whole = company(client(lists, lists, uk=(london, 20)), "EU")
+    assert whole["signals"]["active_ads_at_least"] is False
+
+
+def test_the_list_holds_the_ended_ads_only_where_the_library_keeps_them():
+    said = lambda country, status: service.listed_status({"country": country, "active_status": status})
+    assert [said("IT", "all"), said("EU", "all"), said("US", "all"), said("ALL", "all"), said("IT", "active")] \
+        == ["all", "all", "active", "active", "active"]
+
+
+def test_the_pace_told_after_the_reading_of_people_still_knows_the_country(tmp_path, monkeypatch):
+    # the rate is computed again once the details are read: that step used to forget where it was
+    from ad_library_insights import server
+    saved = history.History(tmp_path)
+    monkeypatch.setattr(server.history, "History", lambda: saved)
+    old = [edge((str(i), (date(2026, 11, 20) - timedelta(days=9 * i)).isoformat(), None, True), text=f"old {i}") for i in range(20)]
+    new = [edge((str(100 + i), "2026-12-15", None, True), text=f"new {i}") for i in range(30)]
+    for country, source in (("US", "active_only"), ("IT", "cohort_all")):
+        found = company(client((old + new, 50), (old + new, 50)), country)
+        again = asyncio.run(server._deepen(found, 0, False, True))
+        assert again["ritmo"]["source"] == source, country
+
+
 def test_ads_seen_on_air_are_never_reported_as_none():
     found = company(client(([], 0), ([edge(("1", "2026-12-01", None, True), ("2", "2026-12-02", None, True))], 2)))
     assert found["signals"]["active_ads"] == 2 and found["signals"]["active_ads_at_least"] is True
@@ -205,3 +236,19 @@ def test_the_two_lists_never_contradict_each_other():
     found = company(client((active, 2), (both, 1)))
     assert found["ads"][0]["status"] == "active" and records.active_ids(found["ads"]) == {"9", "10"}
     assert [run[0] for run in found["ads"][0]["runs"] if run[3]] == ["9", "10"]
+
+
+def test_the_pace_of_a_country_without_ended_ads_is_told_as_active_only(tmp_path):
+    """The rate is computed again after the details: that step must still know what the list holds."""
+    from ad_library_insights.web.app import Job, create_app
+
+    old = [edge((str(i), (date.today() - timedelta(days=33 + 9 * i)).isoformat(), None, True), text=f"old {i}") for i in range(20)]
+    new = [edge((str(100 + i), (date.today() - timedelta(days=5)).isoformat(), None, True), text=f"new {i}") for i in range(30)]
+    asgi = create_app(client=client((old + new, 50), (old + new, 50)), home=tmp_path)
+    space = asgi.state.workspace
+    for country, source in (("US", "active_only"), ("IT", "cohort_all")):
+        params = {"mode": "company", "page_id": "42", "country": country, "active_status": "all", "level": "data",
+                  "deep": 0, "frames": False, "scroll_rounds": 5, "use_cache": False}
+        job = Job(id=country, params=params)
+        found = asyncio.run(space._collect(job, params, "42"))
+        assert found["ritmo"]["source"] == source, country

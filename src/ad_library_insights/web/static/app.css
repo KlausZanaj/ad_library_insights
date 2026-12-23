@@ -1469,7 +1469,7 @@ body.mcp-host .page { padding-bottom: 40px; }
 
 /* web only */
 /* ---------- the first screen of a company: is it pushing now ---------- */
-:root { --now-dot: #928c7f; }
+:root { --now-dot: #8c8679; }
 [data-theme="dark"] { --now-dot: #6c7791; }
 .with-now #search:empty { display: none; }
 .with-now .page > #search { max-width: 1196px; margin: 0 auto; }
@@ -1491,7 +1491,7 @@ body.mcp-host .page { padding-bottom: 40px; }
 .now-lines dt { padding-top: 1px; font-size: 1.05rem; font-weight: 660; }
 .now-lines dd { max-width: 74em; margin: 0; font-size: 1.05rem; line-height: 1.5; text-wrap: pretty; }
 .now-lines dd > small { color: var(--muted); font-size: inherit; }
-.now-lines .linklike { font-size: .92rem; }
+.now-lines .linklike { font-size: .92rem; } .now-lines .linklike + .linklike { margin-left: 12px; }
 .now :is(.dot, .sq) { display: inline-block; width: 10px; height: 10px; margin-right: 8px; background: var(--now-dot); }
 .now .dot { border-radius: 50%; }
 .now :is(.dot, .sq).on { background: var(--accent); }
@@ -1499,24 +1499,25 @@ body.mcp-host .page { padding-bottom: 40px; }
 .now > canvas { position: absolute !important; top: 0; left: 0; z-index: 0 !important; pointer-events: none; }
 .now-key { display: flex; flex-wrap: wrap; gap: 2px 22px; color: var(--muted); font-size: .9rem; }
 .now-key i + i { margin-left: -3px; }
-.now-lab { position: absolute; top: 0; left: 0; width: 100px; margin-top: -44px; line-height: 1.25; pointer-events: none; }
-.now-lab.up:not(:has(small)) { margin-top: -26px; }
-.now-lab.down { margin-top: 40px; }
+.now-lab { position: absolute; top: 0; left: 0; width: 100px; margin-top: -8px; line-height: 1.25; pointer-events: none; }
+.now-lab.down { margin-top: 48px; }
+.lone .now-key .sq { display: none; }
 .now-lab b { display: block; font-size: 1rem; font-weight: 660; }
-.now-lab small { color: var(--muted); font-size: .84rem; }
+.now-lab small { display: block; color: var(--muted); font-size: .84rem; }
 .now-rest { margin: 72px 0 -34px; padding-top: 34px; border-top: 1px solid var(--line); font-size: 1.5rem; font-weight: 640; letter-spacing: -.02em; }
 .fresh :is(.now-lines, .now-key) { animation: now-in .6s 1.1s backwards; }
+.fresh :is(.now-top, .now-q, h1, .now-months, .now-lab) { animation: now-in .5s .45s backwards; }
 @keyframes now-in { from { opacity: 0; } }
 .now-ghost { position: absolute; left: 0; right: 0; z-index: 3; height: 100vh; overflow: hidden; pointer-events: none; }
 .now-ghost > * { position: absolute; padding: 2px; animation: now-shrink .62s cubic-bezier(.5, 0, .75, 0) forwards; }
 .now-ghost :is(img, svg) { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; object-position: 50% 32%; }
-@keyframes now-shrink { 60% { opacity: .9; } to { opacity: 0; transform: scale(.05); border-radius: 50%; } }
+@keyframes now-shrink { from { opacity: var(--seen, 1); } 60% { opacity: calc(var(--seen, 1) * .9); } to { opacity: 0; transform: scale(.05); border-radius: 50%; } }
 .now-site { display: grid; gap: 6px; }
 .now-site span { display: flex; gap: 8px; }
 .now-site input { width: min(300px, 60vw); padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .now-months { position: absolute; top: 0; right: 0; display: flex; }
-.now-months button { position: relative; flex: 1 1 0; overflow: hidden; white-space: nowrap; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font-size: .9rem; font-weight: 540; }
-.now-months button i { margin-left: 5px; color: var(--muted); font-style: normal; font-weight: 440; }
+.now-months button { position: relative; flex: 1 1 0; overflow: hidden; white-space: nowrap; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font-size: .9rem; font-weight: 540; line-height: 1.2; }
+.now-months button i { display: block; color: var(--muted); font-size: .78rem; font-style: normal; font-weight: 440; }
 .now-months button:disabled { color: var(--muted-soft); font-weight: 440; cursor: default; }
 .now-months button:not(:disabled):hover { background: var(--sunken); }
 .now-months button[aria-pressed="true"] { color: var(--accent); font-weight: 680; }
@@ -1545,19 +1546,25 @@ a.now-pick:hover strong { text-decoration: underline; text-underline-offset: 3px
 .now-how { margin-top: 30px; color: var(--muted); font-size: .95rem; }
 .now-how summary { width: max-content; color: var(--text); font-weight: 560; cursor: pointer; }
 .now-how p { max-width: 74ch; margin-top: 10px; line-height: 1.55; }
+@media (max-width: 955px) {
+  .now-lab { display: flex; gap: 8px; align-items: baseline; width: auto; }
+  .now-lab.up { position: static; margin: 6px 0 0; transform: none !important; }
+  .now-lab.down { margin-top: 46px; }
+  .now-lab b { font-size: .95rem; }
+}
 @media (max-width: 720px) {
   .now-top { flex-wrap: wrap; }
   .now-read { margin-left: 0; width: 100%; justify-content: flex-start; }
+  .now-lines { order: 1; margin-top: 26px; }
   .now-lines > div { grid-template-columns: minmax(0, 1fr); }
-  .now-stage { height: 520px; }
-  .now-lab { display: flex; gap: 8px; align-items: baseline; width: auto; }
-  .now-lab.up, .now-lab.up:not(:has(small)) { position: static; margin: 6px 0 0; transform: none !important; }
-  .now-lab.down { margin-top: 46px; }
-  .now-lab b { font-size: .95rem; }
-  .now-months button { font-size: .74rem; letter-spacing: -.02em; line-height: 1.2; }
-  .now-months button i { display: block; margin: 0; font-size: .68rem; }
+  .now-picks { order: 2; }
+  .now-how { order: 3; }
+  .now-rest { order: 4; }
+  .now-stage { height: 440px; }
+  .now-months button { font-size: .74rem; letter-spacing: -.02em; }
+  .now-months button i { font-size: .68rem; }
   .now-row { display: flex; gap: 14px; overflow-x: auto; margin-right: -20px; padding-right: 20px; scroll-snap-type: x proximity; }
   .now-pick { flex: 0 0 62%; scroll-snap-align: start; }
 }
-@media (prefers-reduced-motion: reduce) { .now-pic { transition: none; } .fresh :is(.now-lines, .now-key) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .now-pic { transition: none; } .fresh :is(.now-lines, .now-key, .now-top, .now-q, h1, .now-months, .now-lab) { animation: none; } }
 /* end web only */

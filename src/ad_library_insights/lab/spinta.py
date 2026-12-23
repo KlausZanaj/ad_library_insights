@@ -2,7 +2,7 @@
 
 Counted in ads, each on the day it started. Ads are launched in batches, so a formula that takes
 them one by one would call a push what is only a busy month: the last four weeks are set beside
-every other four weeks of the year, one by one. ``pushing`` and ``slowing`` are said only when
+every other four weeks of the year in a row, starting from any day. ``pushing`` and ``slowing`` are said only when
 the last four are above, or below, all of them and well away from the middle one. The comparison
 is made only when it can hold: ended ads are kept by the library (it does so for the European
 Union and the United Kingdom), the list was read to its end, there is half a year to look at.
@@ -11,7 +11,8 @@ Otherwise the answer is what is certain, how many ads are on air and when the la
 from __future__ import annotations
 
 from datetime import date, timedelta
-from statistics import median
+from itertools import accumulate
+from statistics import median_low
 
 COMPLETE_SHARE = 0.9
 RECENT_DAYS = 28
@@ -75,6 +76,7 @@ def analyze(ads: list[dict], found: dict, as_of: date, active_status: str = "all
               "loaded_share": share, "as_of": as_of.isoformat(),
               "last_start": max(starts).isoformat() if starts else None, "last_end": max(ends).isoformat() if ends else None,
               "year": len(year) if complete else None, "recent": None, "usual": None, "windows": None,
+              "previous": None, "most": None, "least": None,
               "peak": _peak(year) if complete else None}
     if not active:
         if floor:
@@ -88,9 +90,10 @@ def analyze(ads: list[dict], found: dict, as_of: date, active_status: str = "all
     count = min((max(ages) + 1) // RECENT_DAYS - 1, MAX_WINDOWS)
     if count < MIN_WINDOWS:
         return {**answer, "recent": recent, "reason": "young"}
-    past = [sum(RECENT_DAYS * k <= age < RECENT_DAYS * (k + 1) for age in ages) for k in range(1, count + 1)]
-    usual = median(past)
-    answer.update(recent=recent, usual=usual, windows=count)
+    until = list(accumulate((ages.count(day) for day in range(RECENT_DAYS * (count + 1))), initial=0))
+    past = [until[day + RECENT_DAYS] - until[day] for day in range(RECENT_DAYS, RECENT_DAYS * count + 1)]
+    usual = median_low(past)
+    answer.update(recent=recent, usual=usual, windows=count, previous=past[0], most=max(past), least=min(past))
     if max(recent, usual) < MIN_ADS:
         return {**answer, "reason": "few"}
     if recent >= RATIO * usual:

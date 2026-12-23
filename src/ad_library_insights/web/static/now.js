@@ -8,7 +8,9 @@ const Now = (() => {
   const FLY = 1500, SPREAD = 900, RISE = 900, SLIDE = 600;     // milliseconds: flight, wait of the last one, Google, a new layout
   let V = null;                                          // the view on screen, or null
   let seen = '';                                         // the report whose dots have already arrived
+  let opener = null;                                     // the picture that opened a card: the keyboard goes back to it
   let tiles = [];                                        // where the pictures of the loading were: the dots leave from there
+  const NARROW = matchMedia('(max-width: 955px)'), PHONE = matchMedia('(max-width: 720px)');       // no room for names beside the drawing; the drawing before the words
   const google = {};                                     // answers of Google by report
 
   const chance = (i) => { const v = Math.sin(i * 127.1 + 31.7) * 43758.5453; return v - Math.floor(v); };
@@ -24,6 +26,8 @@ const Now = (() => {
   }
   const place = (r) => t(r.country === 'EU' ? 'now.in.eu' : r.country === 'ALL' ? 'now.in.all' : 'now.in', { country: region(r.country) });
   const activeAds = (p) => t(p.at_least ? 'now.active.floor' : p.active === 1 ? 'now.active.one' : 'now.active', { n: num(p.active) });
+  // above the usual but falling, or below it but rising: the answer says so
+  const turned = (p) => p.previous != null && (p.state === 'above' ? p.recent < p.previous : p.state === 'below' && p.recent > p.previous);
   function answer(r) {
     const p = r.spinta, away = r.outside_active ? '.area' : '';        // on air elsewhere: the title says where it is not
     if (p.state === 'stopped') return t(`now.stopped${away}`, { where: place(r) }) + (p.last_end ? ` ${t('now.ended', { date: date(p.last_end, r) })}` : '');
@@ -31,16 +35,21 @@ const Now = (() => {
     if (p.state === 'unknown') return t('now.unknown');
     if (p.state === 'on_air') return t(`now.on_air${away}`, { active: activeAds(p), where: place(r) }) + (p.last_start ? ` ${t('now.last', { date: date(p.last_start, r) })}` : '');
     const usual = Math.round(p.usual);
-    return t(`now.${p.state}`, { fresh: p.recent > 1 ? t('now.new', { n: num(p.recent) }) : t(`now.new.${p.recent}`), usual: usual ? num(usual) : t('now.nobody') });
+    return t(`now.${p.state}${turned(p) ? '.turn' : ''}`, { before: p.previous ? num(p.previous) : t('now.nobody'), fresh: p.recent > 1 ? t('now.new', { n: num(p.recent) }) : t(`now.new.${p.recent}`), usual: usual ? num(usual) : t('now.nobody') });
   }
   function detail(r) {
     const p = r.spinta, out = [];
     if (!['on_air', 'stopped', 'none', 'unknown'].includes(p.state)) out.push(t('now.also', { active: activeAds(p) }));
+    const usual = p.usual ? num(p.usual) : t('now.nobody');
+    if (turned(p)) out.push(t('now.usual', { usual }));
+    else if (p.state === 'above') out.push(t('now.most', { n: num(p.most) }));
+    else if (p.state === 'below') out.push(t('now.least', { n: p.least ? num(p.least) : t('now.nobody') }));
+    else if (p.state === 'steady' && p.previous > 1) out.push(t('now.prior', { n: num(p.previous) }));
     if (p.peak) out.push(t('now.peak', { n: num(p.peak.ads), of: num(p.peak.of), from: date(p.peak.from, r), to: date(p.peak.to, r) }));
     else if (p.year) out.push(t(p.year === 1 ? 'now.year.one' : 'now.year', { n: num(p.year) }));
     if (p.reason && p.state !== 'none') {
       const key = p.reason === 'partial' && p.loaded_share == null ? 'missing' : p.reason;
-      if (key !== 'few') out.push(t(`now.why.${key}`, { share: pct(p.loaded_share) }));
+      out.push(t(`now.why.${key}`, { share: pct(p.loaded_share), recent: num(p.recent), usual }));
     }
     if (r.outside_area) {
       if (r.area_known === false) out.push(t('now.outside.maybe', { n: num(r.outside_area) }));
@@ -49,6 +58,7 @@ const Now = (() => {
     return out.join(' ');
   }
   const range = (total) => (total.exact ? count(total.max, 'n.ads') : t('now.g.range', { min: num(total.min), max: num(total.max) }));
+  const silent = (a) => (a.problem && a.problem.retry_at ? t('now.g.blocked', { time: clock(a.problem.retry_at) }) : t('now.g.failed'));
   /* What Google answered, in words: like Meta's line, and as important. */
   function googleSays(r) {
     const g = google[keyOf(r)] || {}, a = g.answer;
@@ -56,11 +66,12 @@ const Now = (() => {
     if (!a) return t('now.g.failed');
     const where = a.country === 'ALL' ? t('now.g.everywhere') : t('now.in', { country: region(a.country) });
     if (a.outcome === 'empty') return t('now.g.empty', { where });
-    if (a.outcome !== 'ok') return a.problem && a.problem.retry_at ? t('now.g.blocked', { time: clock(a.problem.retry_at) }) : t('now.g.failed');
-    const st = a.status, out = [t('now.g.total', { many: range(a.total), where })];
-    if (st.state === 'running') out.push(t(st.running_ads === 1 && !st.at_least ? 'now.g.running.one' : st.at_least ? 'now.g.running.floor' : 'now.g.running', { n: num(st.running_ads) }));
-    else if (st.state === 'stopped') out.push(t('now.g.stopped', { date: date(st.last_shown, r) }));
-    if (!a.list.complete) out.push(t('now.g.part', { read: num(a.list.read), date: date(a.ads.map((x) => x.last_shown).filter(Boolean).sort()[0], r) }));
+    if (a.outcome !== 'ok') return silent(a);
+    const st = a.status, one = a.total.exact && a.total.max === 1 ? '.one' : '', many = range(a.total);
+    const on = t(`now.g.on.${st.at_least ? 'floor' : st.running_ads === 1 ? 'one' : 'n'}${st.at_least && st.running_ads === 1 ? '.one' : ''}`, { n: num(st.running_ads) });
+    const out = [t(`now.g.total${st.state === 'running' ? '.on' : ''}${one}`, { many, where, on })];
+    if (st.state === 'stopped') out.push(t('now.g.stopped', { date: date(st.last_shown, r) }));
+    if (!a.list.complete) out.push(t('now.g.part', { read: num(a.list.read) }));
     return out.join(' ');
   }
 
@@ -90,25 +101,40 @@ const Now = (() => {
         <div class="now-tip" id="now-tip" hidden></div>
       </div>
       <div class="now-picks" id="now-picks" aria-live="polite"></div>
-      <details class="now-how"><summary>${esc(t('now.how'))}</summary>${['meta', 'pace', 'google', 'sum'].map((k) => `<p>${esc(t(`now.how.${k}`))}</p>`).join('')}${before(r)}</details>
+      <details class="now-how"><summary>${esc(t('now.how'))}</summary>${['meta', 'pace', 'google', 'sum'].map((k) => `<p>${esc(t(`now.how.${k}`))}</p>`).join('')}<div id="now-out">${before(r)}</div></details>
       <h2 class="now-rest">${esc(t('now.rest'))}</h2>
     </section>`;
   }
   /* Beside the name of each half: how much of it is drawn, when it is not all. */
   function labelNote(r, side) {
-    if (side === 'meta') return r.spinta.loaded_share != null && r.spinta.loaded_share < .9 ? `<small>${esc(t('now.lab.part', { share: pct(r.spinta.loaded_share) }))}</small>` : '';
-    const a = (google[keyOf(r)] || {}).answer;
-    return a && a.outcome === 'ok' && !a.list.complete ? `<small>${esc(t('now.lab.g', { read: num(a.list.read) }))}</small>` : '';
+    const a = (google[keyOf(r)] || {}).answer, notes = [];
+    if (side === 'meta') { if (r.spinta.loaded_share != null && r.spinta.loaded_share < .9) notes.push(t('now.lab.part', { share: pct(r.spinta.loaded_share) })); }
+    else if (a && a.outcome === 'ok' && !a.list.complete) notes.push(t('now.lab.g', { read: num(a.list.read) }));
+    const { n, on } = early(r, side);
+    if (n) notes.push(t(`now.lab.before${n === 1 ? '.one' : ''}${on ? '.on' : ''}`, { n: num(n), on: num(on) }));
+    return notes.length ? `<small>${esc(notes.join(', '))}</small>` : '';
   }
-  // ads that started before the drawing begins are said in words
+  // ads that started before the drawing begins: how many, and how many of them are still active
+  function early(r, side) {
+    const { from } = span(r), out = (side === 'meta' ? events(r) : googleRows(r)).filter((e) => at(e.start) < from);
+    return { n: out.length, on: out.filter((e) => e.on).length };
+  }
+  // what is not in the drawing, in words
   function before(r) {
-    const { from } = span(r), n = events(r).filter((e) => at(e.start) < from).length;
-    return n ? `<p>${esc(t(n === 1 ? 'now.before.one' : 'now.before', { n: num(n) }))}</p>` : '';
+    const a = (google[keyOf(r)] || {}).answer, out = [];
+    [['meta', 'Meta'], ['google', 'Google']].forEach(([side, source]) => {
+      const { n, on } = early(r, side);
+      if (n) out.push(t(n === 1 ? 'now.before.one' : 'now.before', { n: num(n), source }) + (on ? ` ${t('now.before.on', { on: num(on) })}` : ''));
+    });
+    const last = a && a.outcome === 'ok' && !a.list.complete && a.ads.map((x) => x.last_shown).filter(Boolean).sort()[0];
+    if (last) out.push(t('now.g.missing', { date: date(last, r) }));
+    return out.map((line) => `<p>${esc(line)}</p>`).join('');
   }
+  const answered = (a) => a.outcome === 'ok' || a.outcome === 'empty';
   function googleHtml(r) {
     const g = google[keyOf(r)] || {}, name = '<dt><i class="sq"></i>Google</dt>';
-    if (g.domain && !g.edit) return `${name}<dd><small>${esc(t('now.google.x', { site: g.domain }))}.</small> <span class="now-g" aria-live="polite">${esc(googleSays(r))}</span> <button type="button" class="linklike" data-now-edit>${esc(t('now.g.change'))}</button></dd>`;
-    return `${name}<dd><form class="now-site" data-now-site><label for="now-site">${esc(t(g.domain ? 'now.g.which' : 'now.g.ask'))}</label><span><input id="now-site" name="site" value="${esc(g.typed || g.domain || '')}" placeholder="${esc(t('now.g.hint'))}" autocomplete="off" spellcheck="false"><button class="btn quiet small">${esc(t('now.g.go'))}</button>${g.answer ? `<button type="button" class="btn quiet small" data-now-keep>${esc(t('now.g.keep'))}</button>` : ''}</span>${g.wrong ? `<small role="alert">${esc(t('now.g.wrong'))}</small>` : ''}</form></dd>`;
+    if (g.domain && !g.edit) return `${name}<dd><small>${esc(t('now.google.x', { site: g.domain }))}.</small> <span class="now-g" aria-live="polite">${esc(googleSays(r))}</span> <button type="button" class="linklike" data-now-edit>${esc(t('now.g.change'))}</button>${g.answer && !answered(g.answer) ? ` <button type="button" class="linklike" data-now-retry>${esc(t('now.g.retry'))}</button>` : ''}</dd>`;
+    return `${name}<dd><form class="now-site" data-now-site><label for="now-site">${esc(t(g.domain ? 'now.g.which' : 'now.g.ask'))}</label><span><input id="now-site" name="site" value="${esc(g.typed || g.domain || '')}" placeholder="${esc(t('now.g.hint'))}" autocomplete="off" spellcheck="false" ${g.busy ? 'readonly' : ''}><button class="btn quiet small" ${g.busy ? 'disabled' : ''}>${esc(t(g.busy ? 'now.g.busy' : 'now.g.go'))}</button>${g.answer ? `<button type="button" class="btn quiet small" data-now-keep>${esc(t('now.g.keep'))}</button>` : ''}</span>${g.wrong ? `<small role="alert">${esc(g.wrong)}</small>` : ''}</form></dd>`;
   }
 
   /* ---------- where each dot goes ---------- */
@@ -136,6 +162,7 @@ const Now = (() => {
     V.low = low;
     V.axis = Math.round(wanted ? V.head + (V.h - V.head - V.band - low) * (V.google.length ? Math.min(.74, Math.max(.45, up / (up + down))) : .62) : V.h - V.band - 2);
     const lab = $('.now-lab.down', V.el);
+    V.el.classList.toggle('lone', !V.google.length);
     lab.hidden = !wanted; lab.innerHTML = `<b>Google</b>${labelNote(V.r, 'google')}`;
   }
   /* One bin a week. The same size for both sources, the largest that lets the fullest week fit. */
@@ -171,7 +198,7 @@ const Now = (() => {
     if (!V) return;
     const { d, w, h, dpr, size, look, hover, over, left } = V;
     const s = V.slid ? ease(Math.min(1, Math.max(0, (stamp - V.slid) / SLIDE))) : 1, axis = V.was + (V.axis - V.was) * s;       // a new layout: the months slide with the dots
-    V.box.style.transform = V.labUp.style.transform = V.labDown.style.transform = `translateY(${axis}px)`;
+    V.box.style.transform = V.labDown.style.transform = `translateY(${axis}px)`; V.labUp.style.transform = `translateY(calc(${axis}px - 100%))`;
     d.setTransform(dpr, 0, 0, dpr, left * dpr, over * dpr); d.clearRect(-left, -over, w + 2 * left, h + over);
     d.strokeStyle = look.line; d.lineWidth = 1; d.beginPath();
     [axis + .5, axis + V.band - .5].forEach((y) => { d.moveTo(V.gut, y); d.lineTo(w, y); });
@@ -183,7 +210,7 @@ const Now = (() => {
       if (u < 1) moving = true;
       const drift = e.free * (1 - k), x = e.fx + (e.x - e.fx) * k + drift * Math.sin(stamp / 700 + e.free * 9), y = e.fy + (e.y - e.fy) * k - Math.sin(Math.PI * u) * e.arc + drift * Math.cos(stamp / 800 + e.free * 5), z = e.fs + (size - e.fs) * k;
       const same = !hover || hover === e || (!e.g && !hover.g && hover.idea === e.idea), picked = !V.chosen || e.start.slice(0, 7) === V.month;
-      d.globalAlpha = (same ? 1 : .22) * (picked || hover ? 1 : .5) * (e.g ? k : e.born ? Math.min(1, Math.max(0, (stamp - e.born) / 420)) : 1);
+      d.globalAlpha = (same ? 1 : .22) * (picked || hover ? 1 : .6) * (e.g ? k : e.born ? Math.min(1, Math.max(0, (stamp - e.born) / 420)) : 1);
       d.fillStyle = e.on ? look.accent : look.soft;
       if (e.g) d.fillRect(x - z * .44, y - z * .44, z * .88, z * .88);
       else { d.beginPath(); d.arc(x, y, z / 2, 0, 7); d.fill(); }
@@ -236,6 +263,7 @@ const Now = (() => {
     const all = [...wall.children]; if (!all.length) return;
     tiles = all.map((el) => el.getBoundingClientRect()).map((b) => ({ x: b.left, y: b.top, w: b.width, h: b.height })).filter((b) => b.y < innerHeight);
     const top = wall.getBoundingClientRect().top, ghost = wall.cloneNode(true);
+    [...ghost.children].forEach((el, i) => el.style.setProperty('--seen', getComputedStyle(all[i]).opacity));       // as bright as it was a moment ago
     ghost.id = ''; ghost.className = 'now-ghost'; ghost.style.top = `${top}px`; ghost.setAttribute('aria-hidden', 'true');
     document.body.append(ghost); setTimeout(() => ghost.remove(), 900);
   }
@@ -247,10 +275,11 @@ const Now = (() => {
     const long = list.map((m, i) => ((list[i + 1] || to) - m) / DAY);              // the first month can be a few days only
     V.marks = list.slice(1).map((m) => scale(+m));
     V.box.style.left = `${gut}px`; V.box.style.height = `${V.band}px`;
+    const px = list.map((m, i) => long[i] / (to - from) * DAY * (V.w - gut)), first = px.findIndex((x) => x >= 22);       // a name that does not fit is left out
     V.box.innerHTML = list.map((m, i) => {
       const iso = m.toISOString().slice(0, 7), here = both.filter((e) => e.start.slice(0, 7) === iso), g = here.filter((e) => e.g).length, n = here.length - g;
       const say = (style) => new Intl.DateTimeFormat(S.lang, { month: style, timeZone: 'UTC' }).format(m);
-      return `<button type="button" style="flex-grow:${long[i]}" data-now-month="${iso}" ${here.length ? '' : 'disabled'} aria-pressed="${V.month === iso}" aria-label="${esc(t('now.month', { month: `${say('long')} ${m.getUTCFullYear()}`, n: num(n), g: num(g) }))}">${long[i] < 12 ? '' : `${esc(say('short'))}${!m.getUTCMonth() || (!i && long[i] > 24) ? `<i>${m.getUTCFullYear()}</i>` : ''}`}</button>`;
+      return `<button type="button" style="flex-grow:${long[i]}" data-now-month="${iso}" ${here.length ? '' : 'disabled'} aria-pressed="${V.month === iso}" aria-label="${esc(t('now.month', { month: `${say('long')} ${m.getUTCFullYear()}`, n: num(n), g: num(g) }))}">${px[i] < 22 ? '' : `${esc(say('short'))}${!m.getUTCMonth() || i === first ? `<i>${m.getUTCFullYear()}</i>` : ''}`}</button>`;
     }).join('');
   }
   /* The month whose pictures open the page: the latest one, or the fullest one for a page that has stopped. */
@@ -269,6 +298,7 @@ const Now = (() => {
     const ran = list.filter((e) => e.end).map((e) => Math.round((at(e.end) - at(e.start)) / DAY)).sort((a, b) => a - b);
     if (!ran.length) return t(n === 1 ? 'now.fate.over.one' : 'now.fate.over', { n: num(n) });
     const a = ran[0], b = ran[ran.length - 1];
+    if (!b) return `${count(n, 'n.ads')}, ${t(n === 1 ? 'now.fate.same.one' : 'now.fate.same')}`;
     return `${count(n, 'n.ads')}, ${t(n === 1 ? 'now.fate.ran.one' : a === b ? 'now.fate.ran' : 'now.fate.within', { days: days(b) })}`;
   }
   function picks() {
@@ -278,7 +308,8 @@ const Now = (() => {
     V.meta.filter(here).forEach((e) => ideas.set(e.ad, [...(ideas.get(e.ad) || []), e]));
     const fits = V.w < 700 ? 6 : Math.max(2, Math.min(6, Math.floor((V.w + 22) / 232))), live = (list) => list.some((e) => e.on);
     const rows = [...ideas].sort((a, b) => Boolean(b[0].thumbnail) - Boolean(a[0].thumbnail) || live(b[1]) - live(a[1]) || b[1].length - a[1].length), total = rows.reduce((sum, [, list]) => sum + list.length, 0);
-    const name = new Intl.DateTimeFormat(S.lang, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at(`${V.month}-01`)), g = V.google.filter(here);
+    const day1 = at(`${V.month}-01`), cut = day1 < V.from;           // the drawing begins inside this month
+    const said = new Intl.DateTimeFormat(S.lang, { month: 'long', year: 'numeric', ...(cut ? { day: 'numeric' } : {}), timeZone: 'UTC' }).format(cut ? V.from : day1), name = cut ? t('now.month.from', { date: said }) : said, g = V.google.filter(here);
     const meta = total ? `<h2>${esc(t(total === 1 ? 'now.picks.one' : 'now.picks', { month: name, n: num(total), ideas: count(rows.length, 'now.ideas') }))}</h2>
       <div class="now-row">${rows.slice(0, fits).map(([ad, list]) => `<button type="button" class="now-pick" data-action="open-ad" data-value="${esc(ad.library_id)}">
         ${ad.thumbnail ? mediaImg(ad.thumbnail, 'now-pic', '', true) : `<span class="now-pic none">${esc(firstLine(ad).slice(0, 90) || t('t.notext'))}</span>`}
@@ -302,12 +333,13 @@ const Now = (() => {
     if (!e) { box.hidden = true; return; }
     const r = V.r, long = Math.round((at(e.end || r.spinta.as_of) - at(e.start)) / DAY), same = e.g ? 0 : V.meta.filter((x) => x.idea === e.idea).length;
     const said = e.g ? t(e.on ? 'now.g.on' : 'now.g.ran', { start: date(e.start, r), end: date(e.end, r) })
-      : e.on ? t('now.tip.on', { start: date(e.start, r), days: days(long) }) : e.end ? t('now.tip', { start: date(e.start, r), end: date(e.end, r), days: days(long) }) : t('now.tip.over', { start: date(e.start, r) });
+      : e.on ? long < 1 ? t('now.tip.today') : t('now.tip.on', { start: date(e.start, r), days: days(long) }) : e.end ? t(long < 1 ? 'now.tip.same.day' : 'now.tip', { start: date(e.start, r), end: date(e.end, r), days: days(long) }) : t('now.tip.over', { start: date(e.start, r) });
     box.innerHTML = `${e.ad && e.ad.thumbnail ? mediaImg(e.ad.thumbnail, 'now-tip-pic') : ''}<span><strong>${esc(e.g ? headline(e.g) : firstLine(e.ad) || t('t.notext'))}</strong><small>${esc(said)}${same > 1 ? `<br>${esc(t('now.tip.same', { n: num(same) }))}` : ''}${e.g ? `<br>${esc(t('now.tip.out'))}` : ''}</small></span>`;
     box.hidden = false;
     const wide = box.offsetWidth, tall = box.offsetHeight, above = e.y - tall - V.size - 10;
-    box.style.left = `${Math.max(0, Math.min(V.w - wide, e.x - wide / 2))}px`;
-    box.style.top = `${above > V.head - 20 ? above : e.y + V.size + 10}px`;
+    const over = above > V.head - 20 || V.w < wide * 2 + 80;                 // no room above: beside its column, which stays in sight
+    box.style.left = `${Math.max(0, Math.min(V.w - wide, over ? e.x - wide / 2 : e.x > V.w / 2 ? e.x - wide - 34 : e.x + 34))}px`;
+    box.style.top = `${over ? above > V.head - 20 ? above : e.y + V.size + 10 : e.g ? Math.max(V.axis + V.band + 6, Math.min(V.h - tall, e.y - tall / 2)) : Math.max(V.head - 20, Math.min(V.axis - tall - 6, e.y - tall / 2))}px`;
   }
   function point(e) { if (!V || V.hover === e) return; V.hover = e; V.el.style.cursor = e ? 'pointer' : ''; tip(e); paint(); }
 
@@ -316,12 +348,17 @@ const Now = (() => {
     const key = keyOf(r), reach = ((r.signals || {}).reach || {}).top_countries || [], old = google[key] || {};
     // Google has no list for Europe: the country where most of the people were reached, or every country
     const country = !['EU', 'ALL'].includes(r.country) ? r.country : reach[0] && reach[0].share >= .5 ? reach[0].country : 'ALL';
-    if (!old.answer) google[key] = { domain, state: 'reading' };        // a site already read stays until the new one answers
+    const keeps = old.answer && answered(old.answer), base = { ...old, busy: false, first: false };
+    google[key] = keeps ? { ...old, edit: true, busy: true, wrong: '', typed: domain } : { domain, state: 'reading' };        // a site already read stays until the new one answers
     refreshGoogle(r);
-    try { google[key] = { domain, state: 'done', answer: await api('/api/google', { method: 'POST', body: { domain, country } }) }; }
-    catch { google[key] = { ...old, state: old.answer ? 'done' : 'asked', edit: true, wrong: true, typed: domain }; }
+    try {
+      const got = await api('/api/google', { method: 'POST', body: { domain, country } });
+      google[key] = answered(got) || !keeps ? { domain, state: 'done', answer: got }
+        : { ...base, edit: true, typed: domain, wrong: `${silent(got)} ${t('now.g.kept', { site: old.domain })}` };
+    } catch { google[key] = { ...base, state: old.answer ? 'done' : 'asked', edit: true, wrong: t('now.g.wrong'), typed: domain }; }
     refreshGoogle(r);
     if (!V || keyOf(V.r) !== key || google[key].wrong && old.answer) return;
+    V.h = tall(V.el); fit();
     V.google = googleRows(r);
     // the dots that already landed slide with the months to their new place; the others are on their way there
     const time = performance.now(), size = V.size, were = V.meta.map((e) => [e.x, e.y]), axis = V.axis;
@@ -335,7 +372,7 @@ const Now = (() => {
   const shownDays = () => (V.meta.some((e) => !e.out) ? V.meta : V.google).filter((e) => !e.out).map((e) => e.start).sort();
   function refreshGoogle(r) {
     const box = $('#now-google');
-    if (box && V && V.r === r) box.innerHTML = googleHtml(r);
+    if (box && V && V.r === r) { box.innerHTML = googleHtml(r); $('#now-out').innerHTML = before(r); }
   }
 
   /* ---------- life ---------- */
@@ -343,22 +380,26 @@ const Now = (() => {
   function fit() {
     const box = $('#now'), { el, w, h, dpr, canvas } = V, b = box.getBoundingClientRect(), s = el.getBoundingClientRect();
     const over = Math.round(s.top - b.top), left = Math.round(s.left - b.left);
-    if (over === V.over && left === V.left) return;
-    V.over = over; V.left = left;
+    if (over === V.over && left === V.left && h === V.was_h) return;
+    V.over = over; V.left = left; V.was_h = h;
     canvas.width = (w + 2 * left) * dpr; canvas.height = (h + over) * dpr; canvas.style.width = `${w + 2 * left}px`; canvas.style.height = `${h + over}px`;
     paint();
   }
   const lines = new ResizeObserver(() => { if (V && $('#now-stage') === V.el) fit(); });       // the answers above it can take another line
+  // as tall as what is left of the screen, so that the drawing is whole at first sight
+  function tall(el) {
+    el.style.height = PHONE.matches ? '' : `${Math.round(Math.max(310, Math.min(660, innerHeight - (el.getBoundingClientRect().top + scrollY) - 14)))}px`;
+    return el.clientHeight;
+  }
   function mount(r) {
     const el = $('#now-stage'); stop(); if (!el) return;
-    // as tall as what is left of the screen, so that the drawing is whole at first sight
-    el.style.height = el.clientWidth < 720 ? '' : `${Math.round(Math.max(310, Math.min(660, innerHeight - (el.getBoundingClientRect().top + scrollY) - 14)))}px`;
+    tall(el);
     const w = el.clientWidth, h = el.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1), box = $('#now'), canvas = $('canvas', box);
     if (!w || !h) return;
     const s = el.getBoundingClientRect();
     tiles = tiles.map((q) => ({ ...q, x: q.x - s.left, y: q.y - s.top })).filter((q) => q.y < h);
     const tone = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim(), key = keyOf(r), arrived = seen === key;
-    V = { r, el, canvas, d: canvas.getContext('2d'), w, h, dpr, gut: w >= 860 ? 104 : 0, band: w >= 720 ? 34 : 42, shown: 0, ...span(r), lang: S.lang, theme: S.theme, meta: events(r), google: googleRows(r), marks: [],
+    V = { r, el, canvas, d: canvas.getContext('2d'), w, h, dpr, gut: NARROW.matches ? 0 : 104, band: 42, shown: 0, ...span(r), lang: S.lang, theme: S.theme, meta: events(r), google: googleRows(r), marks: [],
       hover: null, settled: 0, chosen: arrived && mount.chosen, slid: 0, box: $('.now-months', el), labUp: $('.now-lab.up', el), labDown: $('.now-lab.down', el),
       look: { accent: tone('accent'), soft: tone('now-dot'), line: tone('line'), text: tone('text'), muted: tone('muted'), font: getComputedStyle(document.body).fontFamily } };
     fit(); lines.disconnect(); lines.observe($('.now-lines', box));
@@ -383,8 +424,13 @@ const Now = (() => {
     if (month) { V.month = mount.month = month.dataset.nowMonth; V.chosen = mount.chosen = true; V.box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === month)); picks(); paint(); }
     else if (event.target.closest('[data-now-edit]')) { google[key] = { ...google[key], edit: true }; refreshGoogle(V.r); $('#now-site').focus(); }
     else if (event.target.closest('[data-now-keep]')) keep();
+    else if (event.target.closest('[data-now-retry]')) askGoogle(V.r, google[key].domain);
+    else if (event.target.closest('.now-pick[data-action]')) opener = event.target.closest('.now-pick');
+    else if (event.target.closest('[data-action=close]')) back();
     else if (event.target.closest('[data-now-all]')) { setTab('ads'); const tabs = $('.studio-tabs'); if (tabs) tabs.scrollIntoView({ behavior: CALM.matches ? 'auto' : 'smooth' }); }
   });
+  function back() { const to = opener; opener = null; setTimeout(() => { if (to && to.isConnected && !S.overlay) to.focus({ preventScroll: true }); }); }
+  document.addEventListener('keydown', (event) => { if (V && event.key === 'Escape' && S.overlay) back(); }, true);
   document.addEventListener('keydown', (event) => { if (V && event.key === 'Escape' && event.target.id === 'now-site') { event.stopPropagation(); keep(); } }, true);
   document.addEventListener('submit', (event) => {
     const form = event.target.closest('[data-now-site]'); if (!form || !V) return;

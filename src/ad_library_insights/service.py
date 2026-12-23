@@ -35,7 +35,7 @@ def advertiser_table(ranked: list[dict]) -> list[dict]:
 
 
 def _counts(fetch: FetchResult, ads: list[dict], country: str, active_status: str,
-            active: FetchResult | None, uk_read: bool = True) -> dict:
+            active: FetchResult | None, uk_whole: bool = True) -> dict:
     """How many ads are active, how many are listed and how many of them were read.
 
     The library's own totals are used whenever they answer the question. They do not for the
@@ -50,19 +50,19 @@ def _counts(fetch: FetchResult, ads: list[dict], country: str, active_status: st
         number, floor = len(running), True
     elif area:
         number = len(running)
-        floor = not uk_read or (source.outcome == "ok" and (records.share_read(source.ads, source.total_count) or 0) < 1)
+        floor = not uk_whole or (source.outcome == "ok" and (records.share_read(source.ads, source.total_count) or 0) < 1)
     else:
         number = source.total_count if source.total_count is not None else len(records.listed_ids(source.ads))
         floor = number > signals.LIBRARY_COUNTS_TO
         if number < len(running):                  # the other list shows more of them on air: believe the ads seen
             number, floor = len(running), True
-    listed = fetch.total_count if not area else len(records.listed_ids(ads)) if share == 1 and uk_read else None
+    listed = fetch.total_count if not area else len(records.listed_ids(ads)) if share == 1 and uk_whole else None
     return {"active_ads": number, "active_ads_at_least": floor, "listed_ads": listed, "loaded_share": share}
 
 
 def assemble(fetch: FetchResult, query: str, country: str, advertiser: str = "",
              as_of: date | None = None, active_status: str = "active",
-             active: FetchResult | None = None, uk_read: bool = True) -> dict:
+             active: FetchResult | None = None, uk_read: bool = True, uk_whole: bool = True) -> dict:
     """Shape a fetch into the research result: filtered by advertiser, one ad per concept, rated.
 
     ``active`` is the list of the active ads alone, when ``fetch`` holds the ended ones too.
@@ -94,7 +94,7 @@ def assemble(fetch: FetchResult, query: str, country: str, advertiser: str = "",
         "distinct_ads": len(ranked),
         "advertisers": advertiser_table(ranked),
         "signals": signals.summarize(ads, ranked, as_of, None if advertiser else fetch.total_count,
-                                     country, None if advertiser else _counts(fetch, ads, country, active_status, active, uk_read)),
+                                     country, None if advertiser else _counts(fetch, ads, country, active_status, active, uk_whole)),
         "ads": ranked,
     }
     if not fetch.ok:
@@ -128,18 +128,19 @@ def _named(how: dict, name: str) -> dict:
 
 
 async def _with_uk(client: AdLibraryClient, address, fetch: FetchResult, active_status: str,
-                   **how) -> tuple[FetchResult, bool]:
-    """A worldwide list with the ads of the United Kingdom told apart, and whether all of them are known.
+                   **how) -> tuple[FetchResult, float]:
+    """A worldwide list with the ads of the United Kingdom told apart, and how much of theirs was read.
 
     The library marks the ads delivered in the European Union, not those delivered in the
     United Kingdom alone. When some ads carry no mark, the United Kingdom's own list, which the
     library does offer, says which of them ran there.
     """
     if not records.outside_eu(fetch.ads):
-        return fetch, True
+        return fetch, 1.0
     uk = await client.fetch(address(active_status, "GB"), **_named(how, "uk"))
-    whole = uk.outcome == "no_results" or (uk.outcome == "ok" and records.share_read(uk.ads, uk.total_count) in (None, 1.0))
-    return replace(fetch, ads=records.mark_uk(fetch.ads, uk.ads)), whole
+    share = (1.0 if uk.outcome == "no_results" else 0.0 if uk.outcome != "ok"
+             else records.share_read(uk.ads, uk.total_count) if uk.total_count else 1.0)
+    return replace(fetch, ads=records.mark_uk(fetch.ads, uk.ads)), share
 
 
 async def _lists(client: AdLibraryClient, address, country: str, active_status: str, **how) -> tuple[FetchResult, FetchResult | None]:
@@ -165,10 +166,10 @@ async def _lists(client: AdLibraryClient, address, country: str, active_status: 
 async def _collect(client: AdLibraryClient, address, country: str, active_status: str, **how) -> dict:
     """Everything ``assemble`` needs about the lists of one request."""
     fetch, active = await _lists(client, address, country, active_status, **how)
-    uk_read = True
+    uk = 1.0
     if country == EU_UK and fetch.ads:
-        fetch, uk_read = await _with_uk(client, address, fetch, active_status, **how)
-    return {"fetch": fetch, "active": active, "uk_read": uk_read, "active_status": active_status}
+        fetch, uk = await _with_uk(client, address, fetch, active_status, **how)
+    return {"fetch": fetch, "active": active, "uk_read": uk >= spinta.COMPLETE_SHARE, "uk_whole": uk == 1, "active_status": active_status}
 
 
 async def research(client: AdLibraryClient, query: str, country: str, advertiser: str = "",
@@ -220,6 +221,11 @@ async def find_pages(client: AdLibraryClient, name: str, country: str,
     exact = [p for p in pages if (p.get("name") or "").casefold() == name.strip().casefold()]
     return {"ok": bool(pages), "name": name, "country": country, "pages": pages,
             "suggested_page_id": (exact or pages or [{}])[0].get("page_id")}
+
+
+def listed_status(result: dict) -> str:
+    """"all" when the list holds the ended ads too: asked for, and kept by the library in that country."""
+    return "all" if result.get("active_status") == "all" and result.get("country") in KEEPS_ENDED else "active"
 
 
 def _loaded_share(result: dict) -> float | None:
@@ -277,7 +283,7 @@ async def research_company(client: AdLibraryClient, country: str, page_id: str =
             loaded_share=_loaded_share(result),
             as_of=as_of,
             durata_report=result.get("durata"),
-            active_status=active_status if country in KEEPS_ENDED else "active",
+            active_status=listed_status(result),
         )
         result["spinta"] = spinta.analyze(result["ads"], result["signals"], as_of or date.today(), active_status,
                                           country in KEEPS_ENDED, lists["uk_read"])

@@ -171,7 +171,7 @@ class Workspace:
                     loaded_share=service._loaded_share(result),
                     snapshots=snaps,
                     durata_report=result.get("durata"),
-                    active_status=active_status,
+                    active_status=service.listed_status(result),
                 )
                 result["site"] = google_ads.main_site(result["ads"])
             service.refresh_structure(result, snapshots=snaps)
@@ -221,6 +221,7 @@ class Workspace:
                                         loaded_share=service._loaded_share(source.raw),
                                         snapshots=snaps,
                                         durata_report=found["durata"],
+                                        active_status=service.listed_status(source.raw),
                                     )
                             elif found.get("ritmo"):
                                 enriched_ritmo = found["ritmo"]
