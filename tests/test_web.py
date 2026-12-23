@@ -1177,9 +1177,10 @@ def test_page_search_opens_the_drawing_into_pictures_and_shows_progress(site, pa
     page = page_of("it")
     _hang(page, [_saved_ad(i, f"Shop {i}", 500 - i) for i in range(80)])
     page.evaluate("""() => { S.company = 'Shop'; S.job = { status: 'running', phase: 'details', detail: { done: 5, total: 50 }, params: { mode: 'company' } }; render(); }""")
-    few = page.evaluate("[document.querySelectorAll('#wall img').length, document.querySelectorAll('#wall .lit').length]")
-    page.evaluate("S.job.detail.done = 45; updateProgress()")
-    assert few[0] > 20 and 0 < few[1] < _count(page, "#wall .lit") < few[0]
+    count = "[document.querySelectorAll('#wall img').length, document.querySelectorAll('#wall .lit').length]"      # together: the wall is laid out again when the page settles
+    few = page.evaluate(count)
+    many = page.evaluate(f"S.job.detail.done = 45; updateProgress(); {count}")
+    assert few[0] > 20 and many[0] > 20 and 0 < few[1] < many[1] < many[0]
     assert page.inner_text(".live-stepper h2") == "Shop" and _count(page, "#search .home") == 0
 
 
