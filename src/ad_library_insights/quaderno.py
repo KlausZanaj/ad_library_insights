@@ -2,7 +2,8 @@
 
 Kept in ``tests.json`` in the tool's home folder. Nothing is sent anywhere. Once there are enough
 results, the plan of a new test starts from the user's own figures (``prova.calibrate``): those of
-the same product only, because another product has its own margin and its own public.
+the same product only, because another product has its own margin and its own public. The spend is
+measured against the most a sale may cost today: prices and costs change.
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import uuid
 from datetime import date
 from pathlib import Path
 
+from . import project
 from .lab import prova
 from .storage import home_dir
 
@@ -42,23 +44,43 @@ def _subject(item: dict) -> tuple[str, str]:
     return item.get("kind") or "product", " ".join(str(item.get("product") or item.get("name") or "").split()).casefold()
 
 
-def _known(tests: list[dict], subject: tuple[str, str]) -> dict:
-    return prova.calibrate([(row["spend"] / test["max_cost"], row["results"]) for test in tests
+def _known(tests: list[dict], subject: tuple[str, str], cost: float) -> dict:
+    return prova.calibrate([(row["spend"] / cost, row["results"]) for test in tests
                             if subject[1] and _subject(test) == subject for row in test.get("results") or []])
 
 
 def learned(directory: Path | None = None, card: dict | None = None) -> dict:
     """The assumptions for the next test of the product on ``card``: general, or the user's own when results suffice."""
-    return _known(load(directory), _subject(card or {}))
+    card = card or {}
+    subject = _subject(card)
+    if not subject[1]:
+        return prova.calibrate([])
+    return _known(load(directory), subject, card.get("max_cost") or project.result_cost(card)["max_cost"])
+
+
+def _judge(test: dict, tests: list[dict], rows: list[dict]) -> dict:
+    """Read the results of a test with what the others taught, not with itself, and keep the verdicts."""
+    known = _known([other for other in tests if other is not test], _subject(test), test["max_cost"])
+    found = prova.read(rows, test["max_cost"], known["mean"], known["spread"], test.get("per_ad"), test.get("missing") or 0)
+    test["results"] = [{key: row[key] for key in ("name", "spend", "results", "add_to_cart", "verdict", "beats", "best", "expected")}
+                       for row in found["ads"]]
+    test["over"], test["next"] = found["over"], found["next"]
+    test["known"] = known["past"] if known["own_data"] else None
+    return found
 
 
 def drop(test_id: str, directory: Path | None = None) -> bool:
-    """Take a test and its results out of the notebook."""
+    """Take a test and its results out of the notebook, and read again the tests it weighed on."""
     tests = load(directory)
-    left = [test for test in tests if test["id"] != test_id]
-    if len(left) < len(tests):
-        _store(left, directory)
-    return len(left) < len(tests)
+    gone = next((test for test in tests if test["id"] == test_id), None)
+    if gone is None:
+        return False
+    left = [test for test in tests if test is not gone]
+    for test in left:
+        if gone.get("results") and test.get("results") and _subject(test) == _subject(gone):
+            _judge(test, left, test["results"])
+    _store(left, directory)
+    return True
 
 
 def add(plan: dict, ads: list[dict] | None = None, name: str = "", kind: str = "product",
@@ -83,22 +105,17 @@ def record(test_id: str, rows: list[dict], directory: Path | None = None, today:
     test = next((t for t in tests if t["id"] == test_id), None)
     if test is None:
         raise ValueError("test not found")
-    test["results"] = []                       # read with what the other tests taught, not with itself
-    known = _known(tests, _subject(test))
     def answered(row: dict) -> bool:           # a spend of 0 is an answer: the ad never ran. A spend without results is not
         return row.get("spend") == 0 or (row.get("spend") is not None and row.get("results") is not None)
     given, waiting = [row for row in rows if answered(row)], [row for row in rows if not answered(row) and row.get("name")]
     missing = max(int(test.get("ads") or 0) - len(given), len(waiting))
-    found = prova.read(given, test["max_cost"], known["mean"], known["spread"], test.get("per_ad"), missing)
+    test["missing"] = missing
+    found = _judge(test, tests, given)
     listed = {str(row.get("name") or "") for row in rows}
     ideas = [{"name": idea["name"]} for idea in test.get("ideas") or [] if idea["name"] not in listed]
     test["left"] = [{"name": str(row.get("name") or "")[:_TEXT], **({"spend": row["spend"]} if row.get("spend") is not None else {})}
                     for row in [*waiting, *(row for row in given if not row["spend"])]] + ideas[:missing - len(waiting)]
-    test["missing"] = missing
-    test["results"] = [{key: row[key] for key in ("name", "spend", "results", "add_to_cart", "verdict", "beats", "best", "expected")}
-                       for row in found["ads"]]
-    test["over"], test["column"] = found["over"], str(column)[:_TEXT]
-    test["known"] = known["mean"] if known["own_data"] else None
+    test["column"] = str(column)[:_TEXT]
     test["read_on"] = (today or date.today()).isoformat()
     _store(tests, directory)
     return {**found, "test": test}

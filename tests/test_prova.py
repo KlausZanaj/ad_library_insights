@@ -1,6 +1,9 @@
 """Level 3: what a result may cost, the size of the next test, and how its results are read."""
+import itertools
+import json
 import math
 import random
+from pathlib import Path
 
 import pytest
 
@@ -266,6 +269,72 @@ def test_good_earlier_tests_never_push_money_on_an_ad_that_does_not_pay(tmp_path
     assert plan["needs"] >= plan["per_ad"] / 30
 
 
+def test_every_outcome_gives_a_headline_that_agrees_with_its_rows():
+    """All the ways three ads can end, while the test runs and when it is over: 15,600 cases."""
+    texts = json.loads((Path(prova.__file__).parents[1] / "web/static/strings.json").read_text(encoding="utf-8"))
+    cost, each = 34.65, 86.62
+    ads = [(spend, results, cart) for spend in (12, 40, 86.62, 260) for results, cart in ((0, 0), (0, 4), (1, 4), (2, 0), (3, 9), (12, 20))]
+    seen = set()
+    for mean, spread in ((0.6, 0.48), (1.0, 0.51), (1.9, 0.48)):
+        shape, rate = 1 / spread ** 2, 1 / spread ** 2 / mean
+        for group in itertools.combinations_with_replacement(ads, 3):
+            for missing in (0, 1):
+                found = _quick(group, cost, mean, spread, each, missing)
+                rows, now = found["ads"], found["next"]
+                verdicts = {row["verdict"] for row in rows}
+                seen.add(now)
+                assert (now == "missing") == bool(missing) and not (missing and found["over"])
+                if all(spend >= each for spend, _, _ in group) and not missing:
+                    assert found["over"]
+                if found["over"]:
+                    assert "wait" not in verdicts and now in ("over", "level", "check", "stop")
+                    assert (now in ("over", "level")) == ("raise" in verdicts)
+                if verdicts <= {"stop", "check"} and not missing:
+                    assert now == ("check" if "check" in verdicts else "stop")
+                if now == "wait":
+                    assert "wait" in verdicts and any(spend < each for spend, _, _ in group)
+                for row in rows:
+                    pays = row["results"] and row["spend"] / row["results"] <= cost
+                    assert pays or row["verdict"] not in ("raise", "keep")
+                    assert found["over"] or row["verdict"] != "raise" or row["results"] >= 3
+                    if not row["results"] and row["spend"] >= each:                    # what the sheet says to do
+                        assert row["verdict"] == ("check" if row["add_to_cart"] else "stop")
+                    assert row["expected"] == round(cost * (rate + row["spend"] / cost) / (shape + row["results"]), 2)
+    assert seen == {"missing", "raise", "level", "over", "wait", "check", "stop"}
+    for lang in ("it", "en"):
+        assert all(f"tp.next.{now}" in texts[lang] for now in seen - {"missing"}) and {"tp.next.over.0", "tp.next.level.0"} <= set(texts[lang])
+
+
+def _quick(group, cost, mean, spread, each, missing):
+    """``prova.read`` without its thousands of draws, which only fill ``best``."""
+    rows = [{"name": f"{i}", "spend": spend, "results": results, "add_to_cart": cart} for i, (spend, results, cart) in enumerate(group)]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(prova, "random", type("Fixed", (), {"Random": lambda seed: type("Draw", (), {"gammavariate": lambda self, a, b: a * b})()}))
+        patch.setattr(prova, "ROUNDS", 1)
+        return prova.read(rows, cost, mean, spread, each, missing)
+
+
+def test_earlier_tests_are_measured_against_the_cost_of_today(tmp_path):
+    lamp = {"kind": "product", "product": "Lamp", "price": 89.9, "product_cost": 38, "market": "IT"}
+    def finished(results, carts=0):
+        test = prossima.start(lamp, home=tmp_path)["test"]
+        return prossima.finish(test["id"], [{"name": f"A{i}", "spend": 86.62, "results": n, "add_to_cart": carts} for i, n in enumerate(results)], home=tmp_path)
+    failed = finished((0, 0, 0, 0, 0), 4)
+    assert failed["over"] and failed["next"] == "check" and {ad["verdict"] for ad in failed["ads"]} == {"check"}
+    finished((2, 2, 1, 2, 1))
+    now = prossima.preview(lamp, tmp_path)["learned"]
+    dearer = prossima.preview({**lamp, "price": 150}, tmp_path)["learned"]
+    cheaper = prossima.preview({**lamp, "price": 60}, tmp_path)["learned"]
+    assert now["past"] == 0.32 and now["past"] < now["mean"] < 1                   # what they yielded, and what the app assumes
+    assert cheaper["past"] < now["past"] < dearer["past"] == pytest.approx(0.32 * 82.48 / 34.65, abs=0.01)
+    third = finished((4, 1, 1, 1, 1))
+    assert third["test"]["known"] == 0.32
+    before = quaderno.load(tmp_path)[0]["results"][0]["expected"]
+    quaderno.drop(quaderno.load(tmp_path)[2]["id"], tmp_path)                       # the failed one
+    again = quaderno.load(tmp_path)[0]
+    assert again["known"] == 0.64 and again["results"][0]["expected"] < before
+
+
 # --- card, notebook and the whole round ----------------------------------------------
 
 def test_card_asks_only_what_the_kind_needs():
@@ -343,6 +412,8 @@ def test_the_results_come_from_a_column_that_counts_them(tmp_path):
                       ("Purchases,Results", ",400"), ("Results,Result indicator", "9,actions:offsite_conversion.fb_pixel_initiate_checkout")):
         with pytest.raises(breakeven.MissingColumn):
             read(head, row, "sale")
+    with pytest.raises(breakeven.MissingColumn):
+        read("Leads,Results", ",700", "contact")
     test = prossima.start(GYM, [{"name": "Idea 1"}], home=tmp_path)["test"]
     refused = prossima.finish(test["id"], csv="Ad name,Amount spent (EUR),Form\nIdea 1,95,7\n", home=tmp_path)
     assert refused == {"ok": False, "error": "column", "columns": ["Ad name", "Amount spent (EUR)", "Form"]}

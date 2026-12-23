@@ -115,7 +115,7 @@ def read_ads_csv(path: str | Path, result: str = "") -> tuple[list[dict], str]:
 
     ``result`` is "sale", "contact" or empty for any. A column of values, costs or rates is never
     a number of results. "Results" counts only the rows whose type, when the file gives it, is a sale
-    or a contact: clicks, views and carts are left out. When the sales column is empty and "Results"
+    or a contact: clicks, views and carts are left out. When the column of sales or contacts is empty and "Results"
     holds figures of an unknown type, the file is refused.
     """
     with open(path, newline="", encoding="utf-8-sig") as handle:
@@ -146,8 +146,8 @@ def read_ads_csv(path: str | Path, result: str = "") -> tuple[list[dict], str]:
     general = general if counted else []
     column = next((h for h in named if filled(h, rows)), None)
     if general and filled(general[0], counted) and (column is None or (result == "contact" and any(typed))):
-        if result == "sale" and named and not any(typed):
-            raise MissingColumn(headers)                  # no sale, and results that nobody says what they are
+        if result and named and not any(typed):
+            raise MissingColumn(headers)                  # no sale or contact, and results that nobody says what they are
         column = general[0]
     column = column or next(iter(named + general), None)
     if not column:

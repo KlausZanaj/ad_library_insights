@@ -33,7 +33,9 @@ TOO_BIG = 5000                 # a budget this many times the cost of a result i
 MIN_PER_AD = 2.0               # below this an ad cannot even reach the lower stop
 MAX_ADS = 6
 DRAWS = 6000
+ROUNDS = 4000                  # draws for the chance of being the best
 RAISE_AT, DROP_AT = 0.8, 0.1
+RAISE_RESULTS = 3              # while the test runs, no money moves on one or two sales
 LEVEL = 1.02                   # two ads whose expected costs are this close are level
 MIN_PAST_ADS, MIN_PAST_RESULTS = 5, 8
 PRIOR_ADS = 30                 # how many ads the general spread weighs: a few of the user's cannot tell it
@@ -205,12 +207,14 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
     is the best of the group, ``expected`` the prudent cost of its next results. ``planned`` is the
     spend per ad of the plan: once every ad has reached it the test is over and nothing waits.
     ``missing`` is how many ads of the plan have no results yet: while there are any it is not over.
-    Verdicts: raise, keep, stop, check, wait. After the test the money of the plan goes to the best
+    Verdicts: raise, keep, stop, check, wait. "check" is an ad to stop like "stop", whose public
+    puts products in the cart and does not buy: the page needs a look. After the test the money of the plan goes to the best
     ad, or to those level with it; one that also pays but is not the best is kept on as it is.
     """
     cost = _positive(cost, "max_cost")
     shape, clean = 1 / spread ** 2, []
     rate = shape / mean
+    stop = round(min(STOP_AT * cost, float(planned or math.inf)), 2)     # as the sheet writes it
     for number, row in enumerate(rows, start=1):
         spend, results = float(row.get("spend") or 0), float(row.get("results") or 0)
         if not (math.isfinite(spend) and math.isfinite(results)) or spend < 0 or results < 0:
@@ -226,7 +230,7 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
     rng = random.Random(11)
     draws = [0] * len(clean)
     after = [(shape + row["results"], rate + row["spend"] / cost) for row in clean]
-    rounds = 4000 if len(clean) <= 12 else 1000
+    rounds = ROUNDS if len(clean) <= 12 else ROUNDS // 4
     for _ in range(rounds):
         values = [rng.gammavariate(a, 1 / b) for a, b in after]
         draws[values.index(max(values))] += 1
@@ -236,15 +240,15 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
         row["beats"] = round(_above(a, b), 2)
         row["best"] = round(won / rounds, 2) if len(clean) > 1 else None
         row["expected"] = round(cost * b / a, 2)
-        if not row["results"] and units >= STOP_AT - 1e-9:
+        if not row["results"] and row["spend"] >= stop:
             row["verdict"] = "check" if row["add_to_cart"] else "stop"
-        elif row["beats"] >= RAISE_AT and row["results"] >= units:
+        elif row["beats"] >= RAISE_AT and row["results"] >= max(units, RAISE_RESULTS):
             row["verdict"] = "raise"
         elif row["beats"] <= DROP_AT and units >= MIN_PER_AD:
             row["verdict"] = "stop"
         else:
             row["verdict"] = "wait"
-        row["to_stop"] = round(max(0.0, STOP_AT * cost - row["spend"]), 2) if not row["results"] else None
+        row["to_stop"] = round(max(0.0, stop - row["spend"]), 2) if not row["results"] else None
     clean.sort(key=lambda row: (row["expected"], -(row["best"] or 0)))
     over = bool(planned) and not missing and all(row["spend"] >= planned * 0.9 or row["verdict"] in ("stop", "check") for row in clean)
     if over:                                             # the rule of the plan: the best goes on if it pays
@@ -253,8 +257,17 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
         for row in running:
             row["verdict"] = "stop" if row not in pays else "raise" if row["expected"] <= pays[0]["expected"] * LEVEL else "keep"
         clean.sort(key=lambda row: row["verdict"] in ("stop", "check"))
+    verdicts = [row["verdict"] for row in clean]
+    if missing:
+        now = "missing"
+    elif "raise" in verdicts:
+        now = "raise" if not over else "level" if verdicts.count("raise") > 1 else "over"
+    elif {"wait", "keep"} & set(verdicts):
+        now = "wait"
+    else:
+        now = "check" if "check" in verdicts else "stop"
     spend, results = sum(r["spend"] for r in clean), sum(r["results"] for r in clean)
-    return {"max_cost": round(cost, 2), "ads": clean, "over": over, "missing": missing, "spend": round(spend, 2), "results": results,
+    return {"max_cost": round(cost, 2), "ads": clean, "over": over, "next": now, "missing": missing, "spend": round(spend, 2), "results": results,
             "balance": round(results * cost - spend, 2), "leader": clean[0]["name"], "sure": clean[0]["best"],
             "assumptions": {"mean": round(mean, 2), "spread": round(spread, 2)}}
 
@@ -269,10 +282,11 @@ def calibrate(units: list[tuple[float, float]]) -> dict:
     """
     used = [(float(t), float(v)) for t, v in units if t and t > 0]
     results = sum(v for _, v in used)
-    base = {"mean": MEAN, "spread": SPREAD, "own_data": False, "ads": len(used), "results": results}
+    total = sum(t for t, _ in used)
+    base = {"mean": MEAN, "spread": SPREAD, "own_data": False, "ads": len(used), "results": results,
+            "past": round(results / total, 2) if total else None}          # what they really yielded
     if len(used) < MIN_PAST_ADS or results < MIN_PAST_RESULTS:
         return base
-    total = sum(t for t, _ in used)
     mean = results / total
     scatter = sum(t * (v / t - mean) ** 2 for t, v in used)
     room = total - sum(t * t for t, _ in used) / total

@@ -1184,6 +1184,10 @@ body.mcp-host .page { padding-bottom: 40px; }
 .tp-enter input[type="text"] { width: 100%; }
 .tp-enter .ai-actions { gap: 20px; }
 .tp-enter h4 { margin-top: 22px; }
+@media (max-width: 520px) {
+  .tp-enter tr { display: grid; grid-template-columns: repeat(3, 1fr); padding-bottom: 8px; }
+  .tp-enter tr > :first-child { grid-column: 1 / -1; width: auto; }
+}
 .df-picks ~ .ai-actions { margin-top: 20px; }
 .df-picks + .muted { margin-top: 12px; }
 .tp-file { position: relative; cursor: pointer; }
