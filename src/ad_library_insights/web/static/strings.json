@@ -1024,7 +1024,7 @@
     "tut.need.plan": "i numeri della tua attività. L'assistente AI serve solo per scrivere gli annunci.",
     "tut.use": "Usa il {level}",
     "tut.out.data": "Esempio di classifica: punteggio e giorni di attività.",
-    "tut.out.analysis": "Esempio: il punto pieno è l'azienda, gli anelli sono i concorrenti.",
+    "tut.out.analysis": "Esempio: il punto pieno è l'azienda, il cerchio e il quadrato vuoti sono due concorrenti.",
     "tut.out.plan": "Esempio: 30 € al massimo per un contatto, 375 € di prova, 50 € per fare un annuncio e 3.000 € poi sul migliore.",
     "tut.people.nav": "Il pubblico",
     "tut.people.t": "Mostra chi volevano e chi hanno raggiunto",
@@ -1444,7 +1444,7 @@
     "tp.next.lost": "Con i costi scritti sopra ogni vendita è in perdita: non mettere altri soldi su questi annunci.",
     "tp.below": "Finora costa meno del massimo, ma gli altri tuoi annunci hanno reso poco: può essere stata fortuna.",
     "tp.count": "Falla contare di nuovo",
-    "tp.restarted": "Le prove già lette non contano più. Se hai sbagliato, falle contare di nuovo qui sotto."
+    "tp.restarted": "Fatto. Se hai sbagliato, fai contare di nuovo le prove qui sotto."
   },
   "en": {
     "mode.keyword": "Search by keyword",
@@ -2471,7 +2471,7 @@
     "tut.need.plan": "the figures of your business. The AI assistant is needed only to write the ads.",
     "tut.use": "Use {level}",
     "tut.out.data": "Sample ranking: score and days active.",
-    "tut.out.analysis": "Example: the full dot is the company, the rings are its competitors.",
+    "tut.out.analysis": "Example: the full dot is the company, the hollow circle and square are two competitors.",
     "tut.out.plan": "Example: €30 at most per contact, a €375 test, €50 to make an ad and €3,000 afterwards on the best one.",
     "tut.people.nav": "The audience",
     "tut.people.t": "It shows who they wanted and who they reached",
@@ -2891,6 +2891,6 @@
     "tp.next.lost": "With the costs written above every sale loses money: put no more money on these ads.",
     "tp.below": "So far it costs less than the maximum, but your other ads yielded little: it may have been luck.",
     "tp.count": "Count it again",
-    "tp.restarted": "The tests already read no longer count. If that was a mistake, count them again below."
+    "tp.restarted": "Done. If that was a mistake, count the tests again below."
   }
 }

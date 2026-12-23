@@ -64,7 +64,8 @@ def _compact_js(raw: str) -> str:
     short = _PLAIN_TEXT.sub(r"E(\1)", code)               # the commonest call of the page, some 600 times over
     if short == code:
         return code
-    strict, helper = "'use strict';", "const E=(k)=>esc(t(k));"
+    short = re.sub(r"(?<![\w$.])esc(?=\(|=\()", "Q", short)          # the next commonest: no other name here is Q
+    strict, helper = "'use strict';", "const E=(k)=>Q(t(k));"
     return strict + helper + short[len(strict):] if short.startswith(strict) else helper + short
 
 

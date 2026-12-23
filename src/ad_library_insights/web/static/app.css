@@ -1112,6 +1112,10 @@ body.mcp-host .page { padding-bottom: 40px; }
 .df-key span:first-child { color: var(--text); font-weight: 620; }
 .dot, .ring { display: inline-block; flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); }
 .ring { width: 13px; height: 13px; background: var(--surface); border: 2px solid var(--muted-soft); }
+.r2, .r3 { border-radius: 2px; }
+.r3 { rotate: 45deg; }
+.r4 { background: var(--muted-soft); }
+.df-line p i { width: 10px; height: 10px; margin-right: 7px; }
 .lv-part > h3, .df-promises h3 { margin-top: 44px; }
 .df-list { margin: 6px 0 0; padding: 0; list-style: none; }
 .df-row { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.25fr) minmax(0, 11.5em); gap: 6px 36px; padding: 20px 0; border-bottom: 1px solid var(--line-soft); }
@@ -1152,7 +1156,8 @@ body.mcp-host .page { padding-bottom: 40px; }
 .tp-field em { font-style: normal; color: var(--warn); font-size: .9rem; }
 .tp-field :is(em, small):empty { display: none; }
 .tp-field .tp-say { color: var(--text); }
-.tp-next:focus { outline: none; }
+.tp-next:focus, #tp-done:focus { outline: none; }
+#tp-sheet h3 + p { margin-top: 8px; }
 .tp-costs .tp-two { margin-top: 12px; }
 #tp-sheet { position: sticky; top: 90px; }
 #tp-sheet h3 { font-size: clamp(1.4rem, 2.3vw, 1.9rem); letter-spacing: -.026em; line-height: 1.2; }

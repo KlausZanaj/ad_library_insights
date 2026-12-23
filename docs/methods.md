@@ -103,7 +103,7 @@ Here `k` is 1 divided by the square of the spread between ads, 3.84 with the gen
 
 `m = (8 + results of all your ads) ÷ (8 + their spend ÷ limit)`
 
-An example with a limit of €29.13 and a first test of four ads: three spent €94 and brought 6, 3 and 2 contacts, one was stopped at €80 with none. That makes 11 contacts for 12.4 times the limit, so `m` is 0.93. The first ad has cost €15.67 a contact so far, and €21.78 is the cost to expect. The second has cost €31.33, the cost to expect is €31.32, above the limit: that ad gets no more money. Had the other three ads brought nothing, the first would need more contacts to be believed.
+An example with a limit of €29.13 and a first test of four ads: three spent €94 and brought 6, 3 and 2 contacts, one was stopped at €80 with none. That makes 11 contacts for 12.4 times the limit, so `m` is 0.93. The first ad has cost €15.67 a contact so far, and €21.78 is the cost to expect. The second has cost €31.33, the cost to expect is €31.32, above the limit: that ad gets no more money. Had the other three ads brought nothing, the cost to expect from the first would rise to €26.15: its 6 contacts would be just enough, while 5 would not.
 
 Good tests never speak for an ad: one that has cost more than the limit so far, or has brought nothing, never gets more money, whatever `m` is.
 

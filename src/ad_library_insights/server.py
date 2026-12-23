@@ -541,7 +541,7 @@ def read_test(test_id: str = "", ads: list[dict] | None = None, csv_path: str = 
 
     Called without arguments it lists the saved tests. "beats" is the chance that an ad really
     stays under the most a result may cost, "best" the chance that it is the best of the group.
-    The figures are stored and, move the general assumptions of plan_test for the same product
+    The figures are stored and move the general assumptions of plan_test for the same product
     towards the user's own ("learned" in the answer).
 
     A CSV may hold other campaigns. When its names do not cover the planned ads, nothing is read: the

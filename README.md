@@ -102,7 +102,7 @@ Every figure is computed by Python code you can read. No AI model counts, ranks 
 | Which ad is pushed hardest? | Up to 60 points for people reached per day, 25 for time on air, 15 for number of creatives | [`rating.py`](src/ad_library_insights/rating.py) |
 | Is a difference real? | Exact test on families of similar texts, corrected for the number of points checked, then repeated against every single competitor with a gap of at least 15 points | [`lab/differenze.py`](src/ad_library_insights/lab/differenze.py) |
 | How many ads should I test? | The smallest number whose expected gain is within 5% of the best | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
-| When do I turn an ad off? | After 2.5 times the most a result may cost, with no result | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
+| When do I turn an ad off? | With no result, after 2.5 times the most a result may cost, or at its planned spend if that is lower. With results, once it has spent its share and its expected cost is above that limit | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 | Does the best ad deserve more money? | Only if its expected cost is below the most a result may cost. With few results the estimate stays close to the average ad, so a lucky start does not pass for a winner | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 
 When advice rests on a study, the app names it, says what was measured and where it does not apply. An example: the app assumes ads differ from each other by about half of their average, a spread measured on [617 ads in 146 experiments](https://alexandercoppock.com/hewitt_etal_2024.pdf). Those were political ads in the United States, and the app says so. As you enter the results of your own tests, the average moves towards your ads, one product at a time.
@@ -138,7 +138,7 @@ Setup by hand or from a terminal: [docs/connect.md](docs/connect.md). All tools 
 - **Spend and sales.** For commercial ads Meta publishes neither. An ad that has run for months is a clue that it pays, not proof.
 - **Reach and audience of every ad.** They are read for the 10, 20 or 50 most shown ideas. The rest has an estimated place and no audience.
 - **Reach outside the EU and the UK.** Meta does not publish it for commercial ads. There the ranking uses the order of Meta's list and says so.
-- **Offers and prices without mistakes.** The app recognises them by their wording and sometimes gets one wrong: the offer rule was right on 133 of 149 real ads, about two thirds in Italian, picked at random from the searches saved while building the app; the price rule on 189 of 200 invented sentences. [How this was checked](docs/methods.md#level-2-differences).
+- **Offers and prices without mistakes.** The app recognises them by their wording and sometimes gets one wrong. Checked against the reading of AI assistants, not of a person, the offer rule was right on 133 of 149 real ads, about two thirds in Italian, picked at random from the searches saved while building the app; the price rule on 189 of 200 invented sentences. [How this was checked](docs/methods.md#level-2-differences).
 - **Why a difference exists.** The app says what a company does more often than others. Whether it works for you takes a test.
 - **Very large advertisers in full.** When a list is read only in part, the results say how much was read.
 - **Anything, for a while, if Meta changes the page.** The app opens the public page in an automated browser and reads it. When it cannot, it reports an error, never "0 ads".
