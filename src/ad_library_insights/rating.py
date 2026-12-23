@@ -274,6 +274,9 @@ def group_concepts(ads: list[dict], as_of: date | None = None) -> list[dict]:
             copies_total=copies,
             texts=len(parts),
             languages=sorted({part["language"] for part in parts if part["language"]}),
+            # the same message in each language it was written in, to show the reader's own
+            said={part["language"]: (part["members"][0].get("body") or "")[:200] for part in reversed(parts) if part["language"]}
+                 if len(parts) > 1 else None,
             products=len({m.get("headline") for m in members if m.get("headline")}) if kind == "catalog" else None,
             variant_ids=[m["library_id"] for m in members if m is not lead],
             active_ids=sorted(records.active_ids(members)),

@@ -175,6 +175,8 @@ class AdLibraryClient:
                 watched = {"on_progress": on_progress} if on_progress else {}
                 page = await self._renderer(url, wait_seconds=wait_seconds + 4 * (attempt - 1),
                                             scroll_rounds=scroll_rounds, **watched)
+            except browser.BrowserMissing:
+                raise
             except Exception as exc:  # timeouts, navigation errors, browser crashes
                 result.error = f"{type(exc).__name__}: {exc}"
                 continue
@@ -228,6 +230,8 @@ class AdLibraryClient:
             await self._follow_up_slot()
             try:
                 payload = await self._suggester(name, library_country(country))
+            except browser.BrowserMissing:
+                raise
             except Exception:  # navigation errors, browser crashes
                 continue
             if payload is not None:
@@ -270,6 +274,8 @@ class AdLibraryClient:
                         for library_id in to_frame:
                             await session.frames(videos[library_id], self.media.frame_stem(library_id))
                     break
+                except browser.BrowserMissing:
+                    raise
                 except Exception as exc:  # the results page itself did not load
                     error = f"{type(exc).__name__}: {exc}"
             if results is None:

@@ -26,7 +26,7 @@ def advertiser_table(ranked: list[dict]) -> list[dict]:
     rows: dict[str, dict] = defaultdict(lambda: {"ads": 0, "oldest_start": None, "top_score": 0.0})
     for ad in ranked:
         row = rows[ad.get("advertiser") or "unknown"]
-        row["ads"] += ad.get("copies_total", 1)
+        row["ads"] += len(ad.get("runs") or []) or ad.get("copies_total", 1)      # every ad once, not Meta's count of copies
         row["top_score"] = max(row["top_score"], ad["score"])
         if ad.get("started") and (row["oldest_start"] is None or ad["started"] < row["oldest_start"]):
             row["oldest_start"] = ad["started"]

@@ -527,7 +527,7 @@ def page_of(site):
     contexts, errors = [], []
 
     def open_page(lang="it", result=None, link=None, hold=False):
-        context = site.browser.new_context(viewport={"width": 1440, "height": 900})
+        context = site.browser.new_context(viewport={"width": 1440, "height": 900}, bypass_csp=True)      # the tests look inside with their own code
         contexts.append(context)
         page = context.new_page()
         _serve_link(page, *(link or (NO_CLAUDE, "no_claude")), hold=hold)      # never ask the real Claude Code
@@ -1335,7 +1335,8 @@ def test_page_theme_transition_and_sticky_language_switch(site, page_of):
     assert "at a glance" in _drawn(page, "tldrSection").casefold()
     page.click(".topbar [data-action=mode][data-value=news]")
     assert _count(page, ".topbar #lang [data-action=lang]") == 2
-    assert "What changed" in page.inner_text("#search h1")
+    page.wait_for_selector("#others h1")
+    assert "What changed" in page.inner_text("#others .now-q")
 
 
 def test_page_shows_tldr_and_help_popovers_within_viewport(site, page_of):
@@ -1367,12 +1368,12 @@ def test_page_shows_tldr_and_help_popovers_within_viewport(site, page_of):
     # Also verify automatic In breve renders cleanly in keyword mode
     kw = _result(site, mode="keyword", query="standing desk", page=None)
     page = page_of("en", kw)
-    assert "keyword sample" in page.inner_text(".tldr")
+    assert "keyword sample" in _drawn(page, "tldrSection")
 
 
 def test_page_durata_section_renders_states_svg_and_runs_endpoint(site, page_of):
     # Keyword mode -> locked bar (inside Durata & survival tab)
-    kw = _result(site, mode="keyword", query="standing desk", page=None)
+    kw = _result(site, mode="keyword", query="standing desk", page=None, fetched_at=None)
     page = page_of("it", kw)
     _part(page, "durata")
     assert "«Azienda»" in page.inner_text(".durata-locked")
@@ -1569,8 +1570,8 @@ def test_page_level2_opens_an_example_and_the_guide_shows_the_plan_of_the_engine
 
 def test_page_level2_starts_from_a_company_and_level_chosen_is_what_opens(site, page_of):
     page = page_of("it", _result(site, mode="keyword", page=None, query="desk"))
-    _part(page, "strategy")
-    assert "Il confronto parte da un'azienda" in page.inner_text(".lv-part")
+    assert _count(page, "#others[data-o=keyword]") == 1 and _count(page, "#df-table, .df-names") == 0
+    assert "Che cosa fa di diverso" not in page.inner_text(".lv-switch")                  # a topic has no competitors
     page.evaluate("(id) => { S.mode = 'company'; S.country = 'IT'; S.level = 'plan'; gate({ mode: 'company', page_id: id }); }", PAGE_ID)
     page.wait_for_selector(".tp-grid")
     assert page.get_attribute(".lv-switch [data-value=plan]", "aria-pressed") == "true"
@@ -1651,7 +1652,7 @@ SAMPLE_RITMO = {
 
 def test_page_ritmo_section_and_news_detail_render_svg_and_alerts(site, page_of):
     # Keyword search must never show Ritmo
-    kw = _result(site, mode="keyword", query="standing desk", page=None, ritmo=SAMPLE_RITMO)
+    kw = _result(site, mode="keyword", query="standing desk", page=None, ritmo=SAMPLE_RITMO, fetched_at=None)      # the tabs, as in the assistants' page
     page = page_of("it", kw)
     _part(page, "seismo")
     assert _count(page, ".ritmo-sec") == 0
@@ -1706,9 +1707,8 @@ def test_page_ritmo_section_and_news_detail_render_svg_and_alerts(site, page_of)
         "ritmo": SAMPLE_RITMO,
     }))
     page.click(".topbar [data-action=mode][data-value=news]")
-    page.wait_for_selector("[data-action=news-open]")
-    page.click("[data-action=news-open]")
-    page.wait_for_selector(".ritmo-sec")
+    page.wait_for_selector("#others .o-dots")                  # the first search with news opens by itself
+    page.evaluate("document.querySelector('#results').innerHTML = newsDetail(S.news)")
     assert _count(page, ".ritmo-chart svg rect") == 9
     assert _count(page, ".ritmo-alert") == 1
     assert _count(page, ".ritmo-sec [data-action=ritmo-refresh]") == 0
@@ -1809,7 +1809,7 @@ def test_page_struttura_anomalie_pianka_and_js_drift(site, page_of):
     # Keyword mode ALSO renders .struttura-sec and .anomalie-sec with sample label
     kw_str = {**_sample_struttura(lead_id), "mode": "keyword", "sample_scope": "keyword_sample"}
     kw_anom = {**_sample_anomalie(lead_id), "mode": "keyword", "sample_scope": "keyword_sample"}
-    kw = _result(site, mode="keyword", query="standing desk", page=None, struttura=kw_str, anomalie=kw_anom)
+    kw = _result(site, mode="keyword", query="standing desk", page=None, struttura=kw_str, anomalie=kw_anom, fetched_at=None)
     page = page_of("it", kw)
     _part(page, "structure")
     assert "parola chiave" in page.inner_text(".struttura-sec").casefold()
@@ -1827,8 +1827,8 @@ def test_page_struttura_anomalie_pianka_and_js_drift(site, page_of):
         },
     }
     page.evaluate("""(r) => { S.mode = 'compare'; S.result = r; S.resultMode = 'compare'; S.cmp = null; render(); }""", cmp_payload)
-    page.wait_for_selector(".pianka-sec")
-    assert "78%" in page.inner_text(".pianka-sec")
+    page.wait_for_selector("#others h1")
+    assert "78%" in page.evaluate("compareSheet(S.result)")
     assert "Pianka" in page.evaluate("buildCompareBrief(S.result)")
 
     # Novita view renders JS drift bar when /api/history/changes includes audience_drift
@@ -1849,10 +1849,8 @@ def test_page_struttura_anomalie_pianka_and_js_drift(site, page_of):
         "audience_drift": SAMPLE_JS_DRIFT,
     }))
     page.click(".topbar [data-action=mode][data-value=news]")
-    page.wait_for_selector("[data-action=news-open]")
-    page.click("[data-action=news-open]")
-    page.wait_for_selector(".js-drift-bar")
-    assert "In spostamento" in page.inner_text(".js-drift-bar")
+    page.wait_for_selector("#others .o-dots")
+    assert "In spostamento" in page.evaluate("newsDetail(S.news)")
 
 
 def test_page_mobile_layout_has_no_overflow_and_clamps_popovers(site, page_of):
@@ -1959,10 +1957,10 @@ def test_page_v05_i18n_singulars_currency_and_popover_scroll(site, page_of):
         },
     }
     page.evaluate("""(r) => { S.mode = 'compare'; S.result = r; S.resultMode = 'compare'; S.cmp = null; render(); }""", cmp_payload)
-    page.wait_for_selector(".pianka-sec")
-    assert "Non indicato" in page.inner_text(".pianka-sec")
+    page.wait_for_selector("#others h1")
+    assert "Non indicato" in page.evaluate("compareSheet(S.result)")
     page.click(".topbar [data-action=lang][data-value=en]")
-    assert "Unknown" in page.inner_text(".pianka-sec")
+    assert "Unknown" in page.evaluate("compareSheet(S.result)")
 
     # 5. The sheet of level 3 shows € for eurozone markets and only the figure elsewhere
     page = page_of("it")
@@ -1984,7 +1982,7 @@ def test_studio_five_tabs_keyboard_collapse_and_grid_view(site, page_of):
         page.wait_for_function(f"Math.abs(document.getElementById('{question}').getBoundingClientRect().top) < 200"
                                f" || innerHeight + scrollY >= document.documentElement.scrollHeight - 2")
 
-    page = page_of("it", {**res, "mode": "keyword", "query": "standing desk", "page": None})
+    page = page_of("it", {**res, "mode": "keyword", "query": "standing desk", "page": None, "fetched_at": None})
     for key, expected_tab in (("2", "ads"), ("3", "audience"), ("4", "seismo"), ("5", "durata"), ("6", "structure"),
                               ("7", "strategy"), ("1", "overview")):
         page.keyboard.press(key)
@@ -2129,7 +2127,7 @@ def test_mode_switch_from_compare_never_blanks_company_or_keyword_and_guard_regr
       };
       render();
     }""")
-    page.wait_for_selector(".cmphead")
+    page.wait_for_selector("#others[data-o=compare]")
 
     # 2. Switch Compare -> Company: must show full Company form (NOT collapsed blank screen)
     page.click("[data-action=mode][data-value=company]")
@@ -2145,7 +2143,7 @@ def test_mode_switch_from_compare_never_blanks_company_or_keyword_and_guard_regr
 
     # 4. Switch back -> Compare: comparison sheet restores cleanly
     page.click(".kinds [data-value=compare]")
-    assert page.locator(".cmphead").is_visible()
+    assert page.locator("#others[data-o=compare] h1").is_visible()
 
     # 5. Load a Company result and test #tbl-q Enter, .help-pop click, unknown ad ID scrim, and Tab 6 simulator sync
     search_requests = []
@@ -2462,6 +2460,9 @@ def test_page_anti_contradiction_partial_sample_single_reach_and_compare_parity(
         },
     }
     page.evaluate("""(r) => { S.mode = 'compare'; S.result = r; S.resultMode = 'compare'; S.cmp = null; render(); }""", cmp_payload)
+    page.click(".o-all summary")
+    assert "Chain B 4 su 12" in page.inner_text("#others")
+    page.evaluate("document.querySelector('#results').innerHTML = compareSheet(S.result)")
     sheet_txt = page.inner_text("#results")
     assert "Campione parziale" in sheet_txt and "4 caricati su 12" in sheet_txt
     assert "237.552 contro 87.562" in sheet_txt
@@ -2531,8 +2532,8 @@ def test_now_says_in_words_whether_the_page_is_pushing(site, page_of):
         == "Pubblica più del solito: 24 annunci nuovi in quattro settimane, di solito 8."
     # above the usual but falling: the answer says where it is going
     assert said(state="above", active=6, recent=24, usual=8, previous=60, most=60, least=1) \
-        == "Pubblica più del solito, ma è in calo: 24 annunci nuovi in quattro settimane, 60 nelle quattro prima."
-    assert "ma è in ripresa" in said(state="below", active=6, recent=4, usual=8, previous=1, most=60, least=1)
+        == "Rallenta, ma resta sopra il solito: 24 annunci nuovi in quattro settimane, 60 nelle quattro prima."
+    assert "Riprende, ma resta sotto" in said(state="below", active=6, recent=4, usual=8, previous=1, most=60, least=1)
     assert said(state="on_air", active=1, last_start="2025-12-24") == "Ha un solo annuncio attivo, partito il 24 dicembre 2025."
     assert said(state="on_air", active=500, at_least=True, last_start=None) == "Ha almeno 500 annunci attivi."
     assert said(state="unknown", active=None) == "Non si sa: gli annunci attivi non sono arrivati."
@@ -3324,3 +3325,102 @@ def test_page_active_messages_of_a_window_say_which_window(site, page_of):
         page = page_of(lang, _result(site, ritmo=ritmo))
         _part(page, "seismo")
         assert scope in page.inner_text(".ritmo-sec")
+
+
+def _company(name, active, spinta, people=(), **more):
+    """One side of a comparison, with only what the page of two companies reads."""
+    ads = [{"library_id": f"{name}{i}", "body": f"{name} text {i}", "status": "active", "runs": [[f"{name}{i}{k}", "2026-11-01", None, True] for k in range(n)]}
+           for i, n in enumerate(more.pop("runs", (3, 1)))]
+    return {"page": {"name": name, "page_id": name, "followers": 10}, "query": name, "fetched_at": "2026-11-20T10:00:00+00:00", "ads": ads, "ads_parsed": len(ads),
+            "spinta": spinta, "people": {"women": list(people[:6]), "men": list(people[6:]), "ads": 2, "countries": []} if people else {},
+            "signals": {"active_ads": active, "format_share": more.pop("forms", {"image": 1}), "weekly_launches": [{"week_start": "2026-11-09", "ads": 4}, {"week_start": "2026-11-16", "ads": 2}]}, **more}
+
+
+def _versus(page, a, b, rows=()):
+    names = {"a": a["page"]["name"], "b": b["page"]["name"]}
+    page.evaluate("(r) => { S.mode = 'compare'; S.result = r; S.resultMode = 'compare'; S.cmp = null; S.home = false; render(); }",
+                  {"mode": "compare", "country": "IT", "request": {"active_status": "all"}, "sides": [a, b],
+                   "comparison": {"names": names, "rows": list(rows), "highlights": [], "audience_overlap": {"measurable": False}}})
+    return page.locator("#others .o-a").all_inner_texts()
+
+
+def test_two_companies_get_one_true_sentence_for_each_question(site, page_of):
+    page = page_of("it")
+    old, young = [0, 0, 0, 0, 30, 10] * 2, [10, 40, 0, 0, 0, 0] + [5, 20, 0, 0, 0, 0]
+    pace = {"state": "above", "recent": 30, "usual": 10}
+    a, b = _company("Alfa", 7, {**pace, "recent": 5}, old, forms={"image": .7, "video": .3}), _company("Beta", 30, pace, young, runs=(9, 2), forms={"image": 1})
+    said = [x.replace("\u2060", "") for x in _versus(page, a, b, [{"group": "pace", "key": "active_ads", "kind": "number", "a": 7, "b": 30},
+                                                                   {"group": "reach", "key": "ads_with_reach", "kind": "number", "a": None, "b": None}])]
+    assert said == ["Beta ha 30 annunci attivi, Alfa 7.", "Negli ultimi 28 giorni Beta ha lanciato 30 annunci, Alfa 5.", "Il messaggio più usato di Beta è in 9 annunci, quello di Alfa in 3.",
+                    "Alfa raggiunge soprattutto i 55–64 anni, Beta i 25–34.", "Beta usa immagini nel 100% degli annunci, Alfa nel 70%."]
+    assert page.locator("#others .o-dots").evaluate_all("(all) => all.map((x) => x.childElementCount)") == [7, 30]        # one dot for each ad, in the order of the companies
+    assert len(set(page.locator("#others .o-dots i").evaluate_all("(all) => all.map((x) => x.getBoundingClientRect().width)"))) == 1
+    page.click(".o-all summary")
+    assert page.locator(".o-all tr:not(.group)").count() == 2 and "Un altro dato non è disponibile" in page.inner_text(".o-all")      # the empty row is told, not shown
+
+    # what was not read is never compared, and never becomes a zero
+    said = _versus(page, _company("Alfa", None, {"state": "unknown", "recent": None}), _company("Beta", 0, {**pace, "reason": "partial"}))
+    assert said[0].startswith("Non si può dire: gli annunci attivi di Alfa") and said[1].startswith("Non si può dire") and said[3].startswith("Non si può dire")
+    assert _versus(page, _company("Alfa", 0, pace), _company("Beta", 0, pace))[:2] == ["Nessuna delle due ha annunci attivi.", "Negli ultimi 28 giorni hanno lanciato lo stesso numero di annunci: 30."]
+    floor = _company("Beta", 1234, pace); floor["signals"]["active_ads_at_least"] = True
+    assert _versus(page, _company("Alfa", 1, pace), floor)[0] == "Beta ha almeno 1.234 annunci attivi, Alfa 1."
+    assert "vale 5 annunci attivi" in page.inner_text("#others .now-key") and "volte tanti" not in page.inner_text("#o-first")
+
+
+def test_a_keyword_shows_who_advertises_and_each_ad_counts_once(site, page_of):
+    result = _result(site, mode="keyword", query="standing desk", page=None)
+    result["ads"] = [{**result["ads"][0], "library_id": str(i), "advertiser": who, "copies_total": 500, "runs": [["1", "2026-11-01", None, True]] * n} for i, (who, n) in enumerate((("Alfa", 3), ("Beta", 4), ("Alfa", 3)))]
+    page = page_of("it", result)
+    assert page.inner_text("#others h1") == "2 inserzionisti: Alfa ha il 60% degli annunci letti."
+    assert [x.split() for x in page.locator("[data-o-map=who] b").all_inner_texts()] == [["Alfa", "6"], ["Beta", "4"]]
+    assert _count(page, "#search > *") == 0 and _count(page, "#q-people") == 0 and _count(page, ".q-index a") == 4
+    page.keyboard.press("3")
+    page.wait_for_function("document.activeElement.id === 'q-ideas'")
+    page.click("[data-q-more=ads]")
+    assert _count(page, "#others h1") == 1 and page.locator("table.ads tbody tr").count() == 3
+    assert "Google" not in page.inner_text("#results")
+
+
+def test_news_say_what_changed_and_what_did_not(site, page_of):
+    page = page_of("it")
+    key, ad = f"company:IT:{PAGE_ID}", {"library_id": "1", "ad_url": "https://www.facebook.com/ads/library/?id=1", "opening": "Un testo", "started": "2026-11-10", "days_running": 9, "new_text": True}
+    rows = [{"key": "company:IT:9", "mode": "company", "label": "Beta", "country": "IT", "page_id": "9", "snapshots": 1, "last_taken_at": "2026-11-14T10:00:00+00:00", "active_ads": 1},
+            {"key": key, "mode": "company", "label": "Alfa", "country": "IT", "page_id": PAGE_ID, "snapshots": 2, "last_taken_at": "2026-11-13T10:00:00+00:00", "active_ads": 18}]
+    found = {"available": True, "subject": rows[1], "previous": {"taken_at": "2026-10-14T10:00:00+00:00", "active_ads": 9}, "current": {"taken_at": "2026-11-13T10:00:00+00:00", "active_ads": 18},
+             "days_between": 30.0, "sample": False, "counts": {"new": 0, "new_texts": 0, "stopped": 0, "changed": 0}, "new": [], "stopped": [], "changed": [], "survival": {"measurable": True}}
+    page.route("**/api/history", lambda route: route.fulfill(json={"subjects": rows}))
+    page.route("**/api/history/changes*", lambda route: route.fulfill(json=found))
+    page.click(".topbar [data-action=mode][data-value=news]")
+    page.wait_for_selector("#others .o-dots")
+    assert page.inner_text("#others h1") == "Nessun messaggio nuovo e nessuno finito."
+    assert "Gli annunci attivi passano da 9 a 18. I messaggi sono gli stessi" in page.inner_text("#o-first")
+    assert _count(page, ".o-shelf") == 0 and "cercata una volta sola" in page.inner_text(".o-saved li >> nth=0")
+
+    found.update(counts={"new": 2, "new_texts": 2, "stopped": 1, "changed": 0}, new=[ad, ad], stopped=[ad], survival={"measurable": False, "reason": "partial_list"})
+    page.evaluate("(k) => openNews(k)", key)
+    page.wait_for_selector(".o-shelf")
+    assert page.inner_text("#others h1") == "2 messaggi nuovi, un messaggio finito." and "può sembrare nuovo o finito" in page.inner_text("#o-first")
+    assert page.locator(".o-shelf .now-pick").count() == 3 and "attivo per 9 giorni" in page.inner_text(".o-shelf >> nth=1")
+
+
+def test_the_page_runs_only_its_own_code(site):
+    """The other tests set the policy aside to look inside the page: here it is on, as for who uses the app."""
+    context = site.browser.new_context()
+    page = context.new_page()
+    blocked = []
+    page.on("console", lambda m: "Content Security Policy" in m.text and blocked.append(m.text))
+    answer = page.goto(site.base)
+    policy = answer.headers["content-security-policy"]
+    assert "script-src 'self' 'sha256-" in policy and "unsafe-inline" not in policy.split("style-src")[0] and "frame-ancestors 'none'" in policy
+    page.wait_for_selector("#search input")
+    page.evaluate("([r, id]) => { S.mode = r.mode; S.result = r; S.resultMode = r.mode; S.jobId = id; render(); }", [_result(site), site.job["id"]])
+    page.wait_for_selector("#questions")
+    page.evaluate("() => { const x = document.createElement('div'); x.innerHTML = '<img src=x onerror=\"window.hit = 1\">'; document.body.append(x); }")
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.hit === undefined") and len(blocked) == 1                # only the code put in by hand was stopped
+    context.close()
+
+
+def test_a_search_does_not_start_from_another_site(tmp_path):
+    client = TestClient(create_app(home=tmp_path))
+    assert client.get("/api/pages?name=x&country=IT", headers={"Origin": "https://example.com"}).status_code == 403

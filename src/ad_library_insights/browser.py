@@ -168,6 +168,10 @@ _ANY_JSON_SCRIPTS_JS = """() => [...document.querySelectorAll('script[type="appl
     .map((s) => s.textContent).filter(Boolean)"""
 
 
+class BrowserMissing(RuntimeError):
+    """Chromium is not installed for this version of Playwright: trying again would not help."""
+
+
 class DetailError(RuntimeError):
     """An ad's detail view could not be read."""
 
@@ -210,7 +214,13 @@ async def _chromium(width: int = 1400, height: int = 1600):
     from playwright.async_api import async_playwright
 
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True)
+        try:
+            browser = await pw.chromium.launch(headless=True)
+        except Exception as exc:
+            if "Executable doesn't exist" not in str(exc):
+                raise
+            raise BrowserMissing("the browser the app reads the library with is not installed: close the app and start it "
+                                 "again from its icon, or run `python -m playwright install chromium`") from exc
         try:
             yield await browser.new_context(locale="en-US", viewport={"width": width, "height": height})
         finally:

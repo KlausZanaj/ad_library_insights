@@ -262,3 +262,13 @@ def test_today_is_the_day_the_list_was_read():
     found._clock = lambda: datetime(2026, 12, 20, 12).timestamp()
     result = asyncio.run(service.research_company(found, "IT", page_id=PAGE, active_status="all"))
     assert result["spinta"]["as_of"] == "2026-12-20"
+
+
+def test_a_message_keeps_its_words_in_every_language():
+    italian = edge(("1", "2026-12-01", None, True), text="La scrivania per lavorare in piedi è di nuovo disponibile con lo sconto del 37% \U0001f389\U0001f389")
+    german = edge(("2", "2026-12-02", None, True), text="Der Schreibtisch für das Arbeiten im Stehen ist wieder da und wir geben dir 37% Rabatt \U0001f389\U0001f389")
+    found = company(client(([italian, german], 2), ([italian, german], 2)))
+    assert found["ads_parsed"] == 1 or len(found["ads"]) == 1
+    assert set(found["ads"][0]["said"]) == {"it", "de"} and found["ads"][0]["said"]["it"].startswith("La scrivania")
+    alone = company(client(([italian], 1), ([italian], 1)))
+    assert alone["ads"][0]["said"] is None

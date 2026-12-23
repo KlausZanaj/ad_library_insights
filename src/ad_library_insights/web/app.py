@@ -8,6 +8,8 @@ text the user gives to their own assistant.
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import re
 import tempfile
 import threading
@@ -25,6 +27,7 @@ from starlette.staticfiles import StaticFiles
 
 from .. import (amounts, __version__, ai_runner, briefs, compare, confronto, consumption, details, google_ads, history, link, mcp_app, media,
                project, prossima, quaderno, rating, service, video)
+from ..browser import BrowserMissing
 from ..client import AdLibraryClient, normalise_country
 from ..lab import precheck, ritmo
 from ..storage import DiskCache, Throttle
@@ -146,6 +149,7 @@ class Workspace:
             result = await service.research(self.client, params["query"], params["country"],
                                             active_status=active_status,
                                             scroll_rounds=KEYWORD_SCROLLS, use_cache=use_cache, on_progress=listing)
+            result["mode"] = "keyword"
         if result.get("ads"):
             # as many concepts that are over as concepts on air: what stopped says as much as what runs
             deep = params["deep"] * (2 if active_status == "all" else 1)
@@ -380,14 +384,21 @@ class Workspace:
     # --- request handlers -------------------------------------------------------------
 
     async def index(self, request: Request) -> Response:
-        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
+        page = (STATIC / "index.html").read_bytes()
+        inline = re.search(rb"<script>(.*?)</script>", page, re.S)         # the theme, set before the page is drawn
+        allowed = f" 'sha256-{base64.b64encode(hashlib.sha256(inline[1]).digest()).decode()}'" if inline else ""
+        # the ads are written by others: the page runs only its own scripts and talks only to this app
+        policy = (f"default-src 'self'; script-src 'self'{allowed}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+                  "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+        return Response(page, media_type="text/html", headers={"Cache-Control": "no-store", "Content-Security-Policy": policy,
+                                                               "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"})
 
     async def media_file(self, request: Request) -> Response:
         name = request.path_params["name"]
         path = self.client.media.directory / name
         if not _SAFE_NAME.match(name) or not path.is_file():
             return JSONResponse({"error": "not_found"}, status_code=404)
-        return FileResponse(path, headers={"Cache-Control": "max-age=86400"})
+        return FileResponse(path, headers={"Cache-Control": "max-age=86400", "X-Content-Type-Options": "nosniff"})
 
     async def state(self, request: Request) -> Response:
         return JSONResponse({"version": __version__, "project": project.load(self.home),
@@ -412,6 +423,8 @@ class Workspace:
         return JSONResponse(found)
 
     async def pages(self, request: Request) -> Response:
+        if not _allowed_origin(request):                      # it starts a search on Meta: only for this app's page
+            return JSONResponse({"error": "forbidden_origin"}, status_code=403)
         name = (request.query_params.get("name") or "").strip()
         try:
             country = normalise_country(request.query_params.get("country", ""))
@@ -421,6 +434,8 @@ class Workspace:
                 found = await service.find_pages(self.client, name, country)
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
+        except BrowserMissing as exc:
+            return JSONResponse({"error": f"BrowserMissing: {exc}"}, status_code=503)
         logos = await asyncio.to_thread(
             lambda: [self.client.media.save(p.get("logo_url"), f"page_{p['page_id']}_logo")
                      for p in found["pages"][:12]])

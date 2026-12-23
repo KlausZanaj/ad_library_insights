@@ -143,3 +143,11 @@ def test_europe_and_the_uk_are_asked_for_as_every_country():
     assert normalise_country(" eu ") == "EU"
     assert "country=ALL" in build_search_url("lamps", "EU") and "country=ALL" in build_page_url("123", "EU")
     assert "country=IT" in build_page_url("123", "it")
+
+
+def test_a_missing_browser_is_said_at_once_and_never_tried_again(tmp_path, cards):
+    from ad_library_insights.browser import BrowserMissing
+    harness = Harness(tmp_path, [BrowserMissing("not installed")], cards)
+    with pytest.raises(BrowserMissing):
+        harness.fetch()
+    assert len(harness.calls) == 1 and harness.sleeps == []

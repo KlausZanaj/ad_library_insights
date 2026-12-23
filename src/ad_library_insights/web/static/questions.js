@@ -11,7 +11,7 @@ const Questions = (() => {
     if (n >= 999500) return t('now.w.million', { n: short(n / 1e6, n < 1e7 ? 1 : 0) });
     return n >= 1000 ? t('now.w.thousand', { n: short(Math.round(n / 1000), 0) }) : num(n);
   }
-  const text = (ad) => firstLine(ad) || ad.headline || t('t.notext');
+  const text = (ad) => firstLine(ad.said && ad.said[S.lang] ? { ...ad, body: ad.said[S.lang] } : ad) || ad.headline || t('t.notext');       // in the reader's language, when the message was written in it too
 
   /* ---------- which ads matter ---------- */
   /* Sized by the people reached, where they were read; otherwise by how many ads use the same creative. */
@@ -27,7 +27,8 @@ const Questions = (() => {
     if (!w.rows.length) return t('now.w.none');
     const share = (n) => pct(w.rows.slice(0, n).reduce((sum, row) => sum + row.n, 0) / w.total);
     if (w.rows.length === 1) return t('now.w.single');
-    const n = w.rows[0].n / w.total >= .3 || w.rows.length < 6 ? 1 : 3;
+    const n = w.rows[0].n / w.total >= .3 || w.rows.length < 6 ? 1 : 3, top = w.rows.slice(0, 3).reduce((sum, row) => sum + row.n, 0) / w.total;
+    if (n === 3 && top < .2) return t(w.byPeople ? 'now.w.reach.even' : 'now.w.used.even', { share: share(3) });              // a small share says that none stands out
     if (!w.byPeople) return t(n === 1 ? 'now.w.used.one' : 'now.w.used', { share: share(n) });
     return t(n === 1 ? 'now.w.reach.one' : 'now.w.reach', { share: share(n) });
   }
@@ -50,19 +51,20 @@ const Questions = (() => {
   function googleShelf(r) {
     const a = Now.google(r), all = lasting(a), rows = all.filter((x) => x.image || Now.wrote(x)).slice(0, 6); if (!rows.length) return '';
     const own = Now.makers(a), most = rows[0].days_shown;
-    const face = (x) => { const said = x.text || {}, item = (said.products || [])[0], under = (said.descriptions || [])[0] || (item && item.price ? new Intl.NumberFormat(S.lang, { style: 'currency', currency: item.currency || 'EUR' }).format(item.price) : '');
+    const face = (x) => { const said = x.text || {}, item = (said.products || [])[0], under = (said.descriptions || [])[0] || (item && item.price ? new Intl.NumberFormat(S.lang, { style: 'currency', currency: item.currency || 'EUR', currencyDisplay: 'narrowSymbol' }).format(item.price) : '');
       return `<em><strong>${esc(Now.headline(x))}</strong>${under ? `<span>${esc(under)}</span>` : ''}</em>${x.image ? `<img src="/google-picture/${encodeURIComponent(x.id)}" alt="" loading="lazy">` : ''}`; };
     return `${Now.fig('google', t('now.fig.days'))}<ol class="g-shelf">${rows.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener"><span class="g-face">${face(x)}</span><i class="${Now.live(r, x) ? 'on' : ''}" style="--long:${(x.days_shown / most).toFixed(3)}"></i><b>${esc(days(x.days_shown))}</b><small>${esc(Now.ran(r, x))}${own.others && x.advertiser && x.advertiser !== own.main ? `<br>${esc(x.advertiser)}` : ''}</small></a></li>`).join('')}</ol>`;
   }
+  const tiles = (w, many) => w.rows.slice(0, many).map(({ ad, n }) => `<button type="button" data-action="open-ad" data-value="${esc(ad.library_id)}" aria-label="${esc(`${text(ad)}. ${w.byPeople ? t('now.w.people', { n: num(n) }) : count(n, 'n.ads')}`)}">${ad.thumbnail ? mediaImg(ad.thumbnail, '') : `<em>${esc(text(ad))}</em>`}<b>${esc(w.byPeople ? people(n) + (ad.reach_cards_read < (ad.runs || []).length ? '+' : '') : count(n, 'n.ads'))}</b></button>`).join('');
   function adsHtml(r) {
     const w = weigh(r), google = adsGoogle(r), count_ = PHONE.matches ? 7 : 12;
     return `<section class="q" id="q-ads" aria-labelledby="q-ads-a">
       <p class="now-q">${esc(t('now.ask.ads'))}</p>
       ${Now.duo('q-ads-a', Now.say('meta', esc(adsTitle(r, w))), Now.say('google', esc(google), 'data-google="title"'), esc(adsLine(r, w)))}
-      ${w.rows.length ? `${Now.fig('meta', t(w.byPeople ? 'now.fig.reach' : 'now.fig.used'))}<div class="q-map" data-map>${w.rows.slice(0, count_).map(({ ad, n }) => `<button type="button" data-action="open-ad" data-value="${esc(ad.library_id)}" aria-label="${esc(`${text(ad)}. ${w.byPeople ? t('now.w.people', { n: num(n) }) : count(n, 'n.ads')}`)}">${ad.thumbnail ? mediaImg(ad.thumbnail, '') : `<em>${esc(text(ad))}</em>`}<b>${esc(w.byPeople ? people(n) + (ad.reach_cards_read < (ad.runs || []).length ? '+' : '') : count(n, 'n.ads'))}</b></button>`).join('')}</div>
+      ${w.rows.length ? `${Now.fig('meta', t(w.byPeople ? 'now.fig.reach' : 'now.fig.used'))}<div class="q-map" data-map>${tiles(w, count_)}</div>
       <p class="q-said" id="q-said">${esc(t(w.byPeople ? 'now.w.key' : 'now.w.key.ads'))}${w.rows.length > count_ ? esc(t('now.w.rest', { shown: num(count_), n: num(w.rows.length - count_) })) : ''}</p>` : ''}
       <div class="q-google" data-google="list">${googleShelf(r)}</div>
-      <details class="now-how"><summary>${esc(t('now.w.how'))}</summary><p>${esc(t('now.w.message') + adsRead(w))}</p><p>${esc(t(w.byPeople ? 'now.w.how.reach' : 'now.w.how.ads'))}</p><p>${esc(t('now.w.how.google'))}</p></details>
+      <details class="now-how"><summary>${esc(t('now.w.how'))}</summary><p>${esc(t('now.w.message') + adsRead(w))}</p><p>${esc(t(w.byPeople ? 'now.w.how.reach' : 'now.w.how.ads'))}</p>${r.mode === 'keyword' ? '' : `<p>${esc(t('now.w.how.google'))}</p>`}</details>
       ${more('ads')}
     </section>`;
   }
@@ -85,8 +87,10 @@ const Questions = (() => {
   }
   /* The pictures start as large as each other and take their size when they are looked at. */
   function lay(map, r, open) {
-    const w = weigh(r), tiles = [...map.children], n = tiles.length, wide = map.clientWidth, high = map.clientHeight, gap = 4;
-    const values = w.rows.slice(0, n).map((row) => row.n), least = values.reduce((a, b) => a + b, 0) / 400;
+    place(map, weigh(r).rows.slice(0, map.childElementCount).map((row) => row.n), open);
+  }
+  function place(map, values, open) {
+    const tiles = [...map.children], wide = map.clientWidth, high = map.clientHeight, gap = 4, least = values.reduce((a, b) => a + b, 0) / 400;
     const cells = squares(open ? values.map((v) => Math.max(v, least)) : values.map(() => 1), wide, high);
     tiles.forEach((tile, i) => {
       const c = cells[i];
@@ -235,7 +239,7 @@ const Questions = (() => {
   }
   function ideasHtml(r) {
     const f = (r.struttura || {}).copy_families, groups = f && f.measurable ? f.top_families || [] : [], of = (id) => (r.ads || []).find((ad) => ad.library_id === id), rest = f && f.measurable ? f.families_count - groups.length : 0;
-    const under = f && f.measurable ? `${esc(t(f.capped ? 'now.i.line.first' : 'now.i.line', { n: num(f.evaluated), all: num(f.total_with_text) }))}${tongues(f, r) > 1 ? ` ${esc(t('now.i.tongues.x'))}` : ''}` : '';
+    const under = f && f.measurable ? `${esc(t(f.capped ? 'now.i.line.first' : 'now.i.line', { n: num(f.evaluated), all: num(f.total_with_text) }))}${!f.capped && (r.ads || []).length > f.total_with_text ? ` ${esc(count(r.ads.length - f.total_with_text, 'now.i.notext'))}` : ''}${tongues(f, r) > 1 ? ` ${esc(t('now.i.tongues.x'))}` : ''}` : '';
     return `${Now.duo('q-ideas-a', Now.say('meta', esc(ideasTitle(f, r))), Now.say('google', esc(ideasGoogle(r)), 'data-google="formats"', true), under)}
       ${groups.length ? `${Now.fig('meta', t('now.fig.ideas'))}<div class="q-piles" data-play>${groups.map((g) => { const ads = g.member_ids.map(of).filter(Boolean), pics = ads.filter((ad) => ad.thumbnail).slice(0, 5); return `<button type="button" data-action="open-ad" data-value="${esc((ads[0] || {}).library_id || g.representative_id)}"><span class="pile">${pics.length ? '' : `<span class="blank">${esc(t('now.i.nopic'))}</span>`}${pics.map((ad, i) => `<span style="--i:${i};--n:${pics.length}">${mediaImg(ad.thumbnail, '')}</span>`).reverse().join('')}</span><strong>${esc(g.opening || t('t.notext'))}</strong><small>${esc(t(g.size === 1 ? 'now.i.size.one' : 'now.i.size', { n: num(g.size) }))}</small></button>`; }).join('')}</div>
       ${rest > 0 && groups[0].size > 1 ? `<p class="q-said">${esc(t(rest === 1 ? 'now.i.rest.one' : 'now.i.rest', { n: num(rest) }))}</p>` : ''}` : ''}
@@ -285,9 +289,14 @@ const Questions = (() => {
     return out.length ? `<details class="now-how"><summary>${esc(t('now.more.stats'))}</summary><p>${esc(out.join(' · '))}</p>${tab === 'durata' ? `<p>${esc(t('now.more.stats.life'))}</p>` : ''}${says.filter(Boolean).map((k) => `<p><b>${esc(t(`help.${k}.title`))}.</b> ${esc(t(`help.${k}.body`))}</p>`).join('')}</details>` : '';
   }
   const how = (...keys) => `<details class="now-how"><summary>${esc(t('now.w.how'))}</summary>${keys.map((k) => `<p>${esc(t(k))}</p>`).join('')}</details>`;
-  const part = (id, body, after) => `<section class="q" id="q-${id}" aria-labelledby="q-${id}-a"><p class="now-q">${esc(t(`now.ask.${id}`))}</p>${body}${after}</section>`;
-  const LIST = ['now', 'q-ads', 'q-people', 'q-days', 'q-ideas', 'q-do'];
-  const html = (r) => { const nav = `<nav class="q-index" aria-label="${esc(t('now.index'))}">${LIST.map((id) => `<a href="#${id}"><span>${esc(t(id === 'now' ? 'now.q' : `now.ask.${id.slice(2)}`))}</span></a>`).join('')}</nav>`; return `<div class="qs" id="questions">${nav}${has(r, 'seismo') ? `<div class="q first">${more('seismo')}</div>` : ''}${adsHtml(r)}${part('people', peopleHtml(r), how('now.p.how', 'now.p.how.g') + (audGroups(r).length ? more('audience') : ''))}${part('days', daysHtml(r), how('now.d.how', 'now.d.how.g') + (has(r, 'durata') ? more('durata') : ''))}${part('ideas', ideasHtml(r), how('now.i.how') + more('structure'))}${part('do', doHtml(r), `<div class="q-do" data-do></div>`)}
+  const ask = (id) => t(LIST === WORD && hasT(`now.k.ask.${id}`) ? `now.k.ask.${id}` : `now.ask.${id}`);
+  const part = (id, body, after) => `<section class="q" id="q-${id}" aria-labelledby="q-${id}-a"><p class="now-q">${esc(ask(id))}</p>${body}${after}</section>`;
+  let LIST = ['now', 'q-ads', 'q-people', 'q-days', 'q-ideas', 'q-do']; const COMPANY = LIST, WORD = ['o-first', 'q-ads', 'q-ideas', 'q-do'];
+  const html = (r) => { LIST = r.mode === 'keyword' ? WORD : COMPANY;
+    const nav = `<nav class="q-index" aria-label="${esc(t(r.mode === 'keyword' ? 'now.k.index' : 'now.index'))}">${LIST.map((id) => `<a href="#${id}"><span>${esc(id === 'now' ? t('now.q') : id === 'o-first' ? t('now.k.ask') : ask(id.slice(2)))}</span></a>`).join('')}</nav>`;
+    if (r.mode === 'keyword') return `<div class="qs" id="questions">${nav}${adsHtml(r)}${part('ideas', ideasHtml(r), how('now.i.how') + more('structure'))}${part('do', doHtml(r), `<div class="q-do" data-do></div>`)}
+    <footer class="q-foot"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(t('link.meta'))}</a><button class="linklike" data-action="kpi-open">${esc(t('kpi.btn'))}</button><button class="linklike" data-action="guide">${esc(t('link.guide'))}</button></footer></div>`;
+    return `<div class="qs" id="questions">${nav}${has(r, 'seismo') ? `<div class="q first">${more('seismo')}</div>` : ''}${adsHtml(r)}${part('people', peopleHtml(r), how('now.p.how', 'now.p.how.g') + (audGroups(r).length ? more('audience') : ''))}${part('days', daysHtml(r), how('now.d.how', 'now.d.how.g') + (has(r, 'durata') ? more('durata') : ''))}${part('ideas', ideasHtml(r), how('now.i.how') + more('structure'))}${part('do', doHtml(r), `<div class="q-do" data-do></div>`)}
     <footer class="q-foot"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(t('link.meta'))}</a><a href="${googleLink(r)}" target="_blank" rel="noopener">${esc(t('link.ads.google'))}</a><button class="linklike" data-action="kpi-open">${esc(t('kpi.btn'))}</button><button class="linklike" data-action="guide">${esc(t('link.guide'))}</button></footer></div>`; };
   /* The full figures of one question, under it: one at a time. */
   function fill(tab, body, plan) {
@@ -352,10 +361,11 @@ const Questions = (() => {
     put('title', esc(adsGoogle(shown))); put('list', googleShelf(shown)); put('people', esc(peopleGoogle(shown)));
     put('last', esc(lastGoogle(shown))).parentElement.classList.toggle('soft', lastSoft(shown)); put('formats', esc(ideasGoogle(shown))); put('forms', formsGoogle(shown));
     put('do', first_); put('why', why);
+    if (!$('[data-google=key]', box)) return;
     $('[data-google=key]', box).innerHTML = daysKey(lengths(shown), lengthsGoogle(shown));
     $('[data-google=lines]', box).innerHTML = panel('Google', lengthsGoogle(shown)); if ($('#q-days.in')) drawLines(false);
   });
   let wide = innerWidth, turn = 0;
   window.addEventListener('resize', () => { if (innerWidth === wide) return; wide = innerWidth; clearTimeout(turn); turn = setTimeout(() => { const map = $('#questions [data-map]'); crowdSize(); if (map && shown) lay(map, shown, true); if ($('#q-days.in')) drawLines(false); }, 160); });
-  return { html, mount, fill, jump, tongues, many: LIST.length };
+  return { html, mount, fill, jump, tongues, weigh, adsTitle, tiles, place, people, crowd, age, get many() { return LIST.length; } };
 })();

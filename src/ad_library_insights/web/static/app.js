@@ -657,7 +657,8 @@ function renderSearch() {
 function renderSearchBand() {
   const active = S.mode === 'keyword' || S.mode === 'company';
 /* web only */
-  if (isSearchCollapsed() && S.resultMode === S.mode && Now.can(S.result) && !S.job && !S.busy) { $('#search').innerHTML = ''; return; }     // its first screen carries the same controls
+  if (isSearchCollapsed() && S.resultMode === S.mode && (Now.can(S.result) || Others.can(S.result)) && !S.job && !S.busy) { $('#search').innerHTML = ''; return; }     // its first screen carries the same controls
+  if (S.mode === 'news' || S.mode === 'compare' && !S.home && !S.searchExpandedManual && hasModeResult('compare') && !S.cmp && !S.job && !S.busy) { $('#search').innerHTML = ''; return; }
 /* end web only */
   if (isSearchCollapsed()) {
     const label = (S.result && S.resultMode === S.mode)
@@ -1646,8 +1647,8 @@ function renderRitmoSvg(m) {
     const hitX1 = +(padL + slot * (idx + 1)).toFixed(1);
     return `<g class="ritmo-bar-hit" data-action="seismo-week" data-value="${idx}">
       <path class="bar-bg" d="M${hitX0},${padT} H${hitX1} V${padT + plotH} H${hitX0} Z" fill="var(--text)" opacity="0"/>
-      <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="3" fill="${fill}" fill-opacity="${w.is_sta ? '0.92' : '0.86'}"${strokeAttr}/>
-      <text x="${cx.toFixed(1)}" y="${Math.max(11, y - 4).toFixed(1)}" text-anchor="middle" fill="${isSel ? 'var(--text)' : 'var(--muted)'}" font-size="10" font-weight="${isSel ? '700' : '500'}">${countVal}</text>
+      <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="3" fill="${fill}" fill-opacity=".95"${strokeAttr}/>
+      <text x="${cx.toFixed(1)}" y="${Math.max(11, y - 4).toFixed(1)}" text-anchor="middle" paint-order="stroke" stroke="var(--page)" stroke-width="4" fill="${isSel ? 'var(--text)' : 'var(--muted)'}" font-size="10" font-weight="${isSel ? '700' : '500'}">${countVal}</text>
       <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="${isSel ? 'var(--text)' : 'var(--muted)'}" font-size="10" font-weight="${isSel ? '700' : '500'}">${esc(lbl)}</text>
     </g>`;
   }).join('');
@@ -2661,8 +2662,8 @@ function aiSection(r, lvl) {
 }
 function strategyTabSection(r) {
   const lvl = S.stratLevel === 'plan' ? 'plan' : 'analysis';
-  return `<div class="lv-tab"><nav class="lv-switch" aria-label="${esc(t('tab.strategy'))}">${['analysis', 'plan'].map((k) => `<button type="button" data-action="strat-level" data-value="${k}" aria-pressed="${k === lvl}"><span>${esc(t(`level.${k}`))}</span><strong>${esc(t(`strat.q.${k}`))}</strong></button>`).join('')}</nav>
-    ${lvl === 'analysis' ? diffSection(r) : testSection()}${aiSection(r, lvl)}</div>`;
+  return `<div class="lv-tab"><nav class="lv-switch" aria-label="${esc(t('tab.strategy'))}">${['analysis', 'plan'].map((k) => `<button type="button" data-action="strat-level" data-value="${k}" aria-pressed="${k === lvl}"><span>${esc(t(`level.${k}`))}</span><strong>${esc(t(r.mode === 'keyword' && hasT(`now.k.q.${k}`) ? `now.k.q.${k}` : `strat.q.${k}`))}</strong></button>`).join('')}</nav>
+    ${lvl === 'analysis' ? dfKey(r) ? diffSection(r) : '' : testSection()}${aiSection(r, lvl)}</div>`;
 }
 function renderResults() {
   const el = $('#results');
@@ -2670,6 +2671,13 @@ function renderResults() {
   document.body.classList.remove('with-now');
 /* end web only */
   if (S.home) { el.innerHTML = ''; return; }
+/* web only */
+  if (S.mode === 'news' && S.history || S.mode === 'compare' && !hasModeBusy() && !hasModeJob() && !S.cmp && hasModeResult('compare')) {
+    const news = S.mode === 'news', opened = $('.o-all', el) && $('.o-all', el).open; el.innerHTML = news ? Others.news() : Others.compare(S.result);
+    if (opened && $('.o-all', el)) $('.o-all', el).open = true;
+    document.body.classList.add('with-now'); Others.mount(news ? `n${S.news && S.news.subject.key}` : `c${S.result.sides.map((x) => (x.page || {}).page_id + x.fetched_at)}`); return;
+  }
+/* end web only */
   if (S.mode === 'news') { renderNews(); hydrateMcpImages(); return; }
   if (S.mode === 'compare') {
     if (hasModeBusy() || hasModeJob()) { el.innerHTML = liveStepperHtml(); updateProgress(); return; }
@@ -2695,16 +2703,17 @@ function renderResults() {
   else if (S.tab === 'structure') tabBody = `${strutturaSection(r)}${anomalieSection(r)}`;
   else if (S.tab === 'strategy') tabBody = `${strategyTabSection(r)}`;
 /* web only */
-  if (Now.can(r)) {
+  if (Now.can(r) || Others.can(r)) {
+    const word = !Now.can(r);
     if (S.moreOf !== r) { S.moreOf = r; S.more = ''; }
     if (S.tab !== 'strategy') S.more = S.tab === 'overview' ? '' : S.tab;            // what is open under its question
     S.tab = 'strategy';                                                               // levels 2 and 3 are always the last question
-    const same = $('#now', el) && Now.shows(r);                    // the drawings stay where they are
-    if (!same) el.innerHTML = `${Now.html(r)}${Questions.html(r)}`;
+    const same = word ? $('#others', el) && S.wordOf === r && S.wordIn === S.lang : $('#now', el) && Now.shows(r);                    // the drawings stay where they are
+    if (!same) el.innerHTML = `${word ? Others.keyword(r) : Now.html(r)}${Questions.html(r)}`;
     const body = { seismo: () => `${ritmoSection(r)}${changesSection(r)}`, ads: () => `${cappedSection(r)}${tableSection(r)}${metricsSection(r)}${factsSection(r)}`, audience: () => audienceSection(r), durata: () => durataSection(r), structure: () => `${strutturaSection(r)}${anomalieSection(r)}` }[S.more];
     Questions.fill(S.more, body ? body() : '', strategyTabSection(r));
     document.body.classList.add('with-now');
-    if (!same) { Now.mount(r); Questions.mount(r); }
+    if (!same) { if (word) { S.wordOf = r; S.wordIn = S.lang; Others.mount(`k${r.query}${r.fetched_at}`); } else Now.mount(r); Questions.mount(r); }
     return;
   }
 /* end web only */
@@ -2880,7 +2889,7 @@ async function submitCompare() {
       return launchCompare();
     }
     render();
-  } catch (error) { if (S.searchSeq === seq) { S.busy = null; S.busyMode = null; note('error.title', null, true); } }
+  } catch (error) { if (S.searchSeq === seq) { S.busy = null; S.busyMode = null; failed(error.message); } }
 }
 function launchCompare() {
   if (!S.cmp || !S.cmp.sides || S.cmp.sides.length < 2) return;
@@ -3262,6 +3271,7 @@ async function refreshEstimate() {
   if (get) get.innerHTML = askGetHtml();
   if (S.opts && !S.job && !S.busy) renderSearch();
 }
+const failed = (why) => note(/^BrowserMissing/.test(why) && hasT('now.browser') ? 'now.browser' : 'error.title', null, true);
 function note(key, vars, err) { S.notice = { key, vars, err }; render(); }
 
 async function submit() {
@@ -3285,7 +3295,7 @@ async function submit() {
     if (found.pages.length === 1) { if (S.level !== 'data') render(); return gate({ mode: 'company', page_id: found.pages[0].page_id, page_name: found.pages[0].name || S.company.trim() }); }
     S.pages = found; render(); appear('#search .home');
     window.scrollTo({ top: 0, behavior: 'instant' });
-  } catch (error) { if (S.searchSeq === seq) { S.busy = null; S.busyMode = null; note('error.title', null, true); } }
+  } catch (error) { if (S.searchSeq === seq) { S.busy = null; S.busyMode = null; failed(error.message); } }
 }
 function gate(request) {
   S.home = false; S.opts = false;
@@ -3304,7 +3314,7 @@ async function launch() {
     S.job = await api('/api/jobs', { method: 'POST', body: { ...S.pending, level: S.pending.mode === 'compare' ? 'data' : S.level, deep: S.deep, frames: S.frames } });
   } catch (error) {
     if (S.searchSeq !== seq) return;
-    return note('error.title', null, true);
+    return failed();
   }
   if (S.searchSeq !== seq) return;
   render();
@@ -3317,7 +3327,7 @@ async function launch() {
   }
   if (S.searchSeq !== seq) return;
   const job = S.job; S.job = null;
-  if (!job || job.status !== 'done') return note('error.title', null, true);
+  if (!job || job.status !== 'done') return failed(job && job.error);
   const found = job.result.sides
     ? Boolean(job.result.comparison) && job.result.sides.some((side) => (side.ads || []).length)
     : Boolean((job.result.ads || []).length);
@@ -3327,6 +3337,7 @@ async function launch() {
       : job.result.outcome === 'blocked';
     if (blocked) return note('error.blocked');
     const wasAll = Boolean(job.params && job.params.active_status === 'all');
+    if (job.result.outside_area && hasT('now.away')) return note('now.away', { n: num(job.result.outside_area) });
     if (wasAll) return note('error.no_results.all', { country: region(S.country) });
     S.notice = {
       key: 'error.no_results.active',
@@ -3544,6 +3555,9 @@ const ACTIONS = {
     render(); appear('#search .home h1');
     if (value === 'news') loadHistory(); else focusAsk();
   },
+/* web only */
+  'o-again'() { const q = S.result && S.result.request; if (q) { S.pending = { ...q, fresh: true }; launch(); } },
+/* end web only */
   'news-open': openNews, 'news-refresh': refreshSubject,
   rtab: setTab,
   'ads-view'(value) { S.adsView = value === 'cards' ? 'cards' : 'table'; renderResults(); },
@@ -3609,7 +3623,7 @@ const ACTIONS = {
       gate({ mode: 'company', page_id: r.page.page_id, fresh: true });
     }
   },
-  lang(value) { S.lang = value; store.set('lang', value); render(); },
+  lang(value) { S.lang = value; store.set('lang', value); render(); $('#lang [aria-pressed=true]').focus(); },
   level(value) { S.level = value; renderSearch(); refreshEstimate(); },
   /* Opening a row chooses its level; the open row is the chosen one. A row opened again closes. */
   'lv-toggle'(value) {

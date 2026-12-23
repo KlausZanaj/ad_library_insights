@@ -152,7 +152,7 @@ pip install -e ".[dev]"
 python -m pytest
 ```
 
-The tests run offline on recorded pages. See [CONTRIBUTING.md](CONTRIBUTING.md) to add one, and [docs/controllo-qualita.md](docs/controllo-qualita.md) (in Italian) for how each figure was checked against the raw data.
+The tests run offline on recorded pages. See [CONTRIBUTING.md](CONTRIBUTING.md) to add one, and [docs/methods.md](docs/methods.md) for how each figure is worked out and checked.
 
 This is an independent project, not affiliated with Meta or Google.
 

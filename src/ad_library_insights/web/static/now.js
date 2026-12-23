@@ -51,6 +51,7 @@ const Now = (() => {
     const usual = p.usual ? num(p.usual) : t('now.nobody');
     if (compared) out.push(t(`now.also${p.at_least ? '.floor' : ''}${p.lasted ? '.lasted' : ''}`, { n: num(p.active), days: p.lasted && days(p.lasted) }));
     if (turned(p)) out.push(t('now.usual', { usual }));
+    if (compared && p.state !== 'steady') out.push(t('now.nospend'));            // more or fewer new ads is not more or less money
     if (p.state === 'stopped' && p.peak) out.push(t('now.peak', { n: num(p.peak.ads), of: num(p.peak.of), from: date(p.peak.from, r), to: date(p.peak.to, r) }));
     if (p.reason && ['on_air', 'stopped', 'unknown'].includes(p.state)) out.push(why(r));
     if (r.outside_active && r.area_known !== false) out.push(t('now.elsewhere', { n: num(r.outside_active) }));
