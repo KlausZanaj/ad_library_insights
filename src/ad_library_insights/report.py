@@ -78,7 +78,8 @@ def _signal_lines(result: dict) -> list[str]:
         "",
         "## Signals",
         "",
-        f"- Active ads: {_number(found['active_ads'])} in the library, {found['ads_loaded']} loaded here",
+        f"- Active ads: {_number(found['active_ads'])}{'+' if found.get('active_ads_at_least') else ''} on air; "
+        f"{_number(found.get('ads_read', found['ads_loaded']))} read here, ended ones {'included' if result.get('active_status') == 'all' else 'left out'}",
         f"- Formats: {formats or 'unknown'}",
         f"- New ads per week (last four weeks): {found['new_per_week']}; "
         f"started in the last 30 days: {found['started_last_30_days']} "

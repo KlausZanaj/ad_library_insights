@@ -218,12 +218,14 @@ async def _chromium(width: int = 1400, height: int = 1600):
 
 
 async def render(url: str, wait_seconds: float = 8, scroll_rounds: int = 6,
-                 timeout_ms: int = 90_000) -> PageSnapshot:
+                 timeout_ms: int = 90_000, on_progress=None) -> PageSnapshot:
     """Open ``url``, wait for cards, scroll for more, and return everything collected.
 
     ``wait_seconds`` is the longest we wait for the first card to appear.
     ``scroll_rounds`` is the maximum number of scroll-to-bottom steps; scrolling stops
-    early once two consecutive steps add no new cards.
+    early once two consecutive steps add no new cards, three when the library says that
+    more ads are left. ``on_progress`` is called with the cards on the page and the
+    library's total after every step.
     """
     from playwright.async_api import TimeoutError as PlaywrightTimeout
 
@@ -254,7 +256,9 @@ async def render(url: str, wait_seconds: float = 8, scroll_rounds: int = 6,
                 total = connection.get("count", total)
 
         scrolls, stale, seen = 0, 0, await page.evaluate(_COUNT_JS)
-        while seen and scrolls < max(0, int(scroll_rounds)) and stale < 2:
+        while seen and scrolls < max(0, int(scroll_rounds)) and stale < (3 if total and seen < total else 2):
+            if on_progress:
+                on_progress({"cards": seen, "listed": total})
             await page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
             await page.wait_for_timeout(2500)
             scrolls += 1

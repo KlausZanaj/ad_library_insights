@@ -166,7 +166,8 @@ async def _deepen(result: dict, deep_ads: int, frames: bool, use_cache: bool) ->
         await service.deepen(_get_client(), result, deep_ads, frames, _progress_reporter(), use_cache)
     if result.get("ads"):       # remembered, so that what_changed has something to compare
         store = history.History()
-        result["changes"] = history.summary(store.record(result))
+        if result.get("active_status") != "inactive":      # what changed is told on the active ads
+            result["changes"] = history.summary(store.record(history.active_only(result)))
         key = history.subject(result)["key"]
         snaps = store.snapshots(key)
         if result.get("mode") == "company":
@@ -234,7 +235,7 @@ async def analyze_company(country: str, page_id: str = "", name: str = "", deep_
                           frames: bool = False, max_results: int = 25,
                           active_status: str = "active", scroll_rounds: int = 40,
                           use_cache: bool = True) -> dict:
-    """Load every active ad of one advertiser page, rank it and compute its signals.
+    """Load the ads of one advertiser page, rank them and compute their signals.
 
     Args:
         country: two-letter ISO code of the country the ads are delivered in, or EU for the
@@ -248,8 +249,12 @@ async def analyze_company(country: str, page_id: str = "", name: str = "", deep_
             whether that ceiling stopped the reading.
         frames: also save three still frames of each video among those ads.
         max_results: how many ranked ads to return.
+        active_status: active, or all to read the ended ads too: a page that stopped then shows
+            what it ran, and how long its ads last can be measured.
         scroll_rounds: maximum scroll steps; 40 covers about 400 ads.
 
+    `signals.loaded_share` says how much of the library's list was read, every ad counted once,
+    and `outside_area` how many ads an EU search left out because they ran elsewhere.
     The result carries "signals" (format mix, launches per week, languages, buttons,
     destinations, copy patterns, reach and audience summaries) and, per ad, the rating
     with its parts, reliability and verdict, reach, audience and chosen locations.

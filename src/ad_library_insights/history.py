@@ -108,15 +108,30 @@ def _audience_distribution(ads: list[dict]) -> dict | None:
     }
 
 
+def active_only(result: dict) -> dict:
+    """The part of a result with active and ended ads that a snapshot compares: the active ads.
+
+    A list that ended ads had to complete is not the whole list of the active ones only when
+    fewer active ads were read than the library counts.
+    """
+    if result.get("active_status") != "all":
+        return result
+    ads = [ad for ad in result.get("ads", []) if ad.get("status") == "active"]
+    found = result.get("signals") or {}
+    read = {i for ad in ads for i in ad.get("active_ids") or [ad["library_id"]]}
+    known = not found.get("active_ads_at_least")
+    share = min(int(100 * len(read) / found["active_ads"] + 1e-9) / 100, 1.0) if known and found.get("active_ads") else None
+    return {**result, "ads": ads, "ads_parsed": len(read), "signals": {**found, "loaded_share": share}}
+
+
 def snapshot_of(result: dict, now: datetime | None = None) -> dict:
     taken = result.get("fetched_at") or (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
     found = result.get("signals") or {}
-    listed = sum(ad.get("copies_total", 1) for ad in result.get("ads", []))
     active = found.get("active_ads")
     return {"subject": subject(result), "taken_at": taken,
             "active_ads": active, "ads_loaded": result.get("ads_parsed"),
-            # how much of what the library lists was read: identical copies count, as in Meta's total
-            "loaded_share": round(min(listed / active, 1.0), 2) if active else None,
+            # how much of what the library lists was read, every ad counted once
+            "loaded_share": found.get("loaded_share"),
             "audience_distribution": _audience_distribution(result.get("ads", [])),
             "ads": [_lite(ad) for ad in result.get("ads", [])]}
 

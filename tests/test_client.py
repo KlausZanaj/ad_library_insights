@@ -82,7 +82,7 @@ def test_gives_up_as_blocked_and_does_not_cache(tmp_path, cards):
     h = Harness(tmp_path, [EMPTY, EMPTY, EMPTY, "ok"], cards)
     result = h.fetch()
     assert result.outcome == "blocked" and result.attempts == 3 and result.ads == []
-    assert h.cache.get(f"{URL}#scroll=6") is None
+    assert h.cache.get(f"{URL}#scroll=6#v2") is None
 
 
 def test_genuine_no_results_is_not_retried(tmp_path, cards):

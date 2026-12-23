@@ -1,0 +1,114 @@
+{
+ "1": [
+  {
+   "1": "AR00000000000000000004",
+   "2": "CR00000000000000000200",
+   "3": {
+    "1": {
+     "4": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?client=ads-integrity-transparency&creativeId=1"
+    }
+   },
+   "4": 3,
+   "6": {
+    "1": "1793879535",
+    "2": 14028000
+   },
+   "7": {
+    "1": "1794301707",
+    "2": 984974000
+   },
+   "12": "Fabrikam Chairs",
+   "13": 6,
+   "14": "contoso.example"
+  },
+  {
+   "1": "AR00000000000000000004",
+   "2": "CR00000000000000000201",
+   "3": {
+    "3": {
+     "2": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/201\" height=\"91\" width=\"175\">"
+    }
+   },
+   "4": 2,
+   "6": {
+    "1": "1794159977",
+    "2": 1632000
+   },
+   "7": {
+    "1": "1794246809",
+    "2": 786312000
+   },
+   "12": "Fabrikam Chairs",
+   "13": 2,
+   "14": "contoso.example"
+  },
+  {
+   "1": "AR00000000000000000004",
+   "2": "CR00000000000000000202",
+   "3": {
+    "1": {
+     "4": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?client=ads-integrity-transparency&creativeId=1&overlay=%3DH4sIAAAAAAAC__OS42LNL8lILRIS5RL2T8xWSEktzlZIK8rPVXjUtMbE0osTJs-AzAyBMb29PLuu3L7E7yzEysXsGhokJc4lGpxZopBfpFBckpiXoqOQmJOjkJJYqcTG0fBvxjFuLUkucbei1FSgRTmZZalFlQolGZnFCuWpqdkANpcaSIwAAAA"
+    }
+   },
+   "4": 2,
+   "6": {
+    "1": "1782316033",
+    "2": 578677000
+   },
+   "7": {
+    "1": "1785408139",
+    "2": 512371000
+   },
+   "12": "Fabrikam Chairs",
+   "13": 37,
+   "14": "contoso.example"
+  },
+  {
+   "1": "AR00000000000000000005",
+   "2": "CR00000000000000000203",
+   "3": {
+    "3": {
+     "2": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/203\" height=\"91\" width=\"175\">"
+    },
+    "5": true
+   },
+   "4": 2,
+   "6": {
+    "1": "1781021296",
+    "2": 521015000
+   },
+   "7": {
+    "1": "1784153802",
+    "2": 477799000
+   },
+   "12": "Northwind Desks",
+   "13": 37,
+   "14": "contoso.example"
+  },
+  {
+   "1": "AR00000000000000000005",
+   "2": "CR00000000000000000204",
+   "3": {
+    "3": {
+     "2": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/204\" height=\"91\" width=\"175\">"
+    },
+    "5": true
+   },
+   "4": 2,
+   "6": {
+    "1": "1781021940",
+    "2": 879164000
+   },
+   "7": {
+    "1": "1784153797",
+    "2": 83113000
+   },
+   "12": "Northwind Desks",
+   "13": 37,
+   "14": "contoso.example"
+  }
+ ],
+ "4": "300",
+ "5": "400",
+ "2": "token-of-page-3"
+}

@@ -17,8 +17,9 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 from importlib import resources
 
-from . import copy_analysis, rating
+from . import copy_analysis, rating, records
 
+LIBRARY_COUNTS_TO = 50_000
 AGE_FLOOR, AGE_CEILING = 18, 65      # the age range Meta's targeting spans
 _WORD = re.compile(r"[^\W\d_]+")
 _ADDRESS = re.compile(r"https?://\S+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b(?:/\S*)?", re.I)
@@ -185,7 +186,9 @@ def annotate(ranked: list[dict], use_impressions: bool = True, library_total: in
 # --- per search or advertiser -----------------------------------------------------
 
 def _launches(ads: list[dict], as_of: date) -> dict:
-    starts = [date.fromisoformat(a["started"]) for a in ads if a.get("started")]
+    # one start for every ad, the identical ones of a card included: they are launches too
+    starts = [date.fromisoformat(day) for a in ads
+              for day in ([run[1] for run in a["runs"]] if a.get("runs") else [a.get("started")]) if day]
     monday = as_of - timedelta(days=as_of.weekday())
     weeks = []
     for back in range(7, -1, -1):
@@ -300,8 +303,12 @@ def _audience_summary(ranked: list[dict]) -> dict | None:
 
 
 def summarize(ads: list[dict], ranked: list[dict], as_of: date | None = None,
-              library_total: int | None = None, country: str | None = None) -> dict:
+              library_total: int | None = None, country: str | None = None,
+              counts: dict | None = None) -> dict:
     """Signals for a whole search or advertiser.
+
+    ``library_total`` is how many ads the library lists for the request. ``counts`` says how
+    many are active, listed and read when that total alone does not (``service._counts``).
 
     ``ads`` are the cards as listed (one per card); ``ranked`` the scored ads after
     identical texts were merged. Format, launch and button figures count cards.
@@ -311,11 +318,16 @@ def summarize(ads: list[dict], ranked: list[dict], as_of: date | None = None,
     formats = Counter(ad.get("media_type") or "unknown" for ad in ads)
     languages = Counter(lang for lang in (detect_language(ad.get("body", "")) for ad in ads) if lang)
     platforms = Counter(p for ad in ads for p in ad.get("platforms") or [])
+    active = library_total if library_total is not None else len(records.listed_ids(ads))
     return {
-        "active_ads": library_total if library_total is not None else sum(a.get("copies", 1) for a in ads),
+        "active_ads": active,
         # the library stops counting at 50,000: from there on the figure means "at least"
-        "active_ads_at_least": bool(library_total and library_total > 50_000),
-        "ads_loaded": total,
+        "active_ads_at_least": active > LIBRARY_COUNTS_TO,
+        "listed_ads": library_total,                       # active and ended when both were asked for
+        "loaded_share": records.share_read(ads, library_total),
+        **(counts or {}),
+        "ads_read": len(records.listed_ids(ads)),          # of ``listed_ads``: identical ads on one card included
+        "ads_loaded": total,                               # cards
         "concepts": len(ranked),
         "distinct_texts": sum(ad.get("texts", 1) for ad in ranked),
         "format_share": {name: _share(count, total) for name, count in formats.most_common()},

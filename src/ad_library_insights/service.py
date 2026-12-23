@@ -3,14 +3,16 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
+from dataclasses import replace
 from datetime import date, datetime, timezone
 
-from . import consumption, copy_analysis, details, media, rating, signals
-from .client import (AdLibraryClient, FetchResult, build_page_url, build_search_url,
+from . import consumption, copy_analysis, details, media, rating, records, signals
+from .client import (EU_UK, AdLibraryClient, FetchResult, build_page_url, build_search_url,
                      normalise_country)
 from .lab import anomalie, durata, pubblico, ritmo, struttura
 
 DEEP_CHOICES = (10, 20, 50)      # how many top ads to read reach for
+PAGE_SCROLLS = 240               # a list is read to its end: some 2,000 ads, ten minutes at the most
 
 OUTCOME_NOTES = {
     "no_results": "The Ad Library reports no ads for this search.",
@@ -32,10 +34,38 @@ def advertiser_table(ranked: list[dict]) -> list[dict]:
                   key=lambda r: (-r["ads"], -r["top_score"], r["advertiser"]))
 
 
+def _counts(fetch: FetchResult, ads: list[dict], country: str, active_status: str,
+            active: FetchResult | None, uk_read: bool = True) -> dict:
+    """How many ads are active, how many are listed and how many of them were read.
+
+    The library's own totals are used whenever they answer the question. They do not for the
+    European Union and the United Kingdom together: its list covers every country, so the ads
+    of the area are counted one by one, and the count is a floor unless every list was read whole.
+    """
+    share = records.share_read(fetch.ads, fetch.total_count)
+    area = country == EU_UK and any(ad.get("area_ids") is not None for ad in fetch.ads)
+    source = fetch if active_status == "active" else active
+    running = records.active_ids(ads)
+    if source is None or source.outcome == "blocked":
+        number, floor = len(running), True
+    elif area:
+        number = len(running)
+        floor = not uk_read or (source.outcome == "ok" and (records.share_read(source.ads, source.total_count) or 0) < 1)
+    else:
+        number = source.total_count if source.total_count is not None else len(records.listed_ids(source.ads))
+        floor = number > signals.LIBRARY_COUNTS_TO
+    listed = fetch.total_count if not area else len(records.listed_ids(ads)) if share == 1 and uk_read else None
+    return {"active_ads": number, "active_ads_at_least": floor, "listed_ads": listed, "loaded_share": share}
+
+
 def assemble(fetch: FetchResult, query: str, country: str, advertiser: str = "",
-             as_of: date | None = None) -> dict:
-    """Shape a fetch into the research result: filtered by advertiser, one ad per concept, rated."""
-    ads = fetch.ads
+             as_of: date | None = None, active_status: str = "active",
+             active: FetchResult | None = None, uk_read: bool = True) -> dict:
+    """Shape a fetch into the research result: filtered by advertiser, one ad per concept, rated.
+
+    ``active`` is the list of the active ads alone, when ``fetch`` holds the ended ones too.
+    """
+    ads, outside = records.in_area(fetch.ads) if country == EU_UK else (fetch.ads, set())
     if advertiser:
         needle = advertiser.casefold()
         ads = [ad for ad in ads if needle in (ad.get("advertiser") or "").casefold()]
@@ -54,11 +84,13 @@ def assemble(fetch: FetchResult, query: str, country: str, advertiser: str = "",
         "attempts": fetch.attempts,
         "source": fetch.source,
         "library_total": fetch.total_count,
+        "outside_area": len(outside),          # read, but delivered neither in the EU nor in the UK
+        "active_status": active_status,
         "ads_parsed": len(fetch.ads),
         "distinct_ads": len(ranked),
         "advertisers": advertiser_table(ranked),
         "signals": signals.summarize(ads, ranked, as_of, None if advertiser else fetch.total_count,
-                                     country),
+                                     country, None if advertiser else _counts(fetch, ads, country, active_status, active, uk_read)),
         "ads": ranked,
     }
     if not fetch.ok:
@@ -85,10 +117,60 @@ def refresh_structure(result: dict, snapshots: list[dict] | None = None) -> None
     result["pubblico"] = pubblico.analyze(ads, result.get("country"))
 
 
+def _named(how: dict, name: str) -> dict:
+    """The same options, with the progress saying which of the lists is being read."""
+    tell = how.get("on_progress")
+    return {**how, "on_progress": lambda event: tell({**event, "list": name})} if tell else how
+
+
+async def _with_uk(client: AdLibraryClient, address, fetch: FetchResult, active_status: str,
+                   **how) -> tuple[FetchResult, bool]:
+    """A worldwide list with the ads of the United Kingdom told apart, and whether all of them are known.
+
+    The library marks the ads delivered in the European Union, not those delivered in the
+    United Kingdom alone. When some ads carry no mark, the United Kingdom's own list, which the
+    library does offer, says which of them ran there.
+    """
+    if not records.outside_eu(fetch.ads):
+        return fetch, True
+    uk = await client.fetch(address(active_status, "GB"), **_named(how, "uk"))
+    whole = uk.outcome == "no_results" or (uk.outcome == "ok" and records.share_read(uk.ads, uk.total_count) in (None, 1.0))
+    return replace(fetch, ads=records.mark_uk(fetch.ads, uk.ads)), whole
+
+
+async def _lists(client: AdLibraryClient, address, country: str, active_status: str, **how) -> tuple[FetchResult, FetchResult | None]:
+    """The ads at ``address(status, country)`` and, when ended ads are wanted too, the list of the active ones.
+
+    Active and ended ads are asked for one list at a time. The active one is short, so it is
+    nearly always read to the end; the other can be cut, and on its own it would miss active
+    ads. When one of the two does not load, the other is still used and the gap is declared.
+    """
+    if active_status != "all":
+        return await client.fetch(address(active_status, country), **_named(how, active_status)), None
+    active = await client.fetch(address("active", country), **_named(how, "active"))
+    both = await client.fetch(address("all", country), **_named(how, "all"))
+    if not active.ads:
+        return both, active
+    if both.outcome != "ok":                      # the ended ads are missing: the total is not known
+        note = both.error or both.outcome
+        return replace(active, url=both.url, total_count=None, error=f"ended ads not read: {note}"), active
+    return replace(both, ads=records.join_lists(active.ads, both.ads), attempts=active.attempts + both.attempts,
+                   from_cache=active.from_cache and both.from_cache), active
+
+
+async def _collect(client: AdLibraryClient, address, country: str, active_status: str, **how) -> dict:
+    """Everything ``assemble`` needs about the lists of one request."""
+    fetch, active = await _lists(client, address, country, active_status, **how)
+    uk_read = True
+    if country == EU_UK and fetch.ads:
+        fetch, uk_read = await _with_uk(client, address, fetch, active_status, **how)
+    return {"fetch": fetch, "active": active, "uk_read": uk_read, "active_status": active_status}
+
+
 async def research(client: AdLibraryClient, query: str, country: str, advertiser: str = "",
                    active_status: str = "active", media_type: str = "all",
                    wait_seconds: float = 8, scroll_rounds: int = 6, use_cache: bool = True,
-                   as_of: date | None = None) -> dict:
+                   as_of: date | None = None, on_progress=None) -> dict:
     """Search by keyword and/or advertiser name in one country and rank what comes back.
 
     With only ``advertiser`` set, the advertiser name is used as the search term and
@@ -98,10 +180,10 @@ async def research(client: AdLibraryClient, query: str, country: str, advertiser
     if not term:
         raise ValueError("pass a query, an advertiser name, or both")
     country = normalise_country(country)
-    url = build_search_url(term, country, active_status, media_type)
-    fetch = await client.fetch(url, wait_seconds=wait_seconds, scroll_rounds=scroll_rounds,
-                               use_cache=use_cache)
-    result = assemble(fetch, term, country, advertiser, as_of)
+    lists = await _collect(client, lambda status, where: build_search_url(term, where, status, media_type),
+                           country, active_status, wait_seconds=wait_seconds, scroll_rounds=scroll_rounds,
+                           use_cache=use_cache, on_progress=on_progress)
+    result = assemble(query=term, country=country, advertiser=advertiser, as_of=as_of, **lists)
     if (query or "").strip():
         # the library matches a keyword against more than the visible text: say which ads do not show it
         for ad in result["ads"]:
@@ -137,17 +219,17 @@ async def find_pages(client: AdLibraryClient, name: str, country: str,
 
 
 def _loaded_share(result: dict) -> float | None:
-    found = result.get("signals") or {}
-    listed = sum(ad.get("copies_total", 1) for ad in result.get("ads", []))
-    active = found.get("active_ads")
-    return round(min(listed / active, 1.0), 2) if active else None
+    """How much of what the library lists was read, or None when its total is not known."""
+    return (result.get("signals") or {}).get("loaded_share")
 
 
 async def research_company(client: AdLibraryClient, country: str, page_id: str = "",
                            name: str = "", active_status: str = "active",
-                           scroll_rounds: int = 40, wait_seconds: float = 8,
-                           use_cache: bool = True, as_of: date | None = None) -> dict:
-    """Every active ad of one advertiser page in a country, ranked, with its signals.
+                           scroll_rounds: int = PAGE_SCROLLS, wait_seconds: float = 8,
+                           use_cache: bool = True, as_of: date | None = None, on_progress=None) -> dict:
+    """The ads of one advertiser page in a country, ranked, with its signals.
+
+    ``active_status`` is ``active`` or ``all``: the second reads the active and the ended ads.
 
     Pass ``page_id`` when the page is known. With only ``name`` the library is asked
     which pages carry that name: one match is used directly; with several the result
@@ -169,11 +251,11 @@ async def research_company(client: AdLibraryClient, country: str, page_id: str =
         chosen = found["pages"][0]
         page_id = chosen["page_id"]
 
-    url = build_page_url(page_id, country, active_status)
-    fetch = await client.fetch(url, wait_seconds=wait_seconds, scroll_rounds=scroll_rounds,
-                               use_cache=use_cache)
-    page = {**_page_from_ads(fetch.ads, str(page_id)), **{k: v for k, v in (chosen or {}).items() if v}}
-    result = assemble(fetch, page.get("name") or name or str(page_id), country, as_of=as_of)
+    lists = await _collect(client, lambda status, where: build_page_url(page_id, where, status), country,
+                           active_status, wait_seconds=wait_seconds, scroll_rounds=scroll_rounds, use_cache=use_cache,
+                           on_progress=on_progress)
+    page = {**_page_from_ads(lists["fetch"].ads, str(page_id)), **{k: v for k, v in (chosen or {}).items() if v}}
+    result = assemble(query=page.get("name") or name or str(page_id), country=country, as_of=as_of, **lists)
     result.update(mode="company", page=page)
     if active_status == "all" and result.get("ads"):
         result["durata"] = durata.analyze(
@@ -198,7 +280,7 @@ async def research_company(client: AdLibraryClient, country: str, page_id: str =
 
 async def analyze_durata(client: AdLibraryClient, country: str, page_id: str,
                          window_days: int = durata.DEFAULT_WINDOW_DAYS,
-                         scroll_rounds: int = 40, wait_seconds: float = 8,
+                         scroll_rounds: int = PAGE_SCROLLS, wait_seconds: float = 8,
                          use_cache: bool = True, as_of: date | None = None,
                          snapshots: list[dict] | None = None) -> dict:
     """Load active and ended ads of one advertiser page and compute cohort Durata survival."""

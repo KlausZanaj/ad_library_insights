@@ -22,7 +22,7 @@ def ad(library_id, body, **extra):
 
 def result(taken_at, ads, mode="company"):
     base = {"country": "DE", "fetched_at": taken_at, "ads_parsed": len(ads),
-            "signals": {"active_ads": len(ads)}, "ads": ads}
+            "signals": {"active_ads": len(ads), "loaded_share": 1.0}, "ads": ads}
     if mode == "company":
         return {**base, "mode": "company", "page": {"page_id": "42", "name": "Northwind Desks"}}
     return {**base, "query": "Standing Desk"}
@@ -108,7 +108,7 @@ def test_survival_is_not_measured_on_a_sample_or_a_partial_list():
                               history.snapshot_of(result(FRIDAY, ads[:1], mode="keyword")))
     assert keyword["survival"] == {"measurable": False, "reason": "sample"}
     partial = result(MONDAY, ads)
-    partial["signals"]["active_ads"] = 40                                  # two ads read out of forty
+    partial["signals"].update(active_ads=40, loaded_share=0.05)                                  # two ads read out of forty
     found = history.compare(history.snapshot_of(partial), history.snapshot_of(result(FRIDAY, ads)))
     assert found["survival"] == {"measurable": False, "reason": "partial_list"}
     assert history.summary({"available": False, "reason": "first_search"})["available"] is False
@@ -158,7 +158,7 @@ def later_page(studio):
     edited["snapshot"]["body"]["text"] = "A new line of copy, now 50% off"
 
     async def render(url, wait_seconds, scroll_rounds):
-        studio.now += 86_400
+        studio.now += 43_200                       # two lists are read each time: a day in all
         return PageSnapshot(url=url, status_code=403, page_text="~190 results", edges=edges,
                             total_count=connection["count"])
 

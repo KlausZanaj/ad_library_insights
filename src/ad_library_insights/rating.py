@@ -47,7 +47,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import scoring
+from . import records, scoring
 
 HORIZON_DAYS = 90                 # staying power is full from here on
 TESTING_DAYS = 30                 # younger than this, an ad is still a test
@@ -177,7 +177,8 @@ def group_concepts(ads: list[dict], as_of: date | None = None) -> list[dict]:
     for parts in concepts.values():
         members = [m for part in parts for m in part["members"]]
         lead = min(members, key=lambda m: (m.get("impression_rank") or 10 ** 9, m.get("started") or "9999", m["library_id"]))
-        starts = [m["started"] for m in members if m.get("started")]
+        runs = [run for m in members for run in m.get("runs") or []]           # identical ads on one card too
+        starts = [m["started"] for m in members if m.get("started")] + [run[1] for run in runs if run[1]]
         first_started = min(starts) if starts else None
         # a concept is over only when every one of its ads is; then it ended with the last of them
         running = [m for m in members if m.get("status") != "inactive" and not m.get("ended")]
@@ -213,6 +214,8 @@ def group_concepts(ads: list[dict], as_of: date | None = None) -> list[dict]:
             languages=sorted({part["language"] for part in parts if part["language"]}),
             products=len({m.get("headline") for m in members if m.get("headline")}) if kind == "catalog" else None,
             variant_ids=[m["library_id"] for m in members if m is not lead],
+            active_ids=sorted(records.active_ids(members)),
+            runs=sorted(runs, key=lambda run: (run[1] or "", run[0])),
             # the earlier longevity calculation, kept as a visible component
             repetitions=copies,
             creative_variants=len(members),
@@ -228,13 +231,24 @@ def read_ceiling(concepts: int) -> int:
 
 
 def _by_list_order(ranked: list[dict]) -> list[dict]:
-    """Concepts in the order of the library's own list: by their most shown ad."""
+    """Concepts in the order of the library's own list: by their most shown ad.
+
+    With ended ads in the list the first places belong to what ran for longest, not to what
+    runs today: the concepts on air and those that are over then take turns, one each.
+    """
     keyed, seen = [], set()
     for place, ad in enumerate(ranked):
         if ad["library_id"] not in seen:             # a concept handed in twice is opened once
             seen.add(ad["library_id"])
             keyed.append((ad.get("impression_rank") or 10 ** 9, place, ad))
-    return [ad for _, _, ad in sorted(keyed, key=lambda item: item[:2])]
+    ordered = [ad for _, _, ad in sorted(keyed, key=lambda item: item[:2])]
+    turns = {True: 0, False: 0}
+    places = []
+    for ad in ordered:
+        over = ad.get("status") == "inactive"
+        places.append((turns[over], over))
+        turns[over] += 1
+    return [ad for _, ad in sorted(zip(places, ordered), key=lambda item: item[0])] if turns[True] and turns[False] else ordered
 
 
 def _other_cards(ad: dict) -> list[dict]:

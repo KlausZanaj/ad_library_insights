@@ -25,7 +25,7 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from . import consumption, copy_analysis, history, rating
+from . import consumption, copy_analysis, history, rating, signals
 from .client import AREA_NAMES
 from .lab import anomalie, durata, pubblico, ritmo, struttura
 from .report import slugify
@@ -94,6 +94,14 @@ def active_label(found: dict) -> str:
     """Active ads as the library reports them: past 50,000 it gives a floor, not a count."""
     active = found.get("active_ads")
     return f"more than {_n(active - 1)}" if found.get("active_ads_at_least") and isinstance(active, int) else _n(active)
+
+
+def read_label(found: dict) -> str:
+    """How many ads were read, and out of how many when the library says it."""
+    read, listed = found.get("ads_read", found.get("ads_loaded")), found.get("listed_ads")
+    if not listed:
+        return f"{_n(read)} ads"
+    return f"{_n(read)} ads of {f'more than {_n(listed - 1)}' if listed > signals.LIBRARY_COUNTS_TO else _n(listed)} listed"
 
 
 def subject_name(result: dict) -> str:
@@ -498,14 +506,14 @@ def _survival(changes: dict, company: bool = True) -> list[str]:
 
 def partly_loaded(found: dict) -> bool:
     """Whether the launch pace was counted on a part of the advertiser's active ads only."""
-    active, loaded = found.get("active_ads"), found.get("ads_loaded")
-    return isinstance(active, int) and isinstance(loaded, int) and loaded < history.COMPLETE_SHARE * active
+    share = found.get("loaded_share")
+    return share is not None and share < history.COMPLETE_SHARE
 
 
 def pace_note(found: dict) -> str:
     if partly_loaded(found):
         return "the list was read in part, so the real launch pace is higher than this figure."
-    return "the list was read in full or nearly, so the figure covers the ads still on air."
+    return "the list was read in full or nearly, so the figure covers every ad it holds."
 
 
 def testing(result: dict, ads: list[dict]) -> str:
@@ -513,12 +521,13 @@ def testing(result: dict, ads: list[dict]) -> str:
     weeks = ", ".join(f"{week['week_start'][5:]}: {week['ads']}" for week in found["weekly_launches"])
     ended = sum(1 for ad in result["ads"] if ad.get("verdict") == "ended")
     lines = ["# Testing and destinations", "",
-             f"- Active ads: {active_label(found)}; loaded here: {found['ads_loaded']}",
-             f"- New ads per week (ads still on air that started in the last four weeks, divided by four): "
+             f"- Active ads: {active_label(found)}; read here: {read_label(found)}",
+             f"- New ads per week ({'ads' if result.get('active_status') == 'all' else 'ads still on air'} that "
+             "started in the last four weeks, divided by four): "
              f"{found['new_per_week']}; started in the last 30 days: {found['started_last_30_days']} "
-             f"({_pct(found['share_started_last_30_days'])} of loaded). Counted on the {found['ads_loaded']} ads "
-             f"loaded, of {active_label(found)} active: " + pace_note(found) + " Ads launched and already "
-             "stopped are not in these figures either."
+             f"({_pct(found['share_started_last_30_days'])} of loaded). Counted on {read_label(found)}: "
+             + pace_note(found) + ("" if result.get("active_status") == "all" else
+                                   " Ads launched and already stopped are not in these figures either.")
              + (" This is a keyword search: the figure sums all advertisers in the sample, not one competitor."
                 if result.get("mode") != "company" else ""),
              f"- Launches per week, oldest to newest (week start: ads still on air): {weeks}",

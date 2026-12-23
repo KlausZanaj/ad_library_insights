@@ -122,7 +122,7 @@ class Workspace:
         mark = {"side": side} if side else {}
         job.phase, job.detail = "list", dict(mark)
         use_cache = not params.get("fresh")
-        active_status = params.get("active_status") or "active"
+        active_status = params["active_status"]
         if page_id:
             result = await service.research_company(self.client, params["country"], page_id=page_id,
                                                     active_status=active_status, use_cache=use_cache)
@@ -138,7 +138,9 @@ class Workspace:
                                             active_status=active_status,
                                             scroll_rounds=KEYWORD_SCROLLS, use_cache=use_cache)
         if result.get("ads"):
-            plan = service.estimate_deep(result, params["deep"], params["frames"])
+            # as many concepts that are over as concepts on air: what stopped says as much as what runs
+            deep = params["deep"] * (2 if active_status == "all" else 1)
+            plan = service.estimate_deep(result, deep, params["frames"])
             job.phase = "details"
             job.detail = {**mark, "done": 0, "total": plan["ads"], "eta_seconds": plan["seconds"]}
 
@@ -147,14 +149,11 @@ class Workspace:
                     job.detail = {**mark, "done": event["done"], "total": event["total"],
                                   "eta_seconds": event["eta_seconds"]}
 
-            await service.deepen(self.client, result, params["deep"], params["frames"], progress, use_cache)
+            await service.deepen(self.client, result, deep, params["frames"], progress, use_cache)
             job.phase, job.detail = "media", dict(mark)
             await asyncio.to_thread(media.save_ad_media, result["ads"][:TABLE_THUMBNAILS], self.client.media)
-            # Only active-only snapshots feed the "What changed" diff; historic ("all") runs keep history clean.
-            if active_status == "active":
-                result["changes"] = history.summary(self.history.record(result))
-            else:
-                result["changes"] = None
+            # what changed is told on the active ads: the ended ones stay in the list for a year
+            result["changes"] = history.summary(self.history.record(history.active_only(result)))
             key = history.subject(result)["key"]
             snaps = self.history.snapshots(key)
             if result.get("mode") == "company":
@@ -448,7 +447,7 @@ class Workspace:
             return JSONResponse({"error": "forbidden_origin"}, status_code=403)
         try:
             body = await _json_object(request)
-            active_status = str(body.get("active_status") or "active").strip().lower()
+            active_status = str(body.get("active_status") or "all").strip().lower()        # active and ended together
             if active_status not in ("active", "all"):
                 raise ValueError("active_status must be active or all")
             params = {

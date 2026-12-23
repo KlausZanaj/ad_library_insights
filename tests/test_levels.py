@@ -132,9 +132,9 @@ def test_a_concept_shows_its_age_and_the_age_of_its_most_shown_ad(company):
 
 def test_launch_pace_says_how_much_of_the_list_it_was_counted_on(company):
     text = packs.sections(company, ads=3)[0]["testing"]
-    assert "Counted on the 5 ads loaded, of 194 active: the list was read in part" in text
+    assert "ads of 194 listed: the list was read in part" in text
     assert "the real launch pace is higher than this figure" in text
-    company["signals"]["ads_loaded"] = company["signals"]["active_ads"]
+    company["signals"]["loaded_share"] = 1.0
     assert "the list was read in full" in packs.sections(company, ads=3)[0]["testing"]
 
 
@@ -218,16 +218,16 @@ def test_table_by_age_counts_concepts_and_says_so(company):
     text = packs.sections(company, ads=3)[0]["testing"]
     assert "| age of the concept (its oldest ad) | concepts on air |" in text
     assert "counted in concepts (one text with every ad that carries it), not in ads" in text
-    assert "| 90 days or more | 3 |" in text and "loaded here: 5" in text      # three concepts, five ads
+    assert "| 90 days or more | 3 |" in text and "ads of 194 listed" in text      # three concepts, five ads
 
 
 def test_a_library_count_past_its_limit_is_written_as_a_floor(company):
-    company["signals"].update(active_ads=50_001, active_ads_at_least=True)
+    company["signals"].update(active_ads=50_001, listed_ads=50_001, active_ads_at_least=True)
     slices, _ = packs.sections(company, ads=3)
     assert "5 ads loaded of more than 50,000 active" in slices["overview"]
     assert "Active ads: more than 50,000" in slices["testing"] and "50,001" not in slices["testing"]
-    assert "(5 ads of more than 50,000 active)" in briefs.project_section(CARD, "en", company)
-    assert "(5 annunci su più di 50.000 attivi)" in briefs.project_section(CARD, "it", company)
+    assert "(5 ads of more than 50,000)" in briefs.project_section(CARD, "en", company)
+    assert "(5 annunci su più di 50.000)" in briefs.project_section(CARD, "it", company)
 
 
 def test_keyword_search_does_not_promise_survival_or_a_competitor_pace(company):
@@ -366,11 +366,11 @@ def test_plan_brief_starts_from_the_project(company):
     assert "Goal of 30 orders a day: at break-even the most to spend is 6,870 a day (30 × 229), 48,090 a week" in text
     assert "Pace of Kingshot:" in text and "VAT, shipping, payment fees and returns are not included" in text
     # the pace was counted on 5 ads of 194: the plan must not size production on it as if it were the whole account
-    assert "The list of Kingshot was read in part (5 ads of 194 active): the real pace is higher" in text
-    company["signals"]["ads_loaded"] = 194
+    assert "The list of Kingshot was read in part (5 ads of 194): the real pace is higher" in text
+    company["signals"]["loaded_share"] = 1.0
     assert "read in part" not in briefs.project_section(CARD, "en", company)
-    assert "letto in parte (5 annunci su 194 attivi)" in briefs.project_section(
-        CARD, "it", {**company, "signals": {**company["signals"], "ads_loaded": 5}})
+    assert "letto in parte (5 annunci su 194)" in briefs.project_section(
+        CARD, "it", {**company, "signals": {**company["signals"], "loaded_share": 0.02}})
     assert text.index("## Steps") < text.index("## My project") < text.index("## Numbers for the test") < text.index("## Data")
     assert "exactly the number given in the numbers" in text and "Not copies" in text
     assert "one sale may cost at most 229 in ads" in text

@@ -1,0 +1,156 @@
+{
+ "1": [
+  {
+   "1": "AR00000000000000000001",
+   "2": "CR00000000000000000001",
+   "3": {
+    "3": {
+     "2": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/1\" height=\"91\" width=\"175\">"
+    },
+    "5": true
+   },
+   "4": 2,
+   "6": {
+    "1": "1788468804",
+    "2": 58178000
+   },
+   "7": {
+    "1": "1795474659",
+    "2": 517437000
+   },
+   "12": "Northwind Desks",
+   "13": 75,
+   "14": "northwind.example"
+  },
+  {
+   "1": "AR00000000000000000001",
+   "2": "CR00000000000000000002",
+   "3": {
+    "3": {
+     "2": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/2\" height=\"91\" width=\"175\">"
+    },
+    "5": true
+   },
+   "4": 1,
+   "6": {
+    "1": "1788469318",
+    "2": 506552000
+   },
+   "7": {
+    "1": "1795474201",
+    "2": 395457000
+   },
+   "12": "Northwind Desks",
+   "13": 75,
+   "14": "northwind.example"
+  },
+  {
+   "1": "AR00000000000000000001",
+   "2": "CR00000000000000000003",
+   "3": {
+    "1": {
+     "4": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?client=ads-integrity-transparency&creativeId=1"
+    }
+   },
+   "4": 3,
+   "6": {
+    "1": "1788623101",
+    "2": 268190000
+   },
+   "7": {
+    "1": "1795466152",
+    "2": 101918000
+   },
+   "12": "Northwind Desks",
+   "13": 72,
+   "14": "northwind.example"
+  },
+  {
+   "1": "AR00000000000000000001",
+   "2": "CR00000000000000000004",
+   "3": {
+    "1": {
+     "4": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?client=ads-integrity-transparency&creativeId=1&overlay=%3DH4sIAAAAAAAC__Oq42LNL8lILRIqVSrexOTxi1HYPzFbISW1OFshrSg_V-FR0xoTyyYm0eDMEoX8IoXiksS8FB2FxJwchZTEykUs4m5FqalA5TmZZalFlQolGZnFCuWpqdm7mFW5xPPyi0oyyjPzUvRSKxJzC3JS9UHmFitxcTG7hgYJNBy6rg8AI-TUHYAAAAA"
+    }
+   },
+   "4": 1,
+   "6": {
+    "1": "1792757968",
+    "2": 945740000
+   },
+   "7": {
+    "1": "1793700699",
+    "2": 595599000
+   },
+   "12": "Northwind Desks",
+   "13": 12,
+   "14": "northwind.example"
+  },
+  {
+   "1": "AR00000000000000000001",
+   "2": "CR00000000000000000005",
+   "3": {
+    "1": {
+     "4": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?client=ads-integrity-transparency&creativeId=1&overlay=%3DH4sIAAAAAAAC__NK52LNL8lILRKKU4q5xWTDJcIl5JdfVJJRnpmXolCckV9elJ-fK6TCpcTFE1xQlJmXrpCflgZULhRSVKmQWaKQll-kYGygkJJYWbyLWYpL2D8xWyEltThbIa0oP1fhUdMaE0uJA3NvCAAAGP_O-mkAAAA"
+    }
+   },
+   "4": 3,
+   "6": {
+    "1": "1788445497",
+    "2": 451059000
+   },
+   "7": {
+    "1": "1788452411",
+    "2": 473120000
+   },
+   "12": "Northwind Desks",
+   "13": 1,
+   "14": "northwind.example"
+  },
+  {
+   "1": "AR00000000000000000001",
+   "2": "CR00000000000000000006",
+   "3": {
+    "1": {
+     "4": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?client=ads-integrity-transparency&creativeId=1"
+    }
+   },
+   "4": 1,
+   "6": {
+    "1": "1761561984",
+    "2": 272127000
+   },
+   "7": {
+    "1": "1767221144",
+    "2": 558882000
+   },
+   "12": "Northwind Desks",
+   "13": 66,
+   "14": "northwind.example"
+  },
+  {
+   "1": "AR00000000000000000001",
+   "2": "CR00000000000000000007",
+   "3": {
+    "3": {
+     "2": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/7\" height=\"91\" width=\"175\">"
+    },
+    "5": true
+   },
+   "4": 1,
+   "6": {
+    "1": "1761989042",
+    "2": 637564000
+   },
+   "7": {
+    "1": "1767220747",
+    "2": 378632000
+   },
+   "12": "Northwind Desks",
+   "13": 61,
+   "14": "northwind.example"
+  }
+ ],
+ "4": "7",
+ "5": "7"
+}

@@ -1,0 +1,114 @@
+{
+ "1": [
+  {
+   "1": "AR00000000000000000002",
+   "2": "CR00000000000000000100",
+   "3": {
+    "3": {
+     "2": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/100\" height=\"91\" width=\"175\">"
+    },
+    "5": true
+   },
+   "4": 1,
+   "6": {
+    "1": "1769688441",
+    "2": 656760000
+   },
+   "7": {
+    "1": "1798002002",
+    "2": 28440000
+   },
+   "12": "Caffè Aurora",
+   "13": 313,
+   "14": "contoso.example"
+  },
+  {
+   "1": "AR00000000000000000003",
+   "2": "CR00000000000000000101",
+   "3": {
+    "3": {
+     "2": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/101\" height=\"91\" width=\"175\">"
+    },
+    "5": true
+   },
+   "4": 1,
+   "6": {
+    "1": "1770634021",
+    "2": 363544000
+   },
+   "7": {
+    "1": "1797999393",
+    "2": 59357000
+   },
+   "12": "Contoso Lamps",
+   "13": 311,
+   "14": "contoso.example"
+  },
+  {
+   "1": "AR00000000000000000004",
+   "2": "CR00000000000000000102",
+   "3": {
+    "1": {
+     "4": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?client=ads-integrity-transparency&creativeId=1&overlay=%3DH4sIAAAAAAAC__NS4GLNL8lILRIS5xINzixRyC9SKC5JzEvRUUjMyVFISaz04oSpYEBmhsGYvl7eXVduX-J3FWLlYnYNDZKS5BJ3K0pNVUhJzcksSy2qVCjJyCxWKE9NzVZi42j4c_04rxZQSV5-UUlGeWZeil5qRWJuQU6qfkpqcXYxADn4g4CQAAAA"
+    }
+   },
+   "4": 2,
+   "6": {
+    "1": "1764936738",
+    "2": 515853000
+   },
+   "7": {
+    "1": "1797987925",
+    "2": 319575000
+   },
+   "12": "Fabrikam Chairs",
+   "13": 377,
+   "14": "contoso.example"
+  },
+  {
+   "1": "AR00000000000000000004",
+   "2": "CR00000000000000000103",
+   "3": {
+    "1": {
+     "4": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?client=ads-integrity-transparency&creativeId=1&overlay=%3DH4sIAAAAAAAC_xXLQQrCMBAFUCkoMhUXoVtl8AQFb5GFG71AaSZmoGbKT2zp7cW3f57pmGQIk2ZxHbmHoaZVc-CSbIXZx1-oDVJG6FzVsjvT6TlD85stRoG_0mHR8sX07y9srJWjge89h2ErvqW91SRwzW33A_Q1XYNuAAAA"
+    }
+   },
+   "4": 1,
+   "6": {
+    "1": "1793879105",
+    "2": 388327000
+   },
+   "7": {
+    "1": "1794305179",
+    "2": 221578000
+   },
+   "12": "Fabrikam Chairs",
+   "13": 6,
+   "14": "contoso.example"
+  },
+  {
+   "1": "AR00000000000000000004",
+   "2": "CR00000000000000000104",
+   "3": {
+    "3": {
+     "2": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/104\" height=\"91\" width=\"175\">"
+    }
+   },
+   "4": 3,
+   "6": {
+    "1": "1793920096",
+    "2": 256335000
+   },
+   "7": {
+    "1": "1794304711",
+    "2": 481587000
+   },
+   "12": "Fabrikam Chairs",
+   "13": 6,
+   "14": "contoso.example"
+  }
+ ],
+ "4": "300",
+ "5": "400",
+ "2": "token-of-page-2"
+}

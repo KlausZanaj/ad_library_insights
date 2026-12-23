@@ -123,13 +123,15 @@ def ad_from_record(record: dict, members: list[dict] | None = None, rank: int | 
     kind, thumbnail, video_url = _media(snapshot, cards)
     raw_format = (snapshot.get("display_format") or "").lower()
     landing_url = _pick(snapshot, cards, "link_url")
-    active = record.get("is_active")
+    group = [record, *(members or [])]
+    flags = [r.get("is_active") for r in group if r.get("is_active") is not None]
+    active = any(flags) if flags else None               # a card is on air while one of its identical ads is
     return {
         "library_id": library_id,
         "ad_url": AD_URL.format(library_id),
         "status": None if active is None else "active" if active else "inactive",
         "started": _iso_day(record.get("start_date")),
-        "ended": None if active else _iso_day(record.get("end_date")),
+        "ended": None if active else max(filter(None, (_iso_day(r.get("end_date")) for r in group)), default=None),
         "copies": int(record.get("collation_count") or 1),
         "multiple_versions": raw_format in ("dco", "dpa"),
         "advertiser": snapshot.get("page_name") or record.get("page_name"),
@@ -153,6 +155,14 @@ def ad_from_record(record: dict, members: list[dict] | None = None, rank: int | 
         "collation_ids": [str(m.get("ad_archive_id")) for m in (members or [])
                           if m.get("ad_archive_id")],
         "impression_rank": rank,
+        # the first and last day of every ad of the card: [id, started, ended or None, active]
+        "runs": [[str(r.get("ad_archive_id")), _iso_day(r.get("start_date")),
+                  None if r.get("is_active") else _iso_day(r.get("end_date")), bool(r.get("is_active"))]
+                 for r in group if r.get("ad_archive_id")],
+        # the ads of the card delivered in the European Union, as the library marks them for its transparency
+        # section; None when the page did not say. The mark is not there for the United Kingdom (``mark_uk``)
+        "area_ids": [str(r.get("ad_archive_id")) for r in group if r.get("is_aaa_eligible")]
+                    if any("is_aaa_eligible" in r for r in group) else None,
     }
 
 
@@ -173,6 +183,89 @@ def ads_from_edges(edges: list[dict]) -> list[dict]:
             seen.update([ad["library_id"], *ad["collation_ids"]])
             ads.append(ad)
     return ads
+
+
+def listed_ids(ads: list[dict]) -> set[str]:
+    """Every library id the ads stand for: their own and those of the identical ads on the same card.
+
+    The library's total counts ids, so this is what says how much of a list was read. The
+    ``copies`` counter does not: the same group can be served on more than one card.
+    """
+    return {str(i) for ad in ads for i in (ad.get("library_id"), *(ad.get("collation_ids") or [])) if i}
+
+
+def active_ids(ads: list[dict]) -> set[str]:
+    """The ids on air today, identical ads on one card included."""
+    return {str(i) for ad in ads
+            for i in ([run[0] for run in ad["runs"] if run[3]] if ad.get("runs")
+                      else listed_ids([ad]) if ad.get("status") == "active" else [])}
+
+
+def outside_eu(ads: list[dict]) -> set[str]:
+    """The ids the library does not mark as delivered in the European Union."""
+    return {i for ad in ads if ad.get("area_ids") is not None for i in listed_ids([ad]) - set(ad["area_ids"])}
+
+
+def mark_uk(ads: list[dict], uk: list[dict]) -> list[dict]:
+    """The same ads, with those of the United Kingdom's own list ``uk`` counted in the area too."""
+    there = listed_ids(uk)
+    marked = [ad if ad.get("area_ids") is None else
+              {**ad, "area_ids": sorted({*ad["area_ids"], *(listed_ids([ad]) & there)})} for ad in ads]
+    return join_lists([{**ad, "area_ids": sorted(listed_ids([ad]))} for ad in uk], marked)
+
+
+def in_area(ads: list[dict]) -> tuple[list[dict], set[str]]:
+    """The ads delivered in the European Union or the United Kingdom, and the ids of the others.
+
+    The library has no filter for that area, so a search there lists the ads of every
+    country; each ad says whether it was delivered in the area. An ad that does not say is kept.
+    """
+    kept, outside = [], set()
+    for ad in ads:
+        ids = ad.get("area_ids")
+        if ids is None:
+            kept.append(ad)
+            continue
+        outside |= listed_ids([ad]) - set(ids)
+        if not ids:
+            continue
+        own = ad["library_id"] if ad["library_id"] in ids else ids[0]
+        runs = [run for run in ad.get("runs") or [] if run[0] in ids]
+        active = any(run[3] for run in runs) if runs else ad.get("status") == "active"
+        kept.append({**ad, "library_id": own, "ad_url": AD_URL.format(own), "runs": runs,
+                     "collation_ids": [i for i in ids if i != own], "copies": min(ad.get("copies") or 1, len(ids)),
+                     "status": "active" if active else "inactive",
+                     "started": next((run[1] for run in runs if run[0] == own), ad.get("started")),
+                     "ended": None if active else max((run[2] for run in runs if run[2]), default=ad.get("ended"))})
+    return kept, outside
+
+
+def share_read(ads: list[dict], total: int | None) -> float | None:
+    """How much of the ``total`` ads listed the ads read stand for, rounded down."""
+    return min(int(100 * len(listed_ids(ads)) / total + 1e-9) / 100, 1.0) if total else None
+
+
+def join_lists(active: list[dict], everything: list[dict]) -> list[dict]:
+    """The list of the active ads and the list of active and ended ones, as one, no ad twice.
+
+    The order is the one of the longer list. An ad that list did not get to is less shown
+    than those it did, so it comes after them.
+    """
+    running = {i: ad for ad in active if ad.get("status") == "active" for i in listed_ids([ad])}
+    joined, seen = [], set()
+    for ad in everything:
+        ids = listed_ids([ad])
+        same = next((running[i] for i in sorted(ids) if i in running), None)
+        if same and ad.get("status") != "active":      # a card of identical ads, some over and some on air
+            ad = {**ad, "status": "active", "ended": None}
+        seen |= ids
+        joined.append(ad)
+    last = max((ad.get("impression_rank") or 0 for ad in joined), default=0)
+    for ad in active:
+        if not listed_ids([ad]) & seen:
+            last += 1
+            joined.append({**ad, "impression_rank": last})
+    return joined
 
 
 def pages_from_typeahead(payload) -> list[dict]:

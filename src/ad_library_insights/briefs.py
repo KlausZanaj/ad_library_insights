@@ -20,7 +20,7 @@ import re
 from datetime import date
 from pathlib import Path
 
-from . import confronto, consumption, packs
+from . import confronto, consumption, packs, signals
 from . import project as cards
 from .lab import precheck, prova
 
@@ -183,7 +183,6 @@ _T = {
         "precheck.title": "Test before spending",
         "numbers.intro": "Computed by the app from the card, by arithmetic. Use them as they are. Amounts are "
                          "in the currency of the price on the card.",
-        "numbers.more": "more than {n}",
         "numbers.pace.keyword": "This was a keyword search: {pace} new ads a week is the sum over all the "
                                 "advertisers found, not the pace of one competitor. Do not size my production on it.",
         "numbers": {
@@ -212,7 +211,8 @@ _T = {
                           "before computing spend at the level of the goal.",
         "numbers.pace": "Pace of {name}: {pace} new ads a week among those still on air (ads already stopped "
                         "are not visible, so the real pace is the same or higher)",
-        "numbers.pace.part": "The list of {name} was read in part ({loaded} ads of {active} active): the real "
+        "numbers.more": "more than {n}",
+        "numbers.pace.part": "The list of {name} was read in part ({loaded} ads of {listed}): the real "
                              "pace is higher than this figure. Do not size my production on it without saying so.",
         "numbers.costs": "These numbers use product cost only. VAT, shipping, payment fees and returns are not "
                          "included: if the price includes VAT or those costs are not in the product cost, the "
@@ -365,7 +365,6 @@ _T = {
         "precheck.title": "Prova prima di spendere",
         "numbers.intro": "Calcolati dall'app a partire dalla scheda, con semplice aritmetica. Usali così come "
                          "sono. Gli importi sono nella valuta del prezzo scritto nella scheda.",
-        "numbers.more": "più di {n}",
         "numbers.pace.keyword": "Questa era una ricerca per parola chiave: {pace} annunci nuovi a settimana è la "
                                 "somma di tutti gli inserzionisti trovati, non il ritmo di un concorrente. Non "
                                 "dimensionare la mia produzione su questo dato.",
@@ -396,7 +395,8 @@ _T = {
                           "chiedimelo prima di calcolare la spesa a regime.",
         "numbers.pace": "Ritmo di {name}: {pace} annunci nuovi a settimana tra quelli ancora attivi (quelli già "
                         "spenti non si vedono, quindi il ritmo vero è uguale o più alto)",
-        "numbers.pace.part": "L'elenco di {name} è stato letto in parte ({loaded} annunci su {active} attivi): "
+        "numbers.more": "più di {n}",
+        "numbers.pace.part": "L'elenco di {name} è stato letto in parte ({loaded} annunci su {listed}): "
                              "il ritmo vero è più alto di questo numero. Non dimensionare la mia produzione su "
                              "questo dato senza dirlo.",
         "numbers.costs": "Questi numeri usano solo il costo del prodotto. IVA, spedizione, commissioni di pagamento "
@@ -544,11 +544,11 @@ def project_section(project: dict, lang: str, result: dict | None = None, known:
     elif pace is not None:
         lines.append("- " + words["numbers.pace"].format(name=packs.subject_name(result), pace=numbers["pace"]))
         if packs.partly_loaded(found):
-            active = _money(found["active_ads"], lang)
-            if found.get("active_ads_at_least"):
-                active = words["numbers.more"].format(n=_money(found["active_ads"] - 1, lang))
+            total = found.get("listed_ads") or found["active_ads"]
+            listed = _money(total, lang) if total <= signals.LIBRARY_COUNTS_TO else words["numbers.more"].format(
+                n=_money(total - 1, lang))
             lines.append("- " + words["numbers.pace.part"].format(
-                name=packs.subject_name(result), loaded=_money(found["ads_loaded"], lang), active=active))
+                name=packs.subject_name(result), loaded=_money(found.get("ads_read", found["ads_loaded"]), lang), listed=listed))
     if product:
         lines.append(f"- {words['numbers.costs.included'] if pc['has_real_costs'] else words['numbers.costs']}")
         lines += ["", f"## {words['precheck.title']}", *precheck.format_markdown(pc, lang)]

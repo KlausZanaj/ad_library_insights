@@ -147,11 +147,11 @@ class AdLibraryClient:
         return base * (1 + 0.25 * self._jitter())
 
     async def fetch(self, url: str, wait_seconds: float = 8, scroll_rounds: int = 6,
-                    use_cache: bool = True) -> FetchResult:
+                    use_cache: bool = True, on_progress=None) -> FetchResult:
         if not is_library_url(url):
             raise ValueError("url must be an https://www.facebook.com/ads/library/... link")
 
-        cache_key = f"{url}#scroll={int(scroll_rounds)}"
+        cache_key = f"{url}#scroll={int(scroll_rounds)}#v2"      # v2: each ad says where it was delivered
         if use_cache and self.cache:
             hit = self.cache.get(cache_key)
             if hit:
@@ -170,8 +170,9 @@ class AdLibraryClient:
             result.attempts = attempt
             try:
                 # each retry gives the app longer to hydrate
+                watched = {"on_progress": on_progress} if on_progress else {}
                 page = await self._renderer(url, wait_seconds=wait_seconds + 4 * (attempt - 1),
-                                            scroll_rounds=scroll_rounds)
+                                            scroll_rounds=scroll_rounds, **watched)
             except Exception as exc:  # timeouts, navigation errors, browser crashes
                 result.error = f"{type(exc).__name__}: {exc}"
                 continue

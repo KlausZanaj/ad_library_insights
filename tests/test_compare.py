@@ -114,7 +114,7 @@ def test_app_compares_two_pages_in_one_job(tmp_path):
         assert all(side["ads"][0]["thumbnail"].startswith("/media/") for side in result["sides"])
         assert result["sides"][0]["ads"][0]["reach"]["eu_total"] == 7398228
         assert len(result["comparison"]["rows"]) == len(compare.ROWS)
-        assert len(studio.renders) == 2 and "view_all_page_id=365604620536" in studio.renders[1]
+        assert len(studio.renders) == 4 and "view_all_page_id=365604620536" in studio.renders[2]
         assert len(client.get("/api/history").json()["subjects"]) >= 1            # both searches are saved
 
         for body in ({"mode": "compare", "page_id": PAGE_ID, "country": "IT"},

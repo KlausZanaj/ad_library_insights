@@ -205,7 +205,7 @@ def test_report_shows_signals_reach_and_locations(tmp_path):
     studio = Studio(tmp_path)
     result = deep_result(studio, top_n=2)
     markdown = report.to_markdown(result, service.copy_report(result, 3), 3, AS_OF)
-    assert "## Signals" in markdown and "Active ads: 194 in the library" in markdown
+    assert "## Signals" in markdown and "Active ads: 194 on air; " in markdown
     assert "## Reach and audience of the top ads" in markdown and "7,398,228" in markdown
     assert "Locations targeted:" in markdown and "Italy (2)" in markdown
     rows = report.csv_rows(result["ads"])
@@ -434,7 +434,8 @@ def test_analyze_durata_loads_all_ads_and_computes_cohort_survival(tmp_path):
     all_res = studio.run(
         service.research_company(studio.client, "IT", page_id=PAGE_ID, active_status="all", as_of=as_of)
     )
-    assert "active_status=all" in studio.renders[0]
+    # the active list first, short and complete, then the one with the ended ads
+    assert ["active_status=all" in url for url in studio.renders] == [False, True]
     assert all_res["durata"]["available"] is True
     assert all_res["durata"]["concepts_in_window"] == 12
     assert all_res["durata"]["active_in_window"] == 6 and all_res["durata"]["ended_in_window"] == 6

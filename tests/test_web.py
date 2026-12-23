@@ -138,7 +138,7 @@ def test_page_lookup_returns_candidates_with_local_logos(app):
 
 def test_company_job_returns_ranked_ads_with_local_pictures(app):
     client, _ = app
-    job = run_job(client, mode="company", page_id=PAGE_ID, country="IT", level="data", deep=2)
+    job = run_job(client, mode="company", page_id=PAGE_ID, country="IT", level="data", deep=1)
     assert job["status"] == "done" and job["error"] is None
     result = job["result"]
     assert result["mode"] == "company" and result["page"]["name"] == "Kingshot"
@@ -234,7 +234,7 @@ def test_jobs_and_compare_include_struttura_anomalie_and_pianka(app):
 
 def test_plan_needs_the_project_card_first(app):
     client, _ = app
-    body = {"mode": "company", "page_id": PAGE_ID, "country": "IT", "level": "plan", "deep": 2}
+    body = {"mode": "company", "page_id": PAGE_ID, "country": "IT", "level": "plan", "deep": 1}
     job = run_job(client, **body)                              # the search itself asks for nothing
     refused = client.post("/api/brief", json={"job_id": job["id"], "level": "plan", "ads": 2, "lang": "en"})
     assert refused.status_code == 409 and refused.json()["error"] == "project_required"
@@ -248,7 +248,7 @@ def test_plan_needs_the_project_card_first(app):
 
 def test_analysis_brief_carries_the_data_and_the_limits(app):
     client, _ = app
-    job = run_job(client, mode="company", page_id=PAGE_ID, country="IT", level="analysis", deep=2, frames=True)
+    job = run_job(client, mode="company", page_id=PAGE_ID, country="IT", level="analysis", deep=1, frames=True)
     made = client.post("/api/brief", json={"job_id": job["id"], "level": "analysis", "ads": 2,
                                            "frames": True, "lang": "it"}).json()
     text = made["text"]
@@ -330,7 +330,7 @@ def test_mutating_endpoints_reject_cross_origin_and_malformed_json_and_zero_prec
 def test_durata_job_attaches_to_company_job_and_feeds_brief_testing_slice(app):
     client, _ = app
     comp = run_job(client, mode="company", page_id=PAGE_ID, country="IT", level="analysis", deep=2)
-    assert "durata" not in comp["result"]
+    assert comp["result"]["request"]["active_status"] == "all" and "durata" in comp["result"]     # ended ads always come along
 
     res = client.post("/api/durata", json={"page_id": PAGE_ID, "country": "IT", "window_days": 90})
     assert res.status_code == 202
@@ -2278,23 +2278,23 @@ def test_ai_report_renders_markdown_tables_safely_with_id_links(site, page_of):
 
 
 def test_job_active_status_all_and_partial_zero_compare(app):
-    """active_status='all' loads historic ads without polluting history, and 0-vs-N compare still produces a table."""
+    """Active and ended ads are read together unless asked otherwise, and 0-vs-N compare still produces a table."""
     client, studio = app
     assert client.post("/api/jobs", json={"mode": "company", "page_id": PAGE_ID, "country": "IT",
                                           "active_status": "bogus"}).status_code == 400
     hist_job = run_job(client, mode="company", page_id=PAGE_ID, country="IT", level="data",
-                       deep=1, active_status="all", page_name="Historic Brand")
+                       deep=1, page_name="Historic Brand")
     assert hist_job["status"] == "done"
     assert hist_job["result"]["request"]["active_status"] == "all"
     assert hist_job["result"]["ads"]
-    assert hist_job["result"]["changes"] is None
-    assert client.get("/api/history").json()["subjects"] == []
+    assert hist_job["result"]["changes"]["reason"] == "first_search"
+    assert len(client.get("/api/history").json()["subjects"]) == 1            # its active ads are the first snapshot
 
     # Compare where side A returns 0 active ads and side B returns normal ads
     orig_renderer = studio.client._renderer
 
     async def zero_for_empty(url, **kwargs):
-        if "view_all_page_id=999000111" in url and "active_status=active" in url:
+        if "view_all_page_id=999000111" in url:
             from ad_library_insights.browser import PageSnapshot
             return PageSnapshot(url=url, status_code=200, page_text="0 results", cards=[], edges=[], total_count=0)
         return await orig_renderer(url, **kwargs)

@@ -128,7 +128,7 @@ def test_summary_of_a_search():
     assert sum(found["verdicts"].values()) == 3 and found["reliability"] == {"low": 3}
     assert found["reach"]["available"] is False and "detail view" in found["reach"]["note"]
     assert found["audience"] is None
-    assert signals.summarize(cards, ranked, AS_OF)["active_ads"] == 6   # sums the counters
+    assert signals.summarize(cards, ranked, AS_OF)["active_ads"] == 4   # ads read, each once
 
 
 def test_summary_reports_reach_and_locations_after_details_were_read():

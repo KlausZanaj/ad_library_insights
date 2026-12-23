@@ -104,9 +104,8 @@ def company(source: dict) -> dict:
         texts.append({"id": str(ad.get("library_id") or ""), "body": body, "headline": ad.get("headline") or "",
                       "cta": ad.get("cta") or "", "media_type": ad.get("media_type") or ""})
     share, total = source.get("loaded_share"), source.get("listed")
-    if share is None and found.get("active_ads"):
-        loaded = sum(ad.get("copies_total", 1) for ad in everything)
-        share, total = round(min(loaded / found["active_ads"], 1.0), 2), found["active_ads"]
+    if share is None and found.get("listed_ads"):
+        share, total = found.get("loaded_share"), found["listed_ads"]
     return {"name": page.get("name") or subject.get("label") or source.get("query") or "?",
             "page_id": str(page.get("page_id") or subject.get("page_id") or ""),
             "country": source.get("country") or subject.get("country"),
