@@ -2235,7 +2235,7 @@ for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end,
 /* Pointing at an ad, in the list or in the bars, lights its line. */
 document.addEventListener('pointerover', (event) => {
   const row = event.target.closest && event.target.closest('.aud-ad');
-  if (S.tab !== 'audience') return;
+  if (!$('#aud-body')) return;
   document.querySelectorAll('#aud-body .lit').forEach((el) => el.classList.remove('lit'));
   if (row) document.querySelectorAll(`#aud-chart [data-id="${CSS.escape(row.dataset.id)}"]`).forEach((el) => el.classList.add('lit'));
 });
@@ -2689,11 +2689,15 @@ function renderResults() {
   else if (S.tab === 'strategy') tabBody = `${strategyTabSection(r)}`;
 /* web only */
   if (Now.can(r)) {
-    const same = $('#now', el) && Now.shows(r);                    // another tab: the first screen stays where it is
-    const rest = `<div class="sheet">${headSection(r)}${S.tab === 'strategy' ? '' : tldrSection(r)}${studioTabsHtml(r)}${tabBody}</div>`;
-    if (same) $('.sheet', el).outerHTML = rest; else el.innerHTML = Now.html(r) + rest;
+    if (S.moreOf !== r) { S.moreOf = r; S.more = ''; }
+    if (S.tab !== 'strategy') S.more = S.tab === 'overview' ? '' : S.tab;            // what is open under its question
+    S.tab = 'strategy';                                                               // levels 2 and 3 are always the last question
+    const same = $('#now', el) && Now.shows(r);                    // the drawings stay where they are
+    if (!same) el.innerHTML = `${Now.html(r)}${Questions.html(r)}`;
+    const body = { seismo: () => `${changesSection(r)}${ritmoSection(r)}`, ads: () => `${cappedSection(r)}${tableSection(r)}${metricsSection(r)}${factsSection(r)}`, audience: () => audienceSection(r), durata: () => durataSection(r), structure: () => `${strutturaSection(r)}${anomalieSection(r)}` }[S.more];
+    Questions.fill(S.more, body ? body() : '', strategyTabSection(r));
     document.body.classList.add('with-now');
-    if (!same) Now.mount(r);
+    if (!same) { Now.mount(r); Questions.mount(r); }
     return;
   }
 /* end web only */
@@ -3866,6 +3870,9 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (!S.overlay && !S.home && hasModeResult() && (S.mode === 'company' || S.mode === 'keyword')) {
+/* web only */
+    if ($('#questions')) { if (Number(event.key) >= 1 && Number(event.key) <= Questions.many) { event.preventDefault(); Questions.jump(Number(event.key) - 1); } else if (event.key === '/') { event.preventDefault(); ACTIONS['search-expand'](); } return; }
+/* end web only */
     const idx = STUDIO_TABS.indexOf(S.tab);
     if (event.key === 'ArrowRight') { event.preventDefault(); setTab(STUDIO_TABS[(idx + 1) % STUDIO_TABS.length]); return; }
     if (event.key === 'ArrowLeft') { event.preventDefault(); setTab(STUDIO_TABS[(idx - 1 + STUDIO_TABS.length) % STUDIO_TABS.length]); return; }

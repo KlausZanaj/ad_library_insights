@@ -114,7 +114,7 @@ const Now = (() => {
   }
   function html(r) {
     if (!google[keyOf(r)] && r.site) google[keyOf(r)] = { domain: r.site, state: 'reading', first: true };        // asked as soon as the page is up
-    const page = r.page || {}, about = [t('now.page'), page.followers != null && t('now.followers', { n: num(page.followers) }), region(r.country)].filter(Boolean).join(' · ');
+    const page = r.page || {}, about = [t('now.page'), page.category, page.followers != null && t('now.followers', { n: num(page.followers) }), region(r.country)].filter(Boolean).join(' · ');
     return `<section class="now${seen === keyOf(r) || CALM.matches ? '' : ' fresh'}" id="now" aria-labelledby="now-a">
       <canvas aria-hidden="true"></canvas>
       <header class="now-top">${avatar(page.logo, page.name, true)}<div class="now-who"><strong>${esc(page.name || r.query)}</strong><small>${esc(about)}</small></div>
@@ -133,8 +133,7 @@ const Now = (() => {
         <div class="now-tip" id="now-tip" hidden></div>
       </div>
       <div class="now-picks" id="now-picks" aria-live="polite"></div>
-      <details class="now-how"><summary>${esc(t('now.how'))}</summary>${['meta', 'pace', 'google', 'sum'].map((k) => `<p>${esc(t(`now.how.${k}`))}</p>`).join('')}<div id="now-out">${before(r)}</div></details>
-      <h2 class="now-rest">${esc(t('now.rest'))}</h2>
+      <details class="now-how"><summary>${esc(t('now.how'))}</summary>${['meta', 'pace', 'google', 'sum'].map((k) => `<p>${esc(t(`now.how.${k}`))}</p>`).join('')}${r.country === 'EU' ? `<p>${esc(t('ask.eu'))}</p>` : ''}<div id="now-out">${before(r)}</div></details>
     </section>`;
   }
   /* Beside the name of each half: how much of it is drawn, when it is not all. */
@@ -447,6 +446,7 @@ const Now = (() => {
   const shownDays = () => (V.meta.some((e) => !e.out) ? V.meta : V.google).filter((e) => !e.out).map((e) => e.start).sort();
   function refreshGoogle(r) {
     const box = $('#now-google');
+    if (V && V.r === r) queueMicrotask(() => document.dispatchEvent(new Event('google-read')));
     if (box && V && V.r === r) { const held = box.contains(document.activeElement), title = $('#now-a'), before_ = title.offsetHeight;
       box.innerHTML = googleHtml(r); const next = held && $('#now-site, [data-now-edit]', box); if (next) next.focus({ preventScroll: true });          // the keyboard stays where it was
       $('#now-out').innerHTML = before(r); const head = $('#now-ga'), said = googleHead(r), fresh = head.textContent !== said; head.textContent = said; head.className = known(r) ? '' : 'soft';
@@ -460,7 +460,7 @@ const Now = (() => {
     const over = el.offsetTop, left = el.offsetLeft;               // where it rests, whatever is sliding now
     if (over === V.over && left === V.left && h === V.was_h) return;
     // what is above took or left a line: the drawing slides to its new place
-    const parts = [canvas, el, ...['.now-lines', '#now-picks', '.now-how', '.now-rest'].map((x) => $(x, box))].map((x) => [x, x === canvas ? over : x.offsetTop]), tops = V.tops; V.tops = parts;
+    const parts = [canvas, el, ...['.now-lines', '#now-picks', '.now-how'].map((x) => $(x, box))].map((x) => [x, x === canvas ? over : x.offsetTop]), tops = V.tops; V.tops = parts;
     if (tops && !CALM.matches) parts.forEach(([x, top], i) => { const moved = tops[i][1] - top; if (moved && Math.abs(moved) < 200) x.animate([{ translate: `0 ${moved}px` }, { translate: '0 0' }], { duration: SLIDE, easing: 'cubic-bezier(.65, 0, .35, 1)' }); });
     V.over = over; V.left = left; V.was_h = h;
     canvas.width = (w + 2 * left) * dpr; canvas.height = (h + over) * dpr; canvas.style.width = `${w + 2 * left}px`; canvas.style.height = `${h + over}px`;
@@ -514,7 +514,7 @@ const Now = (() => {
     else if (event.target.closest('[data-now-retry]')) askGoogle(V.r, google[key].domain);
     else if (event.target.closest('.now-pick[data-action]')) opener = event.target.closest('.now-pick');
     else if (event.target.closest('[data-action=close]')) back();
-    else if (event.target.closest('[data-now-all]')) { setTab('ads'); const tabs = $('.studio-tabs'); if (tabs) tabs.scrollIntoView({ behavior: CALM.matches ? 'auto' : 'smooth' }); }
+    else if (event.target.closest('[data-now-all]')) { setTab('ads'); const table = $('[data-more=ads]'); if (table) table.scrollIntoView({ behavior: CALM.matches ? 'auto' : 'smooth' }); }
   });
   function back() { const to = opener; opener = null; setTimeout(() => { if (to && to.isConnected && !S.overlay) to.focus({ preventScroll: true }); }); }
   document.addEventListener('keydown', (event) => { if (V && event.key === 'Escape' && S.overlay) back(); }, true);
@@ -526,5 +526,6 @@ const Now = (() => {
   let turn, wide = innerWidth;       // on a phone the height changes at every scroll: only the width counts
   window.addEventListener('resize', () => { if (innerWidth === wide) return; wide = innerWidth; clearTimeout(turn); turn = setTimeout(() => { if (V && $('#now-stage')) mount(V.r); }, 160); });
 
-  return { html, mount, stop, gather, shows: (r) => Boolean(V && V.r === r && V.lang === S.lang && V.theme === S.theme), can: (r) => Boolean(r && r.mode === 'company' && r.spinta && r.fetched_at) };
+  const live = (r, x) => { const a = google[keyOf(r)].answer; return at(a.status.as_of) - at(x.last_shown) <= a.status.delay_days * DAY; };
+  return { html, mount, stop, gather, headline, live, google: (r) => (google[keyOf(r)] || {}).answer, shows: (r) => Boolean(V && V.r === r && V.lang === S.lang && V.theme === S.theme), can: (r) => Boolean(r && r.mode === 'company' && r.spinta && r.fetched_at) };
 })();

@@ -1,0 +1,286 @@
+/* The questions after the first one, on the same page: one sentence, one large drawing each.
+   Loaded by the web page only. Uses the helpers of app.js and what now.js read from Google. */
+const Questions = (() => {
+  const CALM = window.matchMedia('(prefers-reduced-motion: reduce)'), PHONE = window.matchMedia('(max-width: 720px)');
+  const seen = new Set();                              // drawings already unfolded: a new render does not play them again
+  let shown = null, watch = null;
+
+  /* People in words: 3.494.892 is "3,5 milioni". */
+  function people(n) {
+    const short = (value, digits) => new Intl.NumberFormat(S.lang, { maximumFractionDigits: digits }).format(value);
+    if (n >= 999500) return t('now.w.million', { n: short(n / 1e6, n < 1e7 ? 1 : 0) });
+    return n >= 1000 ? t('now.w.thousand', { n: short(Math.round(n / 1000), 0) }) : num(n);
+  }
+  const text = (ad) => (ad.headline || ad.body || '').split('\n').find((line) => line.trim()) || t('t.notext');
+
+  /* ---------- which ads matter ---------- */
+  /* Sized by the people reached, where they were read; otherwise by how many ads use the same creative. */
+  function weigh(r) {
+    const ads = r.ads || [], read = ads.filter((ad) => ad.reach_total > 0), byPeople = read.length > 0;
+    const rows = (byPeople ? read.map((ad) => ({ ad, n: ad.reach_total })) : ads.map((ad) => ({ ad, n: (ad.runs || []).length || 1 }))).sort((a, b) => b.n - a.n);
+    return { rows, byPeople, total: rows.reduce((sum, row) => sum + row.n, 0), all: ads.length };
+  }
+  function adsTitle(r, w) {
+    if (!w.rows.length) return t('now.w.none');
+    const share = (n) => pct(w.rows.slice(0, n).reduce((sum, row) => sum + row.n, 0) / w.total), whole = w.rows.length === w.all;
+    if (w.rows.length === 1) return t('now.w.single');
+    const n = w.rows[0].n / w.total >= .3 || w.rows.length < 6 ? 1 : 3;
+    if (!w.byPeople) return t(n === 1 ? 'now.w.used.one' : 'now.w.used', { share: share(n) });
+    return t(`now.w.reach${n === 1 ? '.one' : ''}${whole ? '' : '.part'}`, { share: share(n), read: num(w.rows.length) });
+  }
+  function adsLine(w) {
+    if (!w.rows.length) return '';
+    if (!w.byPeople) return t('now.w.unread');
+    return t(w.rows.length === w.all ? 'now.w.whole' : 'now.w.read', { read: num(w.rows.length), all: num(w.all) });
+  }
+  const lasting = (a) => (a && a.outcome === 'ok' ? a.ads.filter((x) => x.days_shown).sort((x, y) => y.days_shown - x.days_shown) : []);
+  function adsGoogle(r) {
+    const top = lasting(Now.google(r))[0];
+    return top ? t(top.days_shown === 1 ? 'now.w.google.one' : 'now.w.google', { n: num(top.days_shown) }) : '';
+  }
+  function googleBars(r) {
+    const rows = lasting(Now.google(r)).slice(0, 5), most = rows.length && rows[0].days_shown;
+    return rows.length ? `<h3>${esc(t('now.w.google.list'))}</h3><ol class="q-bars">${rows.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener"><span>${esc(Now.headline(x))}</span><i class="${Now.live(r, x) ? 'on' : ''}" style="--long:${(x.days_shown / most).toFixed(3)}"></i><b>${esc(days(x.days_shown))}</b></a></li>`).join('')}</ol>` : '';
+  }
+  function adsHtml(r) {
+    const w = weigh(r), google = adsGoogle(r), count_ = PHONE.matches ? 7 : 12;
+    return `<section class="q" id="q-ads" aria-labelledby="q-ads-a">
+      <p class="now-q">${esc(t('now.ask.ads'))}</p>
+      <h2 class="q-a" id="q-ads-a"><span>${esc(adsTitle(r, w))}</span><span data-google="title">${esc(google)}</span></h2>
+      <p class="q-line">${esc(adsLine(w))}</p>
+      ${w.rows.length ? `<div class="q-map" data-map>${w.rows.slice(0, count_).map(({ ad, n }) => `<button type="button" data-action="open-ad" data-value="${esc(ad.library_id)}" aria-label="${esc(`${text(ad)}. ${w.byPeople ? t('now.w.people', { n: num(n) }) : count(n, 'n.ads')}`)}">${ad.thumbnail ? mediaImg(ad.thumbnail, '') : `<em>${esc(text(ad))}</em>`}<b>${esc(w.byPeople ? people(n) : count(n, 'n.ads'))}</b></button>`).join('')}</div>
+      <p class="q-said" id="q-said">${esc(t(w.byPeople ? 'now.w.key' : 'now.w.key.ads'))}${w.rows.length > count_ ? esc(t('now.w.rest', { shown: num(count_), n: num(w.rows.length - count_) })) : ''}</p>` : ''}
+      <div class="q-google" data-google="list">${googleBars(r)}</div>
+      <details class="now-how"><summary>${esc(t('now.w.how'))}</summary><p>${esc(t(w.byPeople ? 'now.w.how.reach' : 'now.w.how.ads'))}</p><p>${esc(t('now.w.how.google'))}</p></details>
+      ${more('ads')}
+    </section>`;
+  }
+
+  /* Squarified treemap: areas in proportion, sides as even as they can be. */
+  function squares(values, w, h) {
+    const sum = values.reduce((a, b) => a + b, 0), areas = values.map((v) => v / sum * w * h), out = [];
+    let x = 0, y = 0, left = w, tall = h, row = [];
+    const worst = (list, side) => { const s = list.reduce((a, b) => a + b, 0); return Math.max(...list.map((v) => Math.max(side * side * v / (s * s), s * s / (side * side * v)))); };
+    const place = () => {
+      const s = row.reduce((a, b) => a + b, 0), across = left >= tall, thick = s / (across ? tall : left);
+      let along = 0;
+      row.forEach((v) => { const long = v / thick; out.push(across ? { x, y: y + along, w: thick, h: long } : { x: x + along, y, w: long, h: thick }); along += long; });
+      if (across) { x += thick; left -= thick; } else { y += thick; tall -= thick; }
+      row = [];
+    };
+    areas.forEach((v) => { const side = Math.min(left, tall); if (row.length && worst([...row, v], side) > worst(row, side)) place(); row.push(v); });
+    if (row.length) place();
+    return out;
+  }
+  /* The pictures start as large as each other and take their size when they are looked at. */
+  function lay(map, r, open) {
+    const w = weigh(r), tiles = [...map.children], n = tiles.length, wide = map.clientWidth, high = map.clientHeight, gap = 4;
+    const values = w.rows.slice(0, n).map((row) => row.n), least = values[0] / 90;
+    const cells = squares(open ? values.map((v) => Math.max(v, least)) : values.map(() => 1), wide, high);
+    tiles.forEach((tile, i) => {
+      const c = cells[i];
+      tile.style.cssText = `left:${c.x + gap / 2}px;top:${c.y + gap / 2}px;width:${Math.max(0, c.w - gap)}px;height:${Math.max(0, c.h - gap)}px`;
+      tile.classList.toggle('tiny', c.w < 84 || c.h < 48); tile.classList.toggle('big', c.w > 260 && c.h > 200);
+    });
+  }
+
+  /* ---------- who sees them ---------- */
+  const BANDS = ['18-24', '25-34', '35-44', '45-54', '55-64', '65+'];
+  /* Every ad whose audience was read, added up by age and gender. */
+  function crowd(r) {
+    const women = BANDS.map(() => 0), men = BANDS.map(() => 0); let unknown = 0, ads = 0;
+    const add = (reach) => {
+      const cells = (reach && reach.breakdown_3d) || []; if (!cells.length) return; ads += 1;
+      cells.forEach((cell) => { const i = BANDS.indexOf(cell.age_range); unknown += cell.unknown || 0; if (i < 0) { unknown += (cell.male || 0) + (cell.female || 0); return; } women[i] += cell.female || 0; men[i] += cell.male || 0; });
+    };
+    (r.ads || []).forEach((ad) => { add(ad.reach); Object.values(ad.card_details || {}).forEach((card) => add(card.reach)); });
+    const sum = (list) => list.reduce((x, y) => x + y, 0), total = sum(women) + sum(men);
+    return { women, men, unknown, ads, total, share: total ? sum(women) / total : 0 };
+  }
+  /* Dots shared out by largest remainder: first between women and men, as the title says, then by age. */
+  function hundred(values, all = 100) {
+    const sum = values.reduce((x, y) => x + y, 0) || 1, exact = values.map((v) => all * v / sum), out = exact.map(Math.floor);
+    exact.map((v, i) => [v - out[i], i]).sort((x, y) => y[0] - x[0]).slice(0, all - out.reduce((x, y) => x + y, 0)).forEach(([, i]) => { out[i] += 1; });
+    return out;
+  }
+  const age = (i) => (i === 5 ? '65+' : BANDS[i].replace('-', '–'));
+  function peopleTitle(x) {
+    const all = x.women.map((n, i) => n + x.men[i]), top = age(all.indexOf(Math.max(...all))), w = Math.round(100 * x.share);
+    return t(w >= 56 ? 'now.p.women' : w <= 44 ? 'now.p.men' : 'now.p.both', { n: num(w >= 56 ? w : 100 - w), age: top });
+  }
+  function peopleLine(r) {
+    const asked = (r.signals || {}).audience, first = asked && (asked.age_ranges || [])[0], out = [];
+    if (first) {
+      const g = asked.genders || {}, who = Object.keys(g).length === 1 ? Object.keys(g)[0] : 'mixed';
+      const same = asked.age_ranges.length === 1;
+      out.push(t(same ? 'now.p.asked' : 'now.p.asked.most', { who: t(`now.p.who.${who}`), age: ageRange(first.age_min, first.age_max), n: num(first.ads), of: num(asked.ads_with_audience) }));
+    }
+    const places = (((r.signals || {}).reach || {}).top_countries || []).filter((p) => p.share >= .01);
+    if (places.length > 1) out.push(t('now.p.where', { list: places.slice(0, 3).map((p) => `${region(p.country)} ${pct(p.share)}`).join(', ') }));
+    return out.join(' ');
+  }
+  function peopleHtml(r) {
+    const x = crowd(r);
+    if (!x.total) return `<h2 class="q-a" id="q-people-a"><span>${esc(t('now.p.unread'))}</span><span class="soft">${esc(t('now.p.google'))}</span></h2><p class="q-line">${esc(t(((r.pubblico || {}).reason) === 'not_read' || !r.deep || r.deep.failed && r.deep.failed.length ? 'now.p.unread.x' : 'now.p.none.x'))}</p>`;
+    const w = Math.round(100 * x.share), dots = [...hundred(x.women, w), ...hundred(x.men, 100 - w)], side = (kind, i) => { const n = dots[kind === 'women' ? i : i + 6]; return `<span class="${kind}">${Array.from({ length: n }, (_, k) => `<i style="--k:${k + i * 3}"></i>`).join('')}</span>`; };
+    return `<h2 class="q-a" id="q-people-a"><span>${esc(peopleTitle(x))}</span><span class="soft">${esc(t('now.p.google'))}</span></h2>
+      <p class="q-line">${esc(peopleLine(r))}</p>
+      <p class="now-key">${audTag('women', t('now.p.key.women'))}${audTag('men', t('now.p.key.men'))}<span>${esc(t('now.p.key'))}</span></p>
+      <ol class="q-crowd" data-play>${BANDS.map((_, i) => `<li><div>${side('women', i)}${side('men', i)}</div><b>${esc(age(i))}</b><small>${esc(pct((x.women[i] + x.men[i]) / x.total))}</small></li>`).join('')}</ol>`;
+  }
+
+  /* The dots grow until the tallest column fills the drawing. */
+  function crowdSize() {
+    const box = $('.q-crowd'); if (!box) return;
+    const cell = $('div', box), gap_ = innerWidth <= 640 ? 3 : 5, wide = (cell.clientWidth - 8) / 2, high = cell.clientHeight - 14;
+    const most = Math.max(...[...box.querySelectorAll('span')].map((side) => side.childElementCount)); let best = 0, cols = 1;
+    for (let k = 1; k <= 6; k++) { const d = Math.min((wide - gap_ * (k - 1)) / k, (high - gap_ * (Math.ceil(most / k) - 1)) / Math.ceil(most / k), 46); if (d > best) { best = d; cols = k; } }
+    const d = Math.floor(best); box.style.setProperty('--d', `${d}px`); box.style.setProperty('--w', `${cols * d + (cols - 1) * gap_ + 1}px`);
+  }
+
+  /* ---------- how long they last ---------- */
+  const gap = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 864e5);
+  /* The ads of the year, one length each; those still active have the days they have run so far. */
+  function lengths(r) {
+    const today = r.spinta.as_of, ended = [], on = [];
+    (r.ads || []).forEach((ad) => (ad.runs && ad.runs.length ? ad.runs : [[ad.library_id, ad.ad_started || ad.started, ad.ended, ad.status === 'active']]).forEach(([, start, end, active]) => {
+      if (!start || gap(start, today) >= 365 || gap(start, today) < 0) return;
+      if (active) on.push(gap(start, today)); else if (end && end <= today && end >= start) ended.push(gap(start, end));
+    }));
+    return { ended: ended.sort((a, b) => b - a), on: on.sort((a, b) => b - a) };
+  }
+  function lengthsGoogle(r) {
+    const rows = lasting(Now.google(r));
+    return { ended: rows.filter((x) => !Now.live(r, x)).map((x) => x.days_shown), on: rows.filter((x) => Now.live(r, x)).map((x) => x.days_shown) };
+  }
+  const middle = (list) => list[Math.floor(list.length / 2)];                       // from the longest down: the lower of the two in the middle
+  function lastTitle(r, x) {
+    if (r.spinta.lasted != null) { const tail = x.ended[Math.floor(x.ended.length / 10)], over = x.ended.filter((n) => n > tail).length / x.ended.length; return t(tail > r.spinta.lasted && over >= .015 ? 'now.d.meta' : 'now.d.meta.flat', { days: days(r.spinta.lasted), tail: num(tail), share: num(Math.round(100 * over)) }); }
+    return t(x.ended.length && r.spinta.complete ? 'now.d.few' : 'now.d.unknown');
+  }
+  function lastGoogle(r) { const x = lengthsGoogle(r); return x.ended.length >= 10 ? t('now.d.google', { days: days(middle(x.ended)) }) : ''; }
+  const panel = (name, x) => (x.ended.length + x.on.length ? `<figure class="q-lines"><figcaption><b>${esc(name)}</b> ${esc([x.on.length && t(x.on.length === 1 ? 'now.d.on.one' : 'now.d.on', { n: num(x.on.length) }), x.ended.length && t(x.ended.length === 1 ? 'now.d.over.one' : 'now.d.over', { n: num(x.ended.length) })].filter(Boolean).join(', '))}</figcaption><canvas role="img" aria-label="${esc(t('now.d.alt', { name, n: num(x.on.length + x.ended.length) }))}"></canvas></figure>` : '');
+  const span = (x) => { const every = [...x.on, ...x.ended].sort((a, b) => b - a); return every.length ? Math.max(14, Math.ceil(every[Math.floor(every.length * .03)] / 10) * 10) : 0; };
+  const daysKey = (x, g) => `${x.on.length + g.on.length ? `<span><i class="line on"></i>${esc(t('now.d.key.on'))}</span>` : ''}${x.ended.length + g.ended.length ? `<span><i class="line"></i>${esc(t('now.d.key.off'))}</span>` : ''}<span>${esc(t('now.d.key'))}${span(x) && span(g) && span(x) !== span(g) ? ` ${esc(t('now.d.key.scale'))}` : ''}</span>`;
+  function daysHtml(r) {
+    const x = lengths(r), g = lengthsGoogle(r);
+    return `<h2 class="q-a" id="q-days-a"><span>${esc(lastTitle(r, x))}</span><span data-google="last">${esc(lastGoogle(r))}</span></h2>
+      <p class="now-key" data-google="key">${daysKey(x, g)}</p>
+      <div class="q-two" data-play>${panel('Meta', x)}<div data-google="lines">${panel('Google', g)}</div></div>`;
+  }
+  /* One line for each ad, the longest on top; with more ads than lines on the screen each line stands for a few. */
+  function lines(canvas, x, grown) {
+    const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1); if (!w || !h) return;
+    canvas.width = w * dpr; canvas.height = h * dpr; const d = canvas.getContext('2d'); d.scale(dpr, dpr);
+    const tone = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
+    const every = [...x.on, ...x.ended].sort((a, b) => b - a), cap = span(x), foot = 26, tall = h - foot, all = every.length;
+    const part = x.on.length ? Math.max(8, Math.round((tall - 10) * x.on.length / all)) : 0, px = (n) => Math.min(1, Math.max(n, .4) / cap) * w;
+    const block = (list, top, high, colour) => {
+      if (!list.length) return; d.fillStyle = colour;
+      const step = Math.max(list.length <= high / 4 ? high / list.length : 3, 3), n = Math.floor(high / step), thick = Math.min(14, step * .66);
+      for (let i = 0; i < n; i++) d.fillRect(0, top + i * step, px(list[Math.floor(i * list.length / n)]) * Math.min(1, Math.max(0, grown * 1.6 - i / n * .6)), thick);
+    };
+    const start = part ? part + 10 : 0; block(x.on, 0, part, tone('accent')); block(x.ended, start, tall - start, tone('now-dot'));
+    d.font = `13px ${getComputedStyle(document.body).fontFamily}`; d.fillStyle = tone('muted'); d.strokeStyle = tone('line'); d.beginPath(); d.moveTo(0, tall + .5); d.lineTo(w, tall + .5); d.stroke();
+    d.textAlign = 'left'; d.fillText('0', 0, h - 6); d.textAlign = 'center'; d.fillText(num(cap / 2), w / 2, h - 6); d.textAlign = 'right'; d.fillText(t(every[0] > cap ? 'now.d.beyond' : 'now.d.end', { days: days(cap) }), w, h - 6);
+    if (x.ended.length >= 10 && grown >= 1) {
+      const at = start + (tall - start) / 2, mid = middle(x.ended), text_ = t('now.d.half', { days: days(mid) }), end = px(mid);
+      d.strokeStyle = tone('text'); d.beginPath(); d.moveTo(end + 4, at + .5); d.lineTo(end + 34, at + .5); d.stroke();
+      d.font = `600 14px ${getComputedStyle(document.body).fontFamily}`; const wide_ = d.measureText(text_).width; d.textAlign = 'left';
+      d.fillStyle = tone('page'); d.fillRect(end + 36, at - 12, wide_ + 10, 24); d.fillStyle = tone('text'); d.fillText(text_, end + 41, at + 5);
+    }
+  }
+  function drawLines(play) {
+    const box = $('#q-days'); if (!box || !shown) return;
+    const list = [...box.querySelectorAll('canvas')].map((canvas) => [canvas, canvas.closest('[data-google]') ? lengthsGoogle(shown) : lengths(shown)]);
+    if (!play || CALM.matches) { list.forEach(([canvas, x]) => lines(canvas, x, 1)); return; }
+    const from = performance.now(), step = (now) => { const u = Math.min(1, (now - from) / 1100), k = 1 - Math.pow(1 - u, 3); list.forEach(([canvas, x]) => { if (canvas.isConnected) lines(canvas, x, u < 1 ? Math.min(.999, k) : 1); }); if (u < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
+  /* ---------- how many different ideas ---------- */
+  function ideasTitle(f, r) {
+    if (!f || !f.measurable) return t((r.ads || []).length < 2 ? 'now.i.single' : 'now.i.unknown');
+    const n = f.evaluated, k = f.families_count;
+    return t(k === n ? 'now.i.each' : k / n >= .85 ? 'now.i.many' : k === 1 ? 'now.i.one' : 'now.i.some', { n: num(n), k: num(k) });
+  }
+  function ideasGoogle(r) {
+    const a = Now.google(r); if (!a || a.outcome !== 'ok' || !a.ads.length) return '';
+    const by = {}; a.ads.forEach((x) => { by[x.format] = (by[x.format] || 0) + 1; });
+    const [format, n] = Object.entries(by).sort((x, y) => y[1] - x[1])[0];
+    return hasT(`now.i.g.${format}`) ? t(`now.i.g.${format}`, { n: num(n), of: num(a.ads.length) }) : '';
+  }
+  function ideasHtml(r) {
+    const f = (r.struttura || {}).copy_families, groups = f && f.measurable ? f.top_families || [] : [], of = (id) => (r.ads || []).find((ad) => ad.library_id === id), rest = f && f.measurable ? f.families_count - groups.length : 0;
+    return `<h2 class="q-a" id="q-ideas-a"><span>${esc(ideasTitle(f, r))}</span><span data-google="formats">${esc(ideasGoogle(r))}</span></h2>
+      ${f && f.measurable ? `<p class="q-line">${esc(t(f.capped ? 'now.i.line.first' : 'now.i.line', { n: num(f.evaluated), all: num(f.total_with_text) }))}</p>` : ''}
+      ${groups.length ? `<div class="q-piles" data-play>${groups.map((g) => { const ads = g.member_ids.map(of).filter(Boolean), pics = ads.filter((ad) => ad.thumbnail).slice(0, 5); return `<button type="button" data-action="open-ad" data-value="${esc((ads[0] || {}).library_id || g.representative_id)}"><span class="pile">${pics.map((ad, i) => `<span style="--i:${i};--n:${pics.length}">${mediaImg(ad.thumbnail, '')}</span>`).reverse().join('')}</span><strong>${esc(g.opening || t('t.notext'))}</strong><small>${esc(t(g.size === 1 ? 'now.i.size.one' : 'now.i.size', { n: num(g.size) }))}</small></button>`; }).join('')}</div>
+      ${rest > 0 ? `<p class="q-said">${esc(t(rest === 1 ? 'now.i.rest.one' : 'now.i.rest', { n: num(rest) }))}</p>` : ''}` : ''}`;
+  }
+
+  /* ---------- the page ---------- */
+  const more = (tab) => `<div class="q-more" data-more="${tab}"><button type="button" class="btn quiet" data-q-more="${tab}" aria-expanded="false">${esc(t(`now.more.${tab}`))}</button><div></div></div>`;
+  const how = (...keys) => `<details class="now-how"><summary>${esc(t('now.w.how'))}</summary>${keys.map((k) => `<p>${esc(t(k))}</p>`).join('')}</details>`;
+  const part = (id, body, after) => `<section class="q" id="q-${id}" aria-labelledby="q-${id}-a"><p class="now-q">${esc(t(`now.ask.${id}`))}</p>${body}${after}</section>`;
+  const LIST = ['now', 'q-ads', 'q-people', 'q-days', 'q-ideas', 'q-do'];
+  const html = (r) => `<div class="qs" id="questions"><div class="q first">${more('seismo')}</div>${adsHtml(r)}${part('people', peopleHtml(r), how('now.p.how', 'now.p.how.g') + (audGroups(r).length ? more('audience') : ''))}${part('days', daysHtml(r), how('now.d.how', 'now.d.how.g') + more('durata'))}${part('ideas', ideasHtml(r), how('now.i.how') + more('structure'))}${part('do', `<h2 class="q-a" id="q-do-a"><span>${esc(t('now.do'))}</span></h2>`, `<div class="q-do" data-do></div>`)}
+    <footer class="q-foot"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(t('link.meta'))}</a><a href="${googleLink(r)}" target="_blank" rel="noopener">${esc(t('link.ads.google'))}</a><button class="linklike" data-action="kpi-open">${esc(t('kpi.btn'))}</button><button class="linklike" data-action="guide">${esc(t('link.guide'))}</button></footer>
+    <nav class="q-index" aria-label="${esc(t('now.index'))}">${LIST.map((id) => `<a href="#${id}"><span>${esc(t(id === 'now' ? 'now.q' : `now.ask.${id.slice(2)}`))}</span></a>`).join('')}</nav></div>`;
+  /* The full figures of one question, under it: one at a time. */
+  function fill(tab, body, plan) {
+    const box = $('#questions'); if (!box) return;
+    box.querySelectorAll('[data-more]').forEach((el) => {
+      const open = el.dataset.more === tab, button = $('button', el); button.setAttribute('aria-expanded', open); button.textContent = t(open ? 'now.more.close' : `now.more.${el.dataset.more}`);
+      el.lastElementChild.innerHTML = open ? `<div class="sheet">${body}</div>` : '';
+    });
+    $('[data-do]', box).innerHTML = plan;
+  }
+  function mount(r) {
+    const box = $('#questions'); shown = r; if (watch) watch.disconnect(); if (!box) return;
+    const key = `${r.page && r.page.page_id}:${r.fetched_at}`, map = $('[data-map]', box);
+    crowdSize();
+    if (map) lay(map, r, CALM.matches || seen.has(`${key}:q-ads`));
+    watch = new IntersectionObserver((entries) => entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      const q = entry.target.closest('.q'); watch.unobserve(entry.target); q.classList.add('in'); seen.add(`${key}:${q.id}`);
+      if (map && entry.target === map) requestAnimationFrame(() => { map.classList.add('moves'); lay(map, r, true); });
+      if (q.id === 'q-days') drawLines(true);
+    }), { threshold: .3 });
+    box.querySelectorAll('[data-map], [data-play]').forEach((el) => {
+      const q = el.closest('.q'); if (!CALM.matches && !seen.has(`${key}:${q.id}`)) { watch.observe(el); return; }
+      q.classList.add('in', 'still'); if (q.id === 'q-days') drawLines(false);
+    });
+    if (map) {
+      const said = $('#q-said'), rest = said.textContent, w = weigh(r);
+      const tell = (event) => { const tile = event.target.closest('button'), row = tile && w.rows.find(({ ad }) => ad.library_id === tile.dataset.value); said.textContent = row ? `${text(row.ad)} · ${w.byPeople ? t('now.w.people', { n: num(row.n) }) : count(row.n, 'n.ads')}` : rest; };
+      map.addEventListener('pointerover', tell); map.addEventListener('focusin', tell);
+      map.addEventListener('pointerleave', () => { said.textContent = rest; }); map.addEventListener('focusout', () => { said.textContent = rest; });
+    }
+    where();
+  }
+  /* The index on the side marks the question on the screen. */
+  let asked = 0;
+  function where() {
+    const links = [...document.querySelectorAll('.q-index a')]; if (!links.length) return;
+    let at = 0; LIST.forEach((id, i) => { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top < innerHeight * .45) at = i; });
+    links.forEach((a, i) => { if (i === at) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+  }
+  window.addEventListener('scroll', () => { if (asked) return; asked = requestAnimationFrame(() => { asked = 0; where(); }); }, { passive: true });
+  function jump(i) { const el = document.getElementById(LIST[i]); if (el) el.scrollIntoView({ behavior: CALM.matches ? 'auto' : 'smooth' }); }
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('.q-index a'), button = event.target.closest('[data-q-more]');
+    if (link) { event.preventDefault(); jump([...link.parentElement.children].indexOf(link)); }
+    if (button) { const tab = button.dataset.qMore; setTab(S.more === tab ? 'overview' : tab); }
+  });
+  new MutationObserver(() => { if ($('#q-days.in')) drawLines(false); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  document.addEventListener('google-read', () => {
+    const box = $('#questions'); if (!box || !shown) return;
+    $('#q-ads [data-google=title]', box).textContent = adsGoogle(shown); $('#q-ads [data-google=list]', box).innerHTML = googleBars(shown);
+    $('[data-google=last]', box).textContent = lastGoogle(shown); $('[data-google=formats]', box).textContent = ideasGoogle(shown);
+    $('[data-google=key]', box).innerHTML = daysKey(lengths(shown), lengthsGoogle(shown));
+    $('[data-google=lines]', box).innerHTML = panel('Google', lengthsGoogle(shown)); if ($('#q-days.in')) drawLines(false);
+  });
+  let wide = innerWidth, turn = 0;
+  window.addEventListener('resize', () => { if (innerWidth === wide) return; wide = innerWidth; clearTimeout(turn); turn = setTimeout(() => { const map = $('#questions [data-map]'); crowdSize(); if (map && shown) lay(map, shown, true); if ($('#q-days.in')) drawLines(false); }, 160); });
+  return { html, mount, fill, jump, many: LIST.length };
+})();

@@ -545,6 +545,22 @@ def page_of(site):
     assert not errors
 
 
+def _part(page, name):
+    """Open one part of the analysis: under its question for a company, in its tab for a keyword."""
+    if not page.locator("#questions").count():
+        page.click(f"[data-action=rtab][data-value={name}]")
+    elif name == "overview":
+        page.evaluate("setTab('overview')")
+    elif name != "strategy" and page.get_attribute(f"[data-q-more={name}]", "aria-expanded") != "true":
+        page.click(f"[data-q-more={name}]")                     # levels 2 and 3 are always open, in the last question
+
+
+def _drawn(page, section, tab="overview"):
+    """The text of a section kept for the tabs (keyword search, assistants), drawn from the same result."""
+    return page.evaluate(f"(() => {{ const el = document.createElement('div'); el.style.whiteSpace = 'pre'; document.body.append(el);"
+                         f" const tab = S.tab; S.tab = '{tab}'; el.innerHTML = {section}(S.result); S.tab = tab; const text = el.innerText; el.remove(); return text; }})()")
+
+
 def _result(site, **changes):
     result = json.loads(json.dumps(site.job["result"]))
     for key, value in changes.items():
@@ -554,7 +570,7 @@ def _result(site, **changes):
 
 def test_page_brief_text_is_never_shown_and_copies_with_a_confirmation(site, page_of):
     page = page_of("it", _result(site))
-    page.click("[data-action=rtab][data-value=strategy]")
+    _part(page, "strategy")
     page.click("[data-action=brief]")
     page.wait_for_selector(".dialog [data-action=copy-brief]")
     made = page.evaluate("S.overlay.made")
@@ -579,7 +595,7 @@ def test_page_copy_falls_back_without_the_clipboard_api(site, page_of):
     page = page_of("en", _result(site))
     page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
         document.execCommand = (name) => { window.fallback = [name, document.querySelector('textarea.offscreen').value]; return true; }; }""")
-    page.click("[data-action=rtab][data-value=strategy]")
+    _part(page, "strategy")
     page.click("[data-action=brief]")
     page.wait_for_selector(".dialog [data-action=copy-brief]")
     assert page.inner_text("[data-action=copy-brief]") == "Copy for your assistant"
@@ -599,7 +615,7 @@ def test_page_opens_the_stills_folder_only_when_there_are_stills(site, page_of):
     opened = []
     site.web.state.workspace.opener = opened.append
     page = page_of("it", _result(site))
-    page.click("[data-action=rtab][data-value=strategy]")
+    _part(page, "strategy")
     page.click("[data-action=brief]")
     page.wait_for_selector("[data-action=open-frames]")
     assert page.inner_text("[data-action=open-frames]") == "Apri cartella fotogrammi"
@@ -615,7 +631,7 @@ def test_page_opens_the_stills_folder_only_when_there_are_stills(site, page_of):
 def test_page_shows_the_usage_estimate_beside_the_assistant(site, page_of):
     for lang, words in (("it", ["Consumo stimato"]), ("en", ["Estimated use"])):
         page = page_of(lang, _result(site), link=(READY, "connected"))
-        page.click("[data-action=rtab][data-value=strategy]")
+        _part(page, "strategy")
         page.wait_for_selector(".lv-use")
         text = page.inner_text(".lv-use")
         assert all(word in text for word in words), (lang, text)
@@ -626,6 +642,7 @@ def test_page_says_concepts_and_explains_the_ceiling(site, page_of):
     deep = {"requested": 20, "read": 40, "concepts": 18, "failed": [], "with_reach": 18, "ceiling": 40,
             "capped": True, "left_out": 7, "ceiling_note": "Stopped at the ceiling of 40 ads opened", "note": None}
     page = page_of("it", _result(site, deep=deep))
+    _part(page, "ads")
     text = page.inner_text("#results")
     assert ("Letti 18 concetti su 20: raggiunto il tetto di 40 annunci aperti. Di questi concetti "
             "restano chiusi 7 annunci: la loro copertura è un minimo.") in text
@@ -634,14 +651,16 @@ def test_page_says_concepts_and_explains_the_ceiling(site, page_of):
     _open_options(page)
     assert "concetti della classifica" in page.inner_text("#search")
     page.keyboard.press("Escape")
-    page.click("[data-action=rtab][data-value=ads]")
+    _part(page, "ads")
     ads_text = page.inner_text("#results")
     assert "Copertura letta per 18 concetti" in ads_text and "aprendo 40 annunci" in ads_text
     page = page_of("en", _result(site, deep={**deep, "left_out": 1}))
+    _part(page, "ads")
     text = page.inner_text("#results")
     assert ("Read 18 concepts out of 20: the ceiling of 40 ads opened was reached. 1 more ad of these "
             "concepts was left closed: their reach is a floor.") in text
     page = page_of("it", _result(site, deep={**deep, "capped": False}))
+    _part(page, "ads")
     assert "tetto" not in page.inner_text("#results")
 
 
@@ -660,11 +679,13 @@ def _with_audience(site, ranges):
 
 def test_page_shows_age_as_a_range_and_sums_up_excluded_places(site, page_of):
     page = page_of("it", _with_audience(site, [{"age_min": 25, "age_max": 65, "ads": 3}]))
+    _part(page, "ads")
     facts = page.inner_text("section.facts")
     assert "25-65+" in facts and "25\n65" not in facts
     assert "9 luoghi: Francia, Germania, Spagna e altri 6" in facts and "Grecia" not in facts
     page = page_of("en", _with_audience(site, [{"age_min": 25, "age_max": 65, "ads": 2},
                                                {"age_min": 20, "age_max": 64, "ads": 1}]))
+    _part(page, "ads")
     facts = page.inner_text("section.facts")
     assert "25-65+ 2 of 3, plus 1 other range" in facts and "20-64" not in facts
     assert "9 locations: France, Germany, Spain and 6 more" in facts
@@ -674,10 +695,10 @@ def test_page_shows_the_category_of_the_advertiser_page(site, page_of):
     result = _result(site)
     assert result["page"]["category"]
     page = page_of("it", result)
-    assert f"{result['page']['category']} · " in page.inner_text("section.rhead")
+    assert f"{result['page']['category']} · " in f"{page.inner_text('.now-who small')} · "
     result["page"]["category"] = None
     page = page_of("it", result)
-    head = page.inner_text("section.rhead p")
+    head = page.inner_text(".now-who small")
     assert head.split("\n")[0].endswith("seguaci · Italia") and "—" not in head.split("\n")[0]
 
 
@@ -731,7 +752,7 @@ def test_page_failed_command_copy_talks_about_the_command(site, page_of):
         page = page_of(lang, _result(site))
         page.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
             document.execCommand = () => false; }""")
-        page.click("[data-action=rtab][data-value=strategy]")
+        _part(page, "strategy")
         page.click("[data-action=brief]")
         page.wait_for_selector(".dialog [data-action=copy-command]")
         page.click("[data-action=copy-command]")
@@ -756,7 +777,7 @@ def test_page_table_note_is_singular_for_one_concept(site, page_of):
     for lang, expected, wrong in (("it", "per 1 concetto, il più mostrato", "i più mostrati"),
                                   ("en", "for 1 concept, the one most shown", "the most shown")):
         page = page_of(lang, result)
-        page.click("[data-action=rtab][data-value=ads]")
+        _part(page, "ads")
         note = page.inner_text("p.tablenote")
         assert expected in note and wrong not in note
 
@@ -772,7 +793,7 @@ def test_page_table_shows_reach_when_only_a_later_ad_of_the_concept_was_read(sit
     ad = result["ads"][0]
     ad.update(reach=None, reach_total=123456, reach_per_day=789, cards=3, reach_cards_read=2)
     page = page_of("en", result)
-    page.click("[data-action=rtab][data-value=ads]")
+    _part(page, "ads")
     row = page.locator("table.ads tbody tr").filter(has_text=f"{123456:,}").first
     cells = row.locator("td.r")
     texts = cells.all_inner_texts()
@@ -821,9 +842,9 @@ def test_page_shows_the_initials_when_the_logo_of_a_page_does_not_load(site, pag
     result["page"]["name"] = "Northwind Desks"
     result["page"]["logo"] = "/media/no-such-logo.jpg"                   # the picture is not there: the request fails
     page = page_of("it", result)
-    page.wait_for_selector("section.rhead span.avatar.txt")
-    assert page.inner_text("section.rhead span.avatar.txt") == "ND"
-    assert page.locator("section.rhead img.avatar").count() == 0
+    page.wait_for_selector(".now-top span.avatar.txt")
+    assert page.inner_text(".now-top span.avatar.txt") == "ND"
+    assert page.locator(".now-top img.avatar").count() == 0
 
 
 # --- levels and connection screen ----------------------------------------------------------
@@ -1100,7 +1121,7 @@ def test_page_opens_on_europe_and_the_uk_and_a_product_still_has_one_market(site
     page.click(".ask-get [data-action=project]")
     assert page.input_value("[data-tp=market]") == "IT" and _count(page, "[data-tp=market] [value=EU]") == 0
     page = page_of("it", {**_result(site), "country": "EU"})
-    assert "quelli usciti solo altrove restano fuori" in page.inner_text(".rhead")
+    assert "quelli usciti solo altrove restano fuori" in page.text_content("#now .now-how")
 
 
 def test_page_country_menu_finds_a_country_by_typing_and_by_keyboard(site, page_of):
@@ -1235,17 +1256,17 @@ def test_page_start_is_one_click_away_from_a_result(site, page_of):
     page.click(".opts header [data-action=opts-close]")
     assert _count(page, ".opts") == 0
     page = page_of("it", _result(site))
-    assert page.is_visible("#now") and _count(page, ".sheet") == 1 and _count(page, "#wall > *") == 0
+    assert page.is_visible("#now") and _count(page, "#questions") == 1 and _count(page, "#wall > *") == 0
     page.click(".brand")
-    assert page.is_visible(".kinds") and _count(page, ".sheet") == 0
+    assert page.is_visible(".kinds") and _count(page, "#questions") == 0
     page.keyboard.press("3")                                              # no hidden tab opens from the start page
-    assert _count(page, ".sheet") == 0
+    assert _count(page, "#questions") == 0
     page.click("[data-action=home-back]")
-    assert page.is_visible("#now") and _count(page, ".sheet") == 1
+    assert page.is_visible("#now") and _count(page, "#questions") == 1
     page.click(".topbar [data-action=home]")
     page.wait_for_selector(".stage-row [data-action=quick-reopen]")
     page.click(".stage-row [data-action=quick-reopen]")
-    page.wait_for_selector(".sheet")
+    page.wait_for_selector("#questions")
 
 
 def test_page_audience_shows_women_men_and_age_each_in_its_colour(site, page_of):
@@ -1256,7 +1277,7 @@ def test_page_audience_shows_women_men_and_age_each_in_its_colour(site, page_of)
              "scope": "country", "ads": [ad], "too_few_people": 0, "state": "beyond", "suggestion": False, "view": "gender",
              "age": 45, "men": spread, "ages": {str(a): {**spread, "low": 50.0, "high": 50.0} for a in (25, 35, 45, 55, 65)}}
     page = page_of("it", _result(site, pubblico={"available": True, "groups": [group]}))
-    page.click("[data-action=rtab][data-value=audience]")
+    _part(page, "audience")
     chosen = page.locator(".aud-row").nth(0), page.locator(".aud-row").nth(1)
     assert "Donne" in chosen[0].inner_text() and "25–45 anni" in chosen[1].inner_text()
     assert page.inner_text(".aud-big.men").split() == ["60%", "uomini"]
@@ -1307,10 +1328,10 @@ def test_page_theme_transition_and_sticky_language_switch(site, page_of):
     # the new light opens from the switch and leaves nothing behind
     page.wait_for_function("!/daybreak|theme-transition/.test(document.documentElement.className)", timeout=2000)
 
-    assert "in breve" in page.inner_text(".tldr").casefold()
+    assert "in breve" in _drawn(page, "tldrSection").casefold()
     page.click(".topbar [data-action=lang][data-value=en]")
     assert page.evaluate("document.documentElement.lang") == "en"
-    assert "at a glance" in page.inner_text(".tldr").casefold()
+    assert "at a glance" in _drawn(page, "tldrSection").casefold()
     page.click(".topbar [data-action=mode][data-value=news]")
     assert _count(page, ".topbar #lang [data-action=lang]") == 2
     assert "What changed" in page.inner_text("#search h1")
@@ -1319,11 +1340,11 @@ def test_page_theme_transition_and_sticky_language_switch(site, page_of):
 def test_page_shows_tldr_and_help_popovers_within_viewport(site, page_of):
     comp = _result(site, durata=SAMPLE_DURATA)
     page = page_of("it", comp)
-    tldr = page.inner_text(".tldr")
+    tldr = _drawn(page, "tldrSection")
     assert "in breve" in tldr.casefold() and "22 giorni" in tldr
 
     # Check ? help popovers on table headers inside the Ads tab fit inside 1440px viewport and close on Escape
-    page.click("[data-action=rtab][data-value=ads]")
+    _part(page, "ads")
     for idx in range(3):
         btn = page.locator("table.ads thead [data-action=help-toggle]").nth(idx)
         btn.click()
@@ -1352,18 +1373,18 @@ def test_page_durata_section_renders_states_svg_and_runs_endpoint(site, page_of)
     # Keyword mode -> locked bar (inside Durata & survival tab)
     kw = _result(site, mode="keyword", query="standing desk", page=None)
     page = page_of("it", kw)
-    page.click("[data-action=rtab][data-value=durata]")
+    _part(page, "durata")
     assert "«Azienda»" in page.inner_text(".durata-locked")
 
     # Partial list -> honest explanation (both low loaded_share and unverified None)
     partial = _result(site, durata={"available": False, "reason": "partial_list", "loaded_share": 0.55, "window_days": 90})
     page = page_of("it", partial)
-    page.click("[data-action=rtab][data-value=durata]")
+    _part(page, "durata")
     assert "55%" in page.inner_text(".durata-sec")
 
     unverified = _result(site, durata={"available": False, "reason": "partial_list", "loaded_share": None, "window_days": 90})
     page = page_of("it", unverified)
-    page.click("[data-action=rtab][data-value=durata]")
+    _part(page, "durata")
     assert "non verificata" in page.inner_text(".durata-sec")
 
     # Populated Durata in Light & Dark, IT & EN
@@ -1373,7 +1394,7 @@ def test_page_durata_section_renders_states_svg_and_runs_endpoint(site, page_of)
         page = page_of(lang, populated)
         if lang == "en":
             page.click(".topbar #theme button")
-        page.click("[data-action=rtab][data-value=durata]")
+        _part(page, "durata")
         sec = page.inner_text(".durata-sec")
         assert expected_word in sec and expected_small in sec and "101" in sec and "202" in sec
         assert _count(page, ".durata-chart svg path") >= 1
@@ -1382,7 +1403,7 @@ def test_page_durata_section_renders_states_svg_and_runs_endpoint(site, page_of)
     # Clicking Run triggers POST /api/durata and updates UI cleanly
     base_res = _result(site)
     page = page_of("it", base_res)
-    page.click("[data-action=rtab][data-value=durata]")
+    _part(page, "durata")
     posted = []
     page.route("**/api/durata", lambda route: (
         posted.append(json.loads(route.request.post_data)),
@@ -1400,7 +1421,7 @@ def test_page_durata_section_renders_states_svg_and_runs_endpoint(site, page_of)
 
 def test_page_level3_from_the_figures_to_the_reading_of_the_results(site, page_of):
     page = page_of("it", _result(site))
-    page.click("[data-action=rtab][data-value=strategy]")
+    _part(page, "strategy")
     page.click("[data-action=strat-level][data-value=plan]")
     page.check("[data-tp-kind=contact]")
     page.fill("[data-tp=product]", "Corso")
@@ -1486,7 +1507,7 @@ def test_page_level2_says_the_widest_difference_and_hands_ideas_to_level3(site, 
     _keep(companies, "Kingshot", PAGE_ID, _texts(30, 1, lambda i: "Free trial" if i < 26 else ""))
     _keep(companies, "Beta", "22", _texts(30, 2))
     page = page_of("it", _result(site))
-    page.click("[data-action=rtab][data-value=strategy]")
+    _part(page, "strategy")
     page.wait_for_selector("[data-df-pick='22']")
     assert page.is_disabled("[data-action=df-run]")
     page.check("[data-df-pick='22']")
@@ -1523,8 +1544,7 @@ def test_page_level2_opens_an_example_and_the_guide_shows_the_plan_of_the_engine
     page = page_of("it", result)
     assert page.locator("a[href^='https://adstransparency.google.com/']").count() == 1
     assert page.evaluate("googleLink({ country: 'IT', ads: [{ landing: 'https://www.shop.example/a' }], signals: {} })").startswith("https://adstransparency.google.com/")
-    assert "Google non è compreso in questi numeri" in page.inner_text("#results")
-    page.click("[data-action=rtab][data-value=strategy]")
+    _part(page, "strategy")
     page.wait_for_selector("[data-df-pick='22'], [data-action=df-choose]")
     if _count(page, "[data-action=df-choose]"):                            # a comparison kept by an earlier test
         page.click("[data-action=df-choose]")
@@ -1548,7 +1568,7 @@ def test_page_level2_opens_an_example_and_the_guide_shows_the_plan_of_the_engine
 
 def test_page_level2_starts_from_a_company_and_level_chosen_is_what_opens(site, page_of):
     page = page_of("it", _result(site, mode="keyword", page=None, query="desk"))
-    page.click("[data-action=rtab][data-value=strategy]")
+    _part(page, "strategy")
     assert "Il confronto parte da un'azienda" in page.inner_text(".lv-part")
     page.evaluate("(id) => { S.mode = 'company'; S.country = 'IT'; S.level = 'plan'; gate({ mode: 'company', page_id: id }); }", PAGE_ID)
     page.wait_for_selector(".tp-grid")
@@ -1632,7 +1652,7 @@ def test_page_ritmo_section_and_news_detail_render_svg_and_alerts(site, page_of)
     # Keyword search must never show Ritmo
     kw = _result(site, mode="keyword", query="standing desk", page=None, ritmo=SAMPLE_RITMO)
     page = page_of("it", kw)
-    page.click("[data-action=rtab][data-value=seismo]")
+    _part(page, "seismo")
     assert _count(page, ".ritmo-sec") == 0
     assert _count(page, ".ritmo-locked") == 1
 
@@ -1643,14 +1663,14 @@ def test_page_ritmo_section_and_news_detail_render_svg_and_alerts(site, page_of)
         page = page_of(lang, comp)
         if lang == "en":
             page.click(".topbar #theme button")
-        page.click("[data-action=rtab][data-value=seismo]")
+        _part(page, "seismo")
         sec = page.locator(".ritmo-sec")
         assert sec.is_visible()
         sec_text = sec.inner_text()
         assert expected_alert in sec_text and expected_little in sec_text and "901" in sec_text
         assert _count(page, ".ritmo-alert") == 1
         assert _count(page, ".ritmo-chart svg rect") == 9
-        assert "ritmo" not in page.inner_text(".tldr").casefold()               # the first screen answers that, alone
+        assert "ritmo" not in _drawn(page, "tldrSection", "seismo").casefold()               # the first screen answers that, alone
 
         # Check every ? popover inside .ritmo-sec stays within 1440px viewport and closes on Escape
         help_count = page.locator(".ritmo-sec [data-action=help-toggle]").count()
@@ -1757,10 +1777,10 @@ def test_page_struttura_anomalie_pianka_and_js_drift(site, page_of):
         page = page_of(lang, comp)
         if lang == "en":
             page.click(".topbar #theme button")
-        page.click("[data-action=rtab][data-value=structure]")
+        _part(page, "structure")
         assert page.locator(".struttura-sec").is_visible()
         assert page.locator(".anomalie-sec").is_visible()
-        assert expected_fam in page.inner_text(".struttura-sec") or expected_fam in page.inner_text(".tldr")
+        assert expected_fam in page.inner_text(".struttura-sec") or expected_fam in _drawn(page, "tldrSection")
         assert expected_anom in page.inner_text(".anomalie-sec")
 
         # Every ? popover inside .struttura-sec and .anomalie-sec stays in 1440px viewport & closes on Escape
@@ -1778,7 +1798,7 @@ def test_page_struttura_anomalie_pianka_and_js_drift(site, page_of):
 
     # Clicking an anomaly card opens the ad drawer cleanly
     page = page_of("it", comp)
-    page.click("[data-action=rtab][data-value=structure]")
+    _part(page, "structure")
     page.locator(".anom-card").first.click()
     page.wait_for_selector(".drawer")
     assert _count(page, ".drawer") == 1
@@ -1790,7 +1810,7 @@ def test_page_struttura_anomalie_pianka_and_js_drift(site, page_of):
     kw_anom = {**_sample_anomalie(lead_id), "mode": "keyword", "sample_scope": "keyword_sample"}
     kw = _result(site, mode="keyword", query="standing desk", page=None, struttura=kw_str, anomalie=kw_anom)
     page = page_of("it", kw)
-    page.click("[data-action=rtab][data-value=structure]")
+    _part(page, "structure")
     assert "parola chiave" in page.inner_text(".struttura-sec").casefold()
     assert "parola chiave" in page.inner_text(".anomalie-sec").casefold()
 
@@ -1841,10 +1861,10 @@ def test_page_mobile_layout_has_no_overflow_and_clamps_popovers(site, page_of):
     page = page_of("it", comp)
     page.set_viewport_size({"width": 420, "height": 900})
     for tab in ("overview", "ads", "seismo", "durata", "structure", "strategy"):
-        page.click(f"[data-action=rtab][data-value={tab}]")
+        _part(page, tab)
         assert page.evaluate("() => document.documentElement.scrollWidth <= 420"), tab
 
-    page.click("[data-action=rtab][data-value=strategy]")
+    _part(page, "strategy")
     page.click("[data-action=strat-level][data-value=plan]")
     page.check("[data-tp-kind=product]")
     page.fill("[data-tp=price]", "100")
@@ -1852,7 +1872,7 @@ def test_page_mobile_layout_has_no_overflow_and_clamps_popovers(site, page_of):
     page.wait_for_selector(".tp-dots")
     assert page.evaluate("() => document.documentElement.scrollWidth <= 420")
 
-    page.click("[data-action=rtab][data-value=structure]")
+    _part(page, "structure")
     page.wait_for_selector(".struttura-sec")
     for sel in (".struttura-sec [data-action=help-toggle]", ".anomalie-sec [data-action=help-toggle]"):
         cnt = page.locator(sel).count()
@@ -1867,7 +1887,7 @@ def test_page_mobile_layout_has_no_overflow_and_clamps_popovers(site, page_of):
             assert box and box["x"] >= 0 and box["x"] + box["width"] <= 420
             page.keyboard.press("Escape")
 
-    page.click("[data-action=rtab][data-value=ads]")
+    _part(page, "ads")
     page.wait_for_selector("table.ads")
     cnt = page.locator("table.ads thead [data-action=help-toggle]").count()
     assert cnt >= 1
@@ -1894,10 +1914,10 @@ def test_page_v05_i18n_singulars_currency_and_popover_scroll(site, page_of):
 
     comp = _result(site, struttura=strutt, anomalie=anom, ritmo=rit)
     page = page_of("it", comp)
-    assert "1 annuncio in contrasto" in page.inner_text(".tldr")
+    assert "1 annuncio in contrasto" in _drawn(page, "tldrSection")
 
     # 1. Localized Italian Annunci fuori schema detail + singulars across tabs
-    page.click("[data-action=rtab][data-value=structure]")
+    _part(page, "structure")
     page.wait_for_selector(".anomalie-sec")
     detail = page.inner_text(".anom-detail")
     assert "al giorno" in detail and "mediana" in detail
@@ -1916,11 +1936,11 @@ def test_page_v05_i18n_singulars_currency_and_popover_scroll(site, page_of):
     page.wait_for_function("() => document.querySelectorAll('.help-wrap.open').length === 0")
     page.set_viewport_size({"width": 1440, "height": 900})
 
-    page.click("[data-action=rtab][data-value=seismo]")
+    _part(page, "seismo")
     assert "1 snapshot salvato" in page.inner_text(".ritmo-note")
 
     # 3. Search input widened so English/Italian placeholder is not truncated
-    page.click("[data-action=rtab][data-value=ads]")
+    _part(page, "ads")
     assert page.evaluate("() => document.querySelector('.tbl-search').getBoundingClientRect().width") >= 225
 
     # 4. gender.unknown localizes in both IT and EN compare segments
@@ -1958,19 +1978,23 @@ def test_studio_five_tabs_keyboard_collapse_and_grid_view(site, page_of):
     res = _result(site, ritmo=SAMPLE_RITMO)
     page = page_of("it", res)
     assert page.is_visible("#now [data-action=search-expand]")
-    assert _count(page, ".top-card") >= 1
+    for key, question in (("2", "q-ads"), ("6", "q-do"), ("1", "now")):              # each number goes to its question
+        page.keyboard.press(key)
+        page.wait_for_function(f"Math.abs(document.getElementById('{question}').getBoundingClientRect().top) < 200"
+                               f" || innerHeight + scrollY >= document.documentElement.scrollHeight - 2")
 
+    page = page_of("it", {**res, "mode": "keyword", "query": "standing desk", "page": None})
     for key, expected_tab in (("2", "ads"), ("3", "audience"), ("4", "seismo"), ("5", "durata"), ("6", "structure"),
                               ("7", "strategy"), ("1", "overview")):
         page.keyboard.press(key)
         assert page.get_attribute(f"[data-action=rtab][data-value={expected_tab}]", "aria-selected") == "true"
-
     page.keyboard.press("ArrowRight")
     assert page.get_attribute("[data-action=rtab][data-value=ads]", "aria-selected") == "true"
     page.keyboard.press("ArrowLeft")
     assert page.get_attribute("[data-action=rtab][data-value=overview]", "aria-selected") == "true"
+    page = page_of("it", res)
 
-    page.click("[data-action=rtab][data-value=ads]")
+    _part(page, "ads")
     page.click("[data-action=ads-view][data-value=cards]")
     assert _count(page, ".ads-grid .ad-card") >= 1
     page.locator(".ads-grid .ad-card").first.click()
@@ -2006,7 +2030,7 @@ def test_in_page_ai_runner_and_video_hook_inspection(site, page_of):
         "audit": {"status": "ok", "checked_ad_ids": [lead_id], "warning_count": 0, "warnings": []},
     }))
 
-    page.click("[data-action=rtab][data-value=strategy]")
+    _part(page, "strategy")
     page.wait_for_function("!document.querySelector('[data-action=ai-run]').disabled")
     page.click("[data-action=ai-run]")
     page.wait_for_selector(".ai-report-view")
@@ -2049,24 +2073,23 @@ def test_v08_zalando_ritmo_preserved(site, page_of):
     ))
 
     # Overview renders prominent Hero title and verdict mini-legend
-    assert page.locator(".tldr-hero-title").is_visible()
-    assert page.locator(".verdict-mini-legend").is_visible()
+    assert "in breve" in _drawn(page, "tldrSection").casefold()
 
     # Switching across tabs never triggers automatic /api/durata calls
     for tab in ("seismo", "durata", "ads", "strategy"):
-        page.click(f"[data-action=rtab][data-value={tab}]")
+        _part(page, tab)
     assert durata_calls == []
 
     # Tab 2 renders open tier panel
-    page.click("[data-action=rtab][data-value=ads]")
+    _part(page, "ads")
     assert page.locator(".tier-panel").is_visible()
 
     # Explicit Durata run returning partial_list must never overwrite active-ads Ritmo
-    page.click("[data-action=rtab][data-value=durata]")
+    _part(page, "durata")
     page.click("[data-action=durata-run]")
     page.wait_for_function("document.querySelector('.durata-sec').innerText.includes('57%')")
     assert len(durata_calls) == 1
-    page.click("[data-action=rtab][data-value=seismo]")
+    _part(page, "seismo")
     assert _count(page, ".ritmo-chart svg rect") == 9
 
 def test_mode_switch_from_compare_never_blanks_company_or_keyword_and_guard_regressions(site, page_of):
@@ -2163,7 +2186,7 @@ def test_mode_switch_from_compare_never_blanks_company_or_keyword_and_guard_regr
     assert _count(page, "#overlay .scrim") == 0
 
     # The figures of level 3 are computed even when the search is open
-    page.click("[data-action=rtab][data-value=strategy]")
+    _part(page, "strategy")
     page.check("[data-tp-kind=product]")
     page.fill("[data-tp=price]", "100")
     page.fill("[data-tp=product_cost]", "40")
@@ -2248,7 +2271,7 @@ def test_ai_report_renders_markdown_tables_safely_with_id_links(site, page_of):
     res = _result(site, request={"mode": "company", "country": "IT", "level": "plan", "deep": 10, "frames": False})
     ad_id = res["ads"][0]["library_id"]
     page = page_of("it", res)
-    page.click("[data-action=rtab][data-value=strategy]")
+    _part(page, "strategy")
     page.wait_for_selector(".lv-ai")
     page.evaluate(
         """(id) => {
@@ -2346,9 +2369,10 @@ def test_page_single_concept_avoids_contradictory_score_and_unread_reach_label(s
         "signals": {**res["signals"], "reach": {"available": False}},
     }
     page = page_of("it", single)
-    top_text = page.inner_text(".top-preview")
+    top_text = _drawn(page, "topPreviewSection")
     assert "Unico concetto" in top_text and "N/A (1 concetto)" in top_text
     assert "Nella media" not in top_text and "91/100" not in top_text
+    _part(page, "ads")
     metrics_text = page.inner_text(".metrics")
     assert "Annunci nello storico" in metrics_text
     assert "Non ancora letta" in metrics_text and "Non pubblicata" not in metrics_text
@@ -2399,12 +2423,13 @@ def test_page_anti_contradiction_partial_sample_single_reach_and_compare_parity(
         "struttura": None,
     }
     page = page_of("it", partial_hist)
-    tldr = page.inner_text(".tldr")
+    tldr = _drawn(page, "tldrSection")
     assert "44 annunci caricati (su 97 nello storico)" in tldr
     assert "97 annunci (attivi + spenti) riuniti" not in tldr
     assert "1 annuncio nuovo a settimana" in tldr and "1 annunci nuovi" not in tldr
     assert "1 concetto accorpato" in tldr and "1 concetto accorpati" not in tldr
 
+    _part(page, "ads")
     metrics = page.inner_text(".metrics")
     assert "7% dei 44 caricati" in metrics
     assert "Quota degli annunci attivi" not in metrics
@@ -2797,7 +2822,7 @@ def test_now_the_drawing_rests_under_the_words_when_google_takes_a_line_more(sit
     _with_google(page, _pushing(site), GOOGLE)
     page.wait_for_function(SAID % "letti tutti")
     page.wait_for_timeout(900)
-    title, stage, key, lab = (page.locator(q).bounding_box() for q in ("#now h1", "#now-stage", ".now-key", ".now-lab.up"))
+    title, stage, key, lab = (page.locator(q).bounding_box() for q in ("#now h1", "#now-stage", "#now .now-key", ".now-lab.up"))
     assert 0 < stage["y"] - title["y"] - title["height"] < 40 and lab["y"] >= key["y"] + key["height"] - 1
     canvas = page.evaluate("(() => { const c = document.querySelector('#now > canvas').getBoundingClientRect(); return c.top + c.height; })()")
     assert abs(canvas - stage["y"] - stage["height"]) < 2
@@ -2837,3 +2862,69 @@ def test_now_is_not_part_of_the_page_embedded_in_an_assistant():
     from ad_library_insights.mcp_app import build_studio_html
     html = build_studio_html()
     assert "Now.can" not in html and "now-stage" not in html and '"now.' not in html
+
+
+# --- the other five questions ---------------------------------------------------------------
+
+def _reach(women, men, total=None):
+    bands = ("18-24", "25-34", "35-44", "45-54", "55-64", "65+")
+    cells = [{"country": "IT", "age_range": band, "female": w, "male": m, "unknown": 5, "reach": w + m + 5}
+             for band, w, m in zip(bands, women, men)]
+    return {"available": True, "breakdown_3d": cells, "eu_total": total or sum(women) + sum(men) + 30}
+
+
+def _asked(site, **values):
+    """Three creatives, two of them with the people they reached: 900 and 100."""
+    res = _pushing(site, **values)
+    for ad, reach, total in zip(res["ads"], (_reach((60,) * 6, (90,) * 6), _reach((10,) * 6, (0,) * 6), None), (900, 100, None)):
+        ad.update(reach=reach, reach_total=total, card_details={}, card_reach=None)
+    return res
+
+
+def test_questions_are_one_page_in_order_with_the_figures_under_each(site, page_of):
+    page = page_of("it", _asked(site))
+    asked = page.locator("#questions > section .now-q").all_inner_texts()
+    assert asked == ["Quali annunci contano?", "Chi li vede?", "Quanto durano?", "Quante idee diverse ha?", "E io che cosa faccio?"]
+    assert _count(page, ".studio-tab") == 0 and _count(page, ".q-index a") == 6
+    assert page.locator("#questions [data-more] .sheet").count() == 0                    # the full figures open on request
+    for part, inside in (("ads", "table.ads"), ("durata", ".durata-sec"), ("structure", ".struttura-sec, .anomalie-sec")):
+        page.click(f"[data-q-more={part}]")
+        assert _count(page, "#questions [data-more] .sheet") == 1 and page.locator(f"[data-more={part}] :is({inside})").count() >= 1
+    page.click("[data-q-more=structure]")
+    assert _count(page, "#questions [data-more] .sheet") == 0
+    assert page.is_visible("#q-do .lv-tab")
+
+
+def test_questions_people_are_added_up_and_the_dots_are_a_hundred(site, page_of):
+    page = page_of("it", _asked(site))
+    # women 60x6 + 10x6 = 420, men 540, out of 960
+    said = page.inner_text("#q-people h2")
+    assert "soprattutto uomini, 56 su 100" in said and "Google non pubblica" in said
+    assert _count(page, ".q-crowd i") == 100
+    assert page.locator(".q-crowd .men i").count() == 56                                 # as many as the title says
+    unread = _asked(site)
+    for ad in unread["ads"]:
+        ad["reach"] = None
+    page = page_of("en", unread)
+    assert "On Meta the audience was not read" in page.inner_text("#q-people h2") and _count(page, ".q-crowd") == 0
+
+
+def test_questions_the_larger_tile_is_the_ad_that_reached_more(site, page_of):
+    page = page_of("it", _asked(site))
+    page.evaluate("document.querySelector('#q-ads').scrollIntoView()")
+    page.wait_for_function("""() => { const a = [...document.querySelectorAll('.q-map button')].map((b) => b.offsetWidth * b.offsetHeight);
+        return a.length === 2 && a[0] > a[1] * 6 && a[0] < a[1] * 12; }""")
+
+
+def test_questions_days_ideas_and_google_say_what_was_read(site, page_of):
+    page = page_of("it")
+    res = _asked(site)
+    res["struttura"] = {**(res.get("struttura") or {}), "copy_families": {"measurable": True, "evaluated": 6, "families_count": 2, "capped": False,
+        "total_with_text": 6, "top_families": [{"representative_id": res["ads"][0]["library_id"], "size": 5, "share": .8, "opening": "Desk week",
+                                                "member_ids": [res["ads"][0]["library_id"]]}]}}
+    _with_google(page, res, GOOGLE)
+    page.wait_for_function("document.querySelector('[data-google=formats]').textContent !== ''")
+    assert "Su Google 2 annunci su 2 sono di testo" in page.inner_text("#q-ideas h2") and "6 creatività per 2 idee" in page.inner_text("#q-ideas h2")
+    assert "Un'altra idea" in page.inner_text("#q-ideas")
+    assert "8 finiti" in page.inner_text("#q-days .q-lines >> nth=0") and "2 finiti" in page.inner_text("[data-google=lines]")      # the one of 2024 is out of the year
+    assert page.text_content("#q-days [data-google=last]") == ""                         # two ended ads are too few for a half
