@@ -54,20 +54,34 @@ Type a company name and choose how far to go. In the app the three questions are
 
 ### 1. What does this company do?
 
-One row per idea instead of one per copy, with a rating from 0 to 100, days on air and people reached. Reach is read for the 10, 20 or 50 most shown ideas, as you choose; the others are placed by an estimate and marked as less reliable. Reading 10 takes about one minute, 50 about five.
+One page, six questions, and for each a sentence and a drawing: how hard it is pushing now, which ads matter, who sees them, how long they last, how many different ideas it has, and what you can do about it. The full figures open under each question.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-1-ranking-dark.png">
-  <img src="docs/images/level-1-ranking-light.png" alt="Ranking of six ads on air with verdict, rating, days, creatives, people reached in Italy and people per day. The first is five days old and still testing: rating 76, 34 creatives, 7,838,703 people reached. The second is scaling: rating 65, 22 days on air, 147,976 people per day.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/company-first-dark.png">
+  <img src="docs/images/company-first-light.png" alt="How hard is it pushing right now? It publishes less than usual: 84 new ads in four weeks, usually 179. Today 44 are active. Under the sentence, a year of ads: one dot for each ad, in the week it started, blue if it is active today.">
 </picture>
 
-**Scaling** means 14 to 89 days on air and in the top third by people per day; **testing** means under 30 days on air and not scaling: too early to tell. When an idea runs as several ads, up to three are read and added up: the real total can be higher, and one person can count more than once. In the first row 3 ads of 39 were read. Reach is never divided by fewer than 7 days. How rating, daily reach and verdict are worked out: [docs/methods.md](docs/methods.md#rating-from-0-to-100).
-
-For ads shown in the EU and the UK you also see who the company asked Meta to reach and who was reached: age, gender and places.
+Copies of an ad are joined into one message, so the same video does not count twenty times. People reached are read for the 10, 20 or 50 most shown messages, as you choose: reading 10 takes about one minute, 50 about five.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-1-dark.png">
-  <img src="docs/images/level-1-light.png" alt="Audience of a company. Chosen: women and men aged 20 to 65 and over. Reached: 52% men, 33% aged 45 and over, with the share of each age group.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/company-ads-dark.png">
+  <img src="docs/images/company-ads-light.png" alt="Which ads matter? A single message makes 61% of the audience we read. Under the sentence, one picture for each message, as large as the people it reached: 2.5 million, 768 thousand, 375 thousand and less. Drawings stand in for the real creatives.">
+</picture>
+
+When a message runs as several ads, up to three are read and added up: the real total can be higher, and one person can count more than once. In the table each message also has a rating from 0 to 100 and a verdict. **Scaling** means 14 to 89 days on air and in the top third by people per day; **testing** means under 30 days on air and not scaling: too early to tell. How they are worked out: [docs/methods.md](docs/methods.md#rating-from-0-to-100).
+
+For ads shown in the EU and the UK you also see who the company asked Meta to reach and who was reached.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/company-people-dark.png">
+  <img src="docs/images/company-people-light.png" alt="Who sees them? Women and men see them almost equally. The age reached most is 25 to 34. Under the sentence, a hundred dots, one for each person in a hundred, by age and gender.">
+</picture>
+
+You can also put two companies side by side, search a topic to see who advertises on it, and search again later to see which messages are new and which have ended.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/two-companies-dark.png">
+  <img src="docs/images/two-companies-light.png" alt="Two companies. In the last 28 days Brand A launched 195 ads, Brand B 30. Under the sentence, the ads each one started in every week, on the same scale.">
 </picture>
 
 ### 2. What does it do differently?
