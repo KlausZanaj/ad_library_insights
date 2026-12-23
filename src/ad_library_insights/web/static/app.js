@@ -848,13 +848,14 @@ function renderWay() {
 }
 let linkSeq = 0;
 async function loadLink(connectedNow = false) {
-  const L = S.link, seq = ++linkSeq;
+  const L = S.link, seq = ++linkSeq, had = Boolean(L.quick && L.quick.claude);
   if (!connectedNow) L.mcp = 'checking';
   try { L.quick = await api('/api/link/status'); } catch { L.quick = { claude: false, skills: { installed: false, modified: [] }, command: '', skills_folder: '~/.claude/skills' }; }
   if (seq !== linkSeq) return;
   if (connectedNow && L.quick.claude) L.mcp = 'connected';
   renderTop();
   renderWay();
+  if (had !== Boolean(L.quick.claude) && S.result) renderResults();       // the results may be open already: their report button depends on it
   if (L.quick.claude) {
     try {
       const { state } = await api('/api/link/mcp');

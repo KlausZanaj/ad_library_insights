@@ -2010,6 +2010,16 @@ def test_studio_five_tabs_keyboard_collapse_and_grid_view(site, page_of):
     assert page.evaluate("document.activeElement === document.querySelector('#search input[type=text]')")
 
 
+def test_the_report_button_appears_when_claude_is_found_after_the_results(site, page_of):
+    page = page_of("en", link=(READY, "connected"))
+    page.wait_for_function("S.link.mcp === 'connected'")
+    page.evaluate("([r, id]) => { S.link.quick = null; S.mode = r.mode; S.result = r; S.resultMode = r.mode; S.jobId = id; render(); }", [_result(site), site.job["id"]])
+    _part(page, "strategy")
+    assert _count(page, "[data-action=ai-run]") == 0
+    page.evaluate("loadLink()")
+    page.wait_for_selector("[data-action=ai-run]", timeout=5000)
+
+
 def test_in_page_ai_runner_and_video_hook_inspection(site, page_of):
     res = _result(site)
     lead_id = "123456789012"
