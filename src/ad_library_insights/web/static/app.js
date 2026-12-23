@@ -1615,7 +1615,7 @@ function durataSection(r) {
 }
 /* One rule for the colour, the legend and the words: how many times the average of eight weeks. */
 function weekRatio(st, w) {
-  const mean = Number(st.lta_mean || 0), n = Number(w.concepts || 0);
+  const mean = st.lta_total ? st.lta_total / 8 : Number(st.lta_mean || 0), n = Number(w.concepts || 0);
   return w.is_sta && st.ratio != null ? Number(st.ratio) : mean > 0 ? Math.round((n / mean) * 100) / 100 : null;
 }
 function renderRitmoSvg(m) {
@@ -1746,7 +1746,7 @@ function ritmoSection(r, inNews = false) {
         ? t(stateKey)
         : t('rit.little.implied', { days: num(lt.implied_mean_days) });
       const meta = lt.steady_state_checked
-        ? t('rit.little.meta_checked', { active: num(lt.active_concepts), rate: num(lt.lambda_per_week), rmst: num(lt.mean_duration_days), exp: num(lt.expected_active), ratio: num(lt.balance_ratio) })
+        ? t('rit.little.meta_checked', { active: num(lt.active_concepts), rate: num(lt.lambda_per_week), rmst: num(lt.mean_duration_days), exp: num(lt.expected_active), window: num(lt.cohort_window_days || 90) })
         : t('rit.little.meta_implied', { active: num(lt.active_concepts), rate: num(lt.lambda_per_week) });
       ltHtml = `<strong>${esc(head)}</strong><small>${esc(meta)}</small>`;
     } else {

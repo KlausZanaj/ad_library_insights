@@ -3198,7 +3198,17 @@ def test_page_the_colour_of_a_week_says_the_same_as_its_words(site, page_of):
         assert orange == ("Molto sopra la media" in page.inner_text(".week-detail-card")), index
         seen.append(orange)
     assert seen == [False] * 5 + [True] * 4 and "Almeno 2,5 volte la media" in page.inner_text(".chart-legend")
-    st["lta_mean"], st["ratio"] = 0, None                                                      # nothing before: no ratio to tell
+    st["lta_mean"], st["lta_total"], st["ratio"] = 0, 0, None                                                      # nothing before: no ratio to tell
     page = page_of("it", _result(site, ritmo=ritmo))
     _part(page, "seismo")
     assert "Meno della media" not in page.inner_text(".week-detail-card") and _count(page, '.ritmo-chart rect[fill="var(--warn)"]') == 0
+
+
+def test_page_active_messages_of_a_window_say_which_window(site, page_of):
+    ritmo = json.loads(json.dumps(SAMPLE_RITMO))
+    ritmo["littles_law"].update(measurable=True, steady_state_checked=True, active_concepts=21, active_concepts_total=35, cohort_window_days=120,
+                                lambda_per_week=7.5, mean_duration_days=26.6, expected_active=28.5, balance_ratio=0.74, balance_state="balanced")
+    for lang, scope in (("it", "partiti negli ultimi 120 giorni: 21"), ("en", "launched in the last 120 days: 21")):
+        page = page_of(lang, _result(site, ritmo=ritmo))
+        _part(page, "seismo")
+        assert scope in page.inner_text(".ritmo-sec")
