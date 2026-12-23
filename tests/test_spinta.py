@@ -1,4 +1,5 @@
 """Is the company pushing now: the comparison is made only when it can hold."""
+import random
 from datetime import date, timedelta
 
 from ad_library_insights.lab import spinta
@@ -12,31 +13,57 @@ def ads(*days_ago, ended=None):
              "status": "inactive" if ended is not None else "active"} for i, d in enumerate(days_ago)]
 
 
-def ask(rows, active=5, share=1.0, floor=False, status="all"):
-    return spinta.analyze(rows, {"active_ads": active, "active_ads_at_least": floor, "loaded_share": share}, AS_OF, status)
+def ask(rows, active=5, share=1.0, floor=False, status="all", **known):
+    return spinta.analyze(rows, {"active_ads": active, "active_ads_at_least": floor, "loaded_share": share}, AS_OF, status, **known)
 
 
 USUAL = [d for week in range(4, 44) for d in (week * 7, week * 7 + 3)]        # two a week for forty weeks
 
 
-def test_more_launches_than_usual_is_a_push_and_fewer_is_a_slowdown():
+def test_above_every_other_month_is_a_push_and_below_every_one_a_slowdown():
     push = ask(ads(*USUAL, *range(1, 25)))
-    assert (push["state"], push["recent"], push["usual"]) == ("pushing", 24, 8.1)
+    assert (push["state"], push["recent"], push["usual"], push["windows"]) == ("pushing", 24, 8, 9)
     assert ask(ads(*USUAL, 5))["state"] == "slowing"
     assert ask(ads(*USUAL, *range(1, 9)))["state"] == "steady"
+    assert ask(ads(*USUAL))["state"] == "slowing"                       # none at all is never the usual pace
 
 
-def test_a_difference_that_chance_explains_is_not_a_push():
-    few = ask(ads(*[40 + 28 * k for k in range(8)], 3, 9))                      # two against one a month
-    assert few["state"] == "steady" and few["recent"] == 2 and few["usual"] == 1.1
+def test_a_month_like_others_of_the_year_is_not_called_a_push():
+    busy = ask(ads(*USUAL, *[100] * 40, *[1] * 24))                     # one batch of forty in the autumn
+    assert (busy["state"], busy["recent"], busy["usual"]) == ("above", 24, 8)
+    quiet = ask(ads(*[d for d in USUAL if not 84 <= d < 112], 2))
+    assert (quiet["state"], quiet["recent"]) == ("below", 1)
 
 
-def test_no_comparison_on_a_partial_list_a_short_past_or_active_ads_only():
+def test_a_handful_of_ads_is_told_without_a_verdict():
+    for rows in (ads(700, 2), ads(*[40 + 28 * k for k in range(8)], 3, 9)):
+        assert ask(rows)["state"] == "on_air" and ask(rows)["reason"] == "few"
+
+
+def test_no_comparison_when_it_would_not_hold():
     rows = ads(*USUAL, *range(1, 25))
-    for answer in (ask(rows, share=0.4), ask(rows, share=None), ask(rows, status="active")):
-        assert answer["state"] == "on_air" and answer["usual"] is None and answer["peak"] is None
+    for how, reason in (({"share": .4}, "partial"), ({"share": None}, "partial"), ({"status": "active"}, "active_only"),
+                        ({"ended_kept": False}, "country"), ({"area_known": False}, "area")):
+        answer = ask(rows, **how)
+        assert (answer["state"], answer["reason"]) == ("on_air", reason)
+        assert answer["usual"] is answer["peak"] is answer["year"] is None
     young = ask(ads(1, 2, 3, 60))
-    assert young["state"] == "on_air" and young["recent"] == 3 and young["usual"] is None
+    assert (young["state"], young["reason"], young["recent"], young["usual"]) == ("on_air", "young", 3, None)
+
+
+def test_launches_in_batches_at_a_steady_pace_are_seldom_called_a_push():
+    """The days of a page that launches in batches, shuffled: nothing changed, so a verdict is a mistake."""
+    days = [0] * 300 + [1] * 12 + [3] * 8 + [10] * 10 + [30] * 6
+    dice, said = random.Random(7), 0
+    for _ in range(400):
+        dice.shuffle(days)
+        said += ask(ads(*[age for age, n in enumerate(days) for _ in range(n)]))["state"] in ("pushing", "slowing")
+    assert said / 400 < .15                                             # one in twelve for each side, at the most
+
+
+def test_a_page_without_dates_is_still_told():
+    answer = ask([{"library_id": "1", "started": None, "status": "active"}], active=1)
+    assert answer["state"] == "on_air" and answer["last_start"] is None
 
 
 def test_stopped_needs_the_list_of_the_active_ads():

@@ -1,13 +1,14 @@
 /* The first screen of a company's report: is it pushing now?
-   Every dot is one ad on the day it started, Meta above the months and Google below. The two are
-   never added up: Meta is one Facebook page, Google is a whole site. Web app only: the page
-   embedded in an assistant is built without this file. */
+   Every circle is one ad on Meta in the week it started, above the months; every square one ad on
+   Google, below them. The two are never added up: Meta is one Facebook page, Google is a whole site.
+   Web app only: the page embedded in an assistant is built without this file. */
 'use strict';
 
 const Now = (() => {
-  const FLY = 1500, SPREAD = 900, RISE = 900;            // milliseconds: flight of a dot, wait of the last one, Google
+  const FLY = 1500, SPREAD = 900, RISE = 900, SLIDE = 600;     // milliseconds: flight, wait of the last one, Google, a new layout
   let V = null;                                          // the view on screen, or null
   let seen = '';                                         // the report whose dots have already arrived
+  let tiles = [];                                        // where the pictures of the loading were: the dots leave from there
   const google = {};                                     // answers of Google by report
 
   const chance = (i) => { const v = Math.sin(i * 127.1 + 31.7) * 43758.5453; return v - Math.floor(v); };
@@ -21,65 +22,93 @@ const Now = (() => {
     const far = iso.slice(0, 4) !== r.spinta.as_of.slice(0, 4);
     return new Intl.DateTimeFormat(S.lang, { day: 'numeric', month: 'long', ...(far ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(at(iso));
   }
-  const whole = (n) => num(Math.round(n));
   const place = (r) => t(r.country === 'EU' ? 'now.in.eu' : r.country === 'ALL' ? 'now.in.all' : 'now.in', { country: region(r.country) });
+  const activeAds = (p) => t(p.at_least ? 'now.active.floor' : p.active === 1 ? 'now.active.one' : 'now.active', { n: num(p.active) });
   function answer(r) {
-    const p = r.spinta, active = t(p.at_least ? 'now.active.floor' : p.active === 1 ? 'now.active.one' : 'now.active', { n: num(p.active) });
-    if (p.state === 'stopped') return t('now.stopped', { date: date(p.last_end || p.last_start, r) });
+    const p = r.spinta, away = r.outside_active ? '.area' : '';        // on air elsewhere: the title says where it is not
+    if (p.state === 'stopped') return t(`now.stopped${away}`, { where: place(r) }) + (p.last_end ? ` ${t('now.ended', { date: date(p.last_end, r) })}` : '');
     if (p.state === 'none') return t('now.none');
     if (p.state === 'unknown') return t('now.unknown');
-    if (p.state === 'on_air') return t('now.on_air', { active, date: date(p.last_start, r) });
-    return t(`now.${p.state}`, { n: num(p.recent), usual: p.usual < 1 ? t('now.under1') : whole(p.usual) });
+    if (p.state === 'on_air') return t(`now.on_air${away}`, { active: activeAds(p), where: place(r) }) + (p.last_start ? ` ${t('now.last', { date: date(p.last_start, r) })}` : '');
+    const usual = Math.round(p.usual);
+    return t(`now.${p.state}`, { fresh: p.recent > 1 ? t('now.new', { n: num(p.recent) }) : t(`now.new.${p.recent}`), usual: usual ? num(usual) : t('now.nobody') });
   }
   function detail(r) {
     const p = r.spinta, out = [];
-    if (['pushing', 'slowing', 'steady'].includes(p.state)) out.push(t(p.active === 1 ? 'now.also.one' : 'now.also', { n: num(p.active) }));
+    if (!['on_air', 'stopped', 'none', 'unknown'].includes(p.state)) out.push(t('now.also', { active: activeAds(p) }));
     if (p.peak) out.push(t('now.peak', { n: num(p.peak.ads), of: num(p.peak.of), from: date(p.peak.from, r), to: date(p.peak.to, r) }));
-    else if (p.complete && p.year && p.state !== 'none') out.push(t(p.year === 1 ? 'now.year.one' : 'now.year', { n: num(p.year) }));
-    if (!p.complete) out.push(p.loaded_share == null ? t('now.part.none') : t('now.part', { share: pct(p.loaded_share) }));
-    if (r.outside_area) out.push(t(r.outside_area === 1 ? 'now.outside.one' : r.outside_active ? 'now.outside.on' : 'now.outside', { n: num(r.outside_area), on: num(r.outside_active) }));
+    else if (p.year) out.push(t(p.year === 1 ? 'now.year.one' : 'now.year', { n: num(p.year) }));
+    if (p.reason && p.state !== 'none') {
+      const key = p.reason === 'partial' && p.loaded_share == null ? 'missing' : p.reason;
+      if (key !== 'few') out.push(t(`now.why.${key}`, { share: pct(p.loaded_share) }));
+    }
+    if (r.outside_area) {
+      if (r.area_known === false) out.push(t('now.outside.maybe', { n: num(r.outside_area) }));
+      else out.push(t(r.outside_area === 1 ? 'now.outside.one' : r.outside_active === r.outside_area ? 'now.outside.all' : r.outside_active ? 'now.outside.on' : 'now.outside', { n: num(r.outside_area), on: num(r.outside_active) }));
+    }
     return out.join(' ');
   }
+  const range = (total) => (total.exact ? count(total.max, 'n.ads') : t('now.g.range', { min: num(total.min), max: num(total.max) }));
+  /* What Google answered, in words: like Meta's line, and as important. */
   function googleSays(r) {
-    const g = google[keyOf(r)];
-    if (!g || g.state === 'reading') return g && g.domain ? t('now.g.reading') : '';
-    const a = g.answer;
+    const g = google[keyOf(r)] || {}, a = g.answer;
+    if (g.state === 'reading') return t('now.g.reading');
     if (!a) return t('now.g.failed');
     const where = a.country === 'ALL' ? t('now.g.everywhere') : t('now.in', { country: region(a.country) });
     if (a.outcome === 'empty') return t('now.g.empty', { where });
     if (a.outcome !== 'ok') return a.problem && a.problem.retry_at ? t('now.g.blocked', { time: clock(a.problem.retry_at) }) : t('now.g.failed');
-    const st = a.status, many = a.total.exact ? count(a.total.max, 'n.ads') : t('now.g.range', { min: num(a.total.min), max: num(a.total.max) });
-    const state = st.state === 'running' ? t('now.g.running') : st.state === 'stopped' ? t('now.g.stopped', { date: date(st.last_shown, r) }) : '';
-    const line = t(a.list.complete ? 'now.g.all' : 'now.g.last', { many, where, read: num(a.list.read) });
-    return `${state} ${line.charAt(0).toUpperCase()}${line.slice(1)}`.trim();
+    const st = a.status, out = [t('now.g.total', { many: range(a.total), where })];
+    if (st.state === 'running') out.push(t(st.running_ads === 1 && !st.at_least ? 'now.g.running.one' : st.at_least ? 'now.g.running.floor' : 'now.g.running', { n: num(st.running_ads) }));
+    else if (st.state === 'stopped') out.push(t('now.g.stopped', { date: date(st.last_shown, r) }));
+    if (!a.list.complete) out.push(t('now.g.part', { read: num(a.list.read), date: date(a.ads.map((x) => x.last_shown).filter(Boolean).sort()[0], r) }));
+    return out.join(' ');
   }
 
   /* ---------- the page ---------- */
+  function when(r) {
+    const d = new Date(r.fetched_at), today = d.toDateString() === new Date().toDateString();
+    return today ? t('now.read', { time: clock(r.fetched_at) }) : t('now.read.day', { time: clock(r.fetched_at), day: new Intl.DateTimeFormat(S.lang, { day: 'numeric', month: 'long' }).format(d) });
+  }
   function html(r) {
-    const page = r.page || {}, p = r.spinta, g = google[keyOf(r)] || {};
-    const about = [page.category, page.followers != null && t('now.followers', { n: num(page.followers) }), region(r.country)].filter(Boolean).join(' · ');
-    return `<section class="now" id="now" aria-labelledby="now-a">
+    if (!google[keyOf(r)] && r.site) google[keyOf(r)] = { domain: r.site, state: 'reading', first: true };        // asked as soon as the page is up
+    const page = r.page || {}, about = [page.category, page.followers != null && t('now.followers', { n: num(page.followers) }), region(r.country)].filter(Boolean).join(' · ');
+    return `<section class="now${seen === keyOf(r) || CALM.matches ? '' : ' fresh'}" id="now" aria-labelledby="now-a">
+      <canvas aria-hidden="true"></canvas>
       <header class="now-top">${avatar(page.logo, page.name, true)}<div class="now-who"><strong>${esc(page.name || r.query)}</strong><small>${esc(about)}</small></div>
-        <p class="now-read"><span>${esc(t('now.read', { time: clock(r.fetched_at) }))}</span><button type="button" class="linklike" data-action="search-fresh">${esc(t('now.again'))}</button><button type="button" class="linklike" data-action="search-expand">${esc(t('now.other'))}</button></p></header>
+        <p class="now-read"><span>${esc(when(r))}</span><button type="button" class="linklike" data-action="search-fresh">${esc(t('now.again'))}</button><button type="button" class="linklike" data-action="search-expand">${esc(t('now.other'))}</button></p></header>
       <p class="now-q">${esc(t('now.q'))}</p>
       <h1 id="now-a">${esc(answer(r)).replace('. ', '.<br>')}</h1>
-      <p class="now-sub">${esc(detail(r))}</p>
+      <dl class="now-lines">
+        <div><dt><i class="dot"></i>Meta</dt><dd><small>${esc(t('now.meta.x', { where: place(r) }))}.</small> ${esc(detail(r))}</dd></div>
+        <div id="now-google">${googleHtml(r)}</div>
+      </dl>
       <div class="now-stage" id="now-stage">
-        <p class="now-src up"><b>${esc(t('now.meta'))}</b> <span>${esc(t('now.meta.x', { where: place(r) }))}${esc(before(r))}</span></p>
-        <canvas aria-hidden="true"></canvas>
+        <p class="now-key"><span><i class="dot on"></i><i class="sq on"></i>${esc(t('now.key.on'))}</span><span><i class="dot"></i><i class="sq"></i>${esc(t('now.key.off'))}</span><span>${esc(t('now.key.when'))}</span></p>
+        <p class="now-lab up"><b>Meta</b>${labelNote(r, 'meta')}</p>
         <div class="now-months" role="group" aria-label="${esc(t('now.months'))}"></div>
-        <div class="now-src down" id="now-google">${googleHtml(r, g)}</div>
+        <p class="now-lab down"></p>
         <div class="now-tip" id="now-tip" hidden></div>
       </div>
       <div class="now-picks" id="now-picks" aria-live="polite"></div>
-      <details class="now-how"><summary>${esc(t('now.how'))}</summary><p>${esc(t('now.how.meta'))}</p><p>${esc(t('now.how.pace'))}</p><p>${esc(t('now.how.google'))}</p></details>
+      <details class="now-how"><summary>${esc(t('now.how'))}</summary>${['meta', 'pace', 'google', 'sum'].map((k) => `<p>${esc(t(`now.how.${k}`))}</p>`).join('')}${before(r)}</details>
+      <h2 class="now-rest">${esc(t('now.rest'))}</h2>
     </section>`;
   }
-  function googleHtml(r, g) {
-    if (!g.domain || g.edit) {
-      return `<form class="now-site" data-now-site><label for="now-site">${esc(t(g.edit ? 'now.g.which' : 'now.g.ask'))}</label><span><input id="now-site" name="site" value="${esc(g.domain || '')}" placeholder="${esc(t('now.g.hint'))}" autocomplete="off" spellcheck="false"><button class="btn quiet small">${esc(t('now.g.go'))}</button></span>${g.wrong ? `<small role="alert">${esc(t('now.g.wrong'))}</small>` : ''}</form>`;
-    }
-    return `<p><b>${esc(t('now.google'))}</b> <span>${esc(t('now.google.x', { site: g.domain }))}</span> <button type="button" class="linklike" data-now-edit>${esc(t('now.g.change'))}</button></p><p class="now-g" aria-live="polite">${esc(googleSays(r))}</p>`;
+  /* Beside the name of each half: how much of it is drawn, when it is not all. */
+  function labelNote(r, side) {
+    if (side === 'meta') return r.spinta.loaded_share != null && r.spinta.loaded_share < .9 ? `<small>${esc(t('now.lab.part', { share: pct(r.spinta.loaded_share) }))}</small>` : '';
+    const a = (google[keyOf(r)] || {}).answer;
+    return a && a.outcome === 'ok' && !a.list.complete ? `<small>${esc(t('now.lab.g', { read: num(a.list.read) }))}</small>` : '';
+  }
+  // ads that started before the drawing begins are said in words
+  function before(r) {
+    const { from } = span(r), n = events(r).filter((e) => at(e.start) < from).length;
+    return n ? `<p>${esc(t(n === 1 ? 'now.before.one' : 'now.before', { n: num(n) }))}</p>` : '';
+  }
+  function googleHtml(r) {
+    const g = google[keyOf(r)] || {}, name = '<dt><i class="sq"></i>Google</dt>';
+    if (g.domain && !g.edit) return `${name}<dd><small>${esc(t('now.google.x', { site: g.domain }))}.</small> <span class="now-g" aria-live="polite">${esc(googleSays(r))}</span> <button type="button" class="linklike" data-now-edit>${esc(t('now.g.change'))}</button></dd>`;
+    return `${name}<dd><form class="now-site" data-now-site><label for="now-site">${esc(t(g.domain ? 'now.g.which' : 'now.g.ask'))}</label><span><input id="now-site" name="site" value="${esc(g.typed || g.domain || '')}" placeholder="${esc(t('now.g.hint'))}" autocomplete="off" spellcheck="false"><button class="btn quiet small">${esc(t('now.g.go'))}</button>${g.answer ? `<button type="button" class="btn quiet small" data-now-keep>${esc(t('now.g.keep'))}</button>` : ''}</span>${g.wrong ? `<small role="alert">${esc(t('now.g.wrong'))}</small>` : ''}</form></dd>`;
   }
 
   /* ---------- where each dot goes ---------- */
@@ -87,113 +116,141 @@ const Now = (() => {
     const rows = [];
     (r.ads || []).forEach((ad, idea) => {
       const runs = ad.runs && ad.runs.length ? ad.runs : [[ad.library_id, ad.ad_started || ad.started, ad.ended, ad.status === 'active']];
-      runs.forEach(([id, start, end, on]) => { if (start) rows.push({ id, start, end, on, idea, ad }); });
+      runs.forEach(([id, start, end, on]) => { if (start) rows.push({ id, start, end: on ? null : end, on, idea, ad }); });
     });
     return rows;
-  }
-  // ads still running from more than a year ago have no place on the axis: they are said in words
-  function before(r) {
-    const { from } = span(r), n = events(r).filter((e) => at(e.start) < from).length;
-    return n ? ` ${t(n === 1 ? 'now.before.one' : 'now.before', { n: num(n) })}` : '';
   }
   const googleRows = (r) => { const a = (google[keyOf(r)] || {}).answer; return a && a.outcome === 'ok' ? a.ads.filter((x) => x.first_shown).map((x) => ({ id: x.id, start: x.first_shown, end: x.last_shown, on: (at(a.status.as_of) - at(x.last_shown)) / DAY <= a.status.delay_days, g: x })) : []; };
   function span(r) {
     const end = r.spinta.as_of, y = +end.slice(0, 4), m = end.slice(5, 7) - 1;
-    return { from: Date.UTC(y - 1, m, 1), to: Date.UTC(y, m + 1, 1), today: at(end) };
+    return { from: at(end) + DAY - 53 * 7 * DAY, to: Date.UTC(y, m + 1, 1), today: at(end) };        // whole weeks, a year and a few days
   }
-  /* Google keeps its half of the drawing only when it has something to put there. */
+  const scale = (time) => V.gut + (time - V.from) / (V.to - V.from) * (V.w - V.gut);
+  /* How the height is shared: in proportion to the fullest week of each half, and all to Meta when Google has nothing to draw. */
   function measure() {
-    const { from, today } = V;
+    const { from, today } = V, g = google[keyOf(V.r)] || {};
     // the weeks are counted back from today, so that the last one ends with it
     V.bins = [V.meta, V.google].map((rows) => { const got = {}; rows.forEach((e) => { const time = at(e.start); e.out = time < from || time > today; if (!e.out) (got[Math.floor((today - time) / DAY / 7)] ||= []).push(e); }); return got; });
     const [up, down] = V.bins.map((got) => Math.max(1, ...Object.values(got).map((list) => list.length)));
-    const g = google[keyOf(V.r)] || {}, wanted = V.google.length || g.state === 'reading' || (!g.state && V.r.site);
-    V.head = $('.now-src.up', V.el).offsetHeight + 12; V.foot = $('#now-google').offsetHeight + 14;
-    V.axis = Math.round(wanted ? V.head + (V.h - V.head - V.foot - V.band) * (V.google.length ? Math.min(.76, Math.max(.45, up / (up + down))) : .64) : V.h - V.foot - V.band);
-    const box = $('.now-months', V.el); box.style.top = `${V.axis}px`; box.style.height = `${V.band}px`;
+    const wanted = V.google.length || g.state === 'reading' || (!g.state && V.r.site), low = V.gut ? 0 : 24;       // on a phone the name of Google sits under the months
+    V.low = low;
+    V.axis = Math.round(wanted ? V.head + (V.h - V.head - V.band - low) * (V.google.length ? Math.min(.74, Math.max(.45, up / (up + down))) : .62) : V.h - V.band - 2);
+    const lab = $('.now-lab.down', V.el);
+    lab.hidden = !wanted; lab.innerHTML = `<b>Google</b>${labelNote(V.r, 'google')}`;
   }
   /* One bin a week. The same size for both sources, the largest that lets the fullest week fit. */
   function layout() {
-    const { w, h, axis, band, from, to, today } = V, scale = (time) => (time - from) / (to - from) * w;
-    const bin = scale(from + 7 * DAY), bins = V.bins, across0 = (d) => Math.max(1, Math.floor(bin / (d * 1.16)));
-    const room = [axis - V.head - 30, Math.max(0, h - axis - band - V.foot)];
+    const { w, h, axis, band, from, today, gut, bins } = V, bin = scale(from + 7 * DAY) - gut, across = (d) => Math.max(1, Math.floor(bin / (d * 1.16)));
+    const room = [axis - V.head - 34, Math.max(0, h - axis - band - V.low - 8)];
     let size = Math.min(16, bin * .8);
-    const fits = (d) => bins.every((got, i) => Object.values(got).every((list) => Math.ceil(list.length / across0(d)) * d * 1.16 <= room[i]));
+    const fits = (d) => bins.every((got, i) => Object.values(got).every((list) => Math.ceil(list.length / across(d)) * d * 1.16 <= room[i]));
     while (size > 1.6 && !fits(size)) size *= .94;
-    const step = size * 1.16, across = across0(size);
+    const step = size * 1.16;
     bins.forEach((got, side) => Object.entries(got).forEach(([week, list]) => {
       list.sort((a, b) => (b.on - a.on) || (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
-      const wide = Math.min(across, list.length);
+      const wide = Math.min(across(size), list.length), middle = scale(today + DAY - (+week + .5) * 7 * DAY);
       list.forEach((e, i) => {
-        const row = Math.floor(i / across), col = i % across;
-        e.x = Math.min(w - size / 2, Math.max(size / 2, scale(today + DAY - (+week + .5) * 7 * DAY) + (col - (wide - 1) / 2) * step));
-        e.y = side ? axis + band + step * (row + .5) + 6 : axis - step * (row + .5) - 6;
+        const row = Math.floor(i / wide), col = i % wide;
+        e.x = middle + (col - (wide - 1) / 2) * step;
+        e.y = side ? axis + band + V.low + step * (row + .5) + 6 : axis - step * (row + .5) - 6;
       });
     }));
     V.size = size; V.nowX = scale(today); V.peak = null;
+    const high = (from_, to_) => Math.min(axis, ...V.meta.filter((e) => !e.out && e.x >= from_ && e.x <= to_).map((e) => e.y - size / 2));
+    V.nowY = Math.min(axis - 40, high(V.nowX - 40, w) - 10);
     const p = V.r.spinta.peak;
     if (p) {
-      const top = V.meta.filter((e) => { e.top = !e.out && e.start >= p.from && e.start <= p.to; return e.top; });
-      if (top.length) V.peak = { x: (Math.min(...top.map((e) => e.x)) + Math.max(...top.map((e) => e.x))) / 2, y: Math.min(...top.map((e) => e.y)) - size / 2 - 12, text: t('now.peak.mark', { n: num(p.ads), days: days((at(p.to) - at(p.from)) / DAY + 1) }) };
+      const top = V.meta.filter((e) => !e.out && e.start >= p.from && e.start <= p.to).map((e) => e.x);
+      if (top.length) { const a = Math.min(...top) - size / 2, b = Math.max(...top) + size / 2; V.peak = { a, b, y: high(a, b) - 12, text: t('now.peak.mark', { n: num(p.ads), days: days((at(p.to) - at(p.from)) / DAY + 1) }) }; }
     }
     V.dots = [...V.meta, ...V.google].filter((e) => !e.out);
   }
 
   /* ---------- drawing ---------- */
-  function draw(clockNow) {
+  function draw(stamp) {
     if (!V) return;
-    const { d, w, h, dpr, size, look, hover, over } = V;
-    d.setTransform(dpr, 0, 0, dpr, 0, over * dpr); d.clearRect(0, -over, w, h + over);
+    const { d, w, h, dpr, size, look, hover, over, left } = V;
+    const s = V.slid ? ease(Math.min(1, Math.max(0, (stamp - V.slid) / SLIDE))) : 1, axis = V.was + (V.axis - V.was) * s;       // a new layout: the months slide with the dots
+    V.box.style.transform = V.labUp.style.transform = V.labDown.style.transform = `translateY(${axis}px)`;
+    d.setTransform(dpr, 0, 0, dpr, left * dpr, over * dpr); d.clearRect(-left, -over, w + 2 * left, h + over);
     d.strokeStyle = look.line; d.lineWidth = 1; d.beginPath();
-    [V.axis + .5, V.axis + V.band - .5].forEach((y) => { d.moveTo(0, y); d.lineTo(w, y); });
-    V.marks.forEach((x) => { d.moveTo(x + .5, V.axis); d.lineTo(x + .5, V.axis + 6); });
+    [axis + .5, axis + V.band - .5].forEach((y) => { d.moveTo(V.gut, y); d.lineTo(w, y); });
+    V.marks.forEach((x) => { d.moveTo(x + .5, axis); d.lineTo(x + .5, axis + 6); });
     d.stroke();
-    d.strokeStyle = look.line; d.beginPath(); d.moveTo(V.nowX + .5, V.axis - 46); d.lineTo(V.nowX + .5, V.axis); d.stroke();
-    d.fillStyle = look.muted; d.font = `13px ${look.font}`; d.textAlign = V.nowX > w - 40 ? 'right' : 'center'; d.fillText(t('now.today'), V.nowX > w - 40 ? w : V.nowX, V.axis - 53);
-    if (V.peak) { d.textAlign = V.peak.x > w - 120 ? 'right' : V.peak.x < 120 ? 'left' : 'center'; d.globalAlpha = V.shown; d.fillStyle = look.text; d.font = `600 14px ${look.font}`; d.fillText(V.peak.text, Math.min(w, Math.max(0, V.peak.x)), V.peak.y); d.globalAlpha = 1; }
-    let moving = false;
+    let moving = s < 1;
     V.dots.forEach((e) => {
-      const u = Math.min(1, Math.max(0, (clockNow - e.t0) / e.long)), k = ease(u);
+      const u = Math.min(1, Math.max(0, (stamp - e.t0) / e.long)), k = ease(u);
       if (u < 1) moving = true;
-      const x = e.fx + (e.x - e.fx) * k, y = e.fy + (e.y - e.fy) * k - Math.sin(Math.PI * u) * e.arc, s = e.fs + (size - e.fs) * k;
-      const same = !hover || hover === e || (!e.g && !hover.g && hover.idea === e.idea);
-      const picked = !V.chosen || e.g || e.start.slice(0, 7) === V.month;
-      d.globalAlpha = (same ? 1 : .16) * (picked || hover ? 1 : .3) * (e.g ? k : 1);
-      d.fillStyle = e.on ? look.accent : e.top ? look.strong : look.soft;
-      if (e.g) d.fillRect(x - s * .44, y - s * .44, s * .88, s * .88);
-      else { d.beginPath(); d.arc(x, y, s / 2, 0, 7); d.fill(); }
-      if (hover === e) { d.globalAlpha = 1; d.strokeStyle = look.text; d.lineWidth = 2; d.beginPath(); d.arc(x, y, s / 2 + 3, 0, 7); d.stroke(); }
+      const drift = e.free * (1 - k), x = e.fx + (e.x - e.fx) * k + drift * Math.sin(stamp / 700 + e.free * 9), y = e.fy + (e.y - e.fy) * k - Math.sin(Math.PI * u) * e.arc + drift * Math.cos(stamp / 800 + e.free * 5), z = e.fs + (size - e.fs) * k;
+      const same = !hover || hover === e || (!e.g && !hover.g && hover.idea === e.idea), picked = !V.chosen || e.start.slice(0, 7) === V.month;
+      d.globalAlpha = (same ? 1 : .22) * (picked || hover ? 1 : .5) * (e.g ? k : e.born ? Math.min(1, Math.max(0, (stamp - e.born) / 420)) : 1);
+      d.fillStyle = e.on ? look.accent : look.soft;
+      if (e.g) d.fillRect(x - z * .44, y - z * .44, z * .88, z * .88);
+      else { d.beginPath(); d.arc(x, y, z / 2, 0, 7); d.fill(); }
+      if (hover === e) { d.globalAlpha = 1; d.strokeStyle = look.text; d.lineWidth = 2; d.beginPath(); d.arc(x, y, z / 2 + 3, 0, 7); d.stroke(); }
     });
+    // the words about the dots come when these have landed
+    d.globalAlpha = V.shown; d.lineWidth = 1; d.strokeStyle = look.muted; d.fillStyle = look.muted; d.font = `13px ${look.font}`;
+    if (V.shown) {
+      const y = V.nowY + axis - V.axis, edge = V.nowX > w - 26;
+      d.beginPath(); d.moveTo(V.nowX + .5, y); d.lineTo(V.nowX + .5, axis); d.stroke();
+      d.textAlign = edge ? 'right' : 'center'; d.fillText(t('now.today'), edge ? w : V.nowX, y - 7);
+      if (V.peak) {
+        const { a, b, text } = V.peak, py = V.peak.y + axis - V.axis, wide = V.shown ? (d.font = `600 14px ${look.font}`, d.measureText(text).width) : 0;
+        d.beginPath(); d.moveTo(a, py + 5); d.lineTo(a, py); d.lineTo(b, py); d.lineTo(b, py + 5); d.stroke();
+        d.fillStyle = look.text; d.textAlign = 'left'; d.fillText(text, Math.min(w - wide, Math.max(0, (a + b - wide) / 2)), py - 8);
+      }
+    }
     d.globalAlpha = 1;
     return moving;
   }
   function run() {
     cancelAnimationFrame(V.frame);
-    // the dots first, then the words about them
-    const mine = V, step = (stamp) => { if (V !== mine) return; const flying = draw(stamp); if (!flying && !V.settled) { V.settled = stamp; if (CALM.matches) V.shown = 1; } if (V.shown < 1 && V.settled) V.shown = Math.min(1, (stamp - V.settled) / 350); if (flying || V.shown < 1) V.frame = requestAnimationFrame(step); else draw(stamp); };
+    const mine = V;
+    const step = (stamp) => {
+      if (V !== mine) return;
+      const flying = draw(stamp);
+      if (!flying && !V.settled) V.settled = stamp;
+      if (V.settled && V.shown < 1) V.shown = CALM.matches ? 1 : Math.min(1, V.shown + .06);
+      if (flying || V.shown < 1) V.frame = requestAnimationFrame(step); else draw(stamp);
+    };
     V.frame = requestAnimationFrame(step);
   }
-  const paint = () => { if (V && V.settled) draw(Infinity); };
-  /* The dots of the opening gather here: from a wave as wide as the page to the day of each ad. */
+  const paint = () => { if (V && V.settled) draw(performance.now() + 1e6); };       // everything has landed
+  /* The dots leave from the pictures of the loading, one for each ad, and fall on their week. */
   function depart(list, still, rise) {
     const { w, h, axis, over } = V, start = performance.now() + 60;
     list.forEach((e, i) => {
-      const d = chance(i + 5);
-      e.fx = rise ? e.x : chance(i * 3 + 1) * w; e.fy = rise ? h + 30 : -over + (over + axis) * (.04 + .9 * d); e.fs = rise ? V.size : 3 + 4 * chance(i + 8);
-      e.arc = rise ? 0 : 26 * chance(i + 2); e.long = still ? 1 : rise ? RISE : FLY; e.t0 = still ? -9 : start + (e.x / w) * (rise ? 500 : SPREAD);
+      const d = chance(i + 5), tile = !rise && tiles.length ? tiles[i % tiles.length] : null;
+      e.fx = rise ? e.x : tile ? tile.x + tile.w * (.15 + .7 * chance(i * 3 + 1)) : chance(i * 3 + 1) * w;
+      e.fy = rise ? h + 30 : tile ? tile.y + tile.h * (.15 + .7 * d) : -over + (over + axis) * (.04 + .9 * d);
+      e.fs = rise ? V.size : 3 + 4 * chance(i + 8); e.free = still || rise ? 0 : 3 + 6 * chance(i + 4);
+      e.arc = rise || still ? 0 : 26 * chance(i + 2); e.long = still ? 1 : rise ? RISE : FLY; e.born = still || rise ? 0 : start + 120 * chance(i + 6);
+      e.t0 = still ? -9 : start + (e.x / w) * (rise ? 500 : SPREAD);
     });
+  }
+  /* The search has ended: the pictures of the loading shrink to points where the dots are born. */
+  function gather() {
+    tiles = []; const wall = $('#wall');
+    if (CALM.matches || !wall || document.body.dataset.scene !== 'wall') return;
+    const all = [...wall.children]; if (!all.length) return;
+    tiles = all.map((el) => el.getBoundingClientRect()).map((b) => ({ x: b.left, y: b.top, w: b.width, h: b.height })).filter((b) => b.y < innerHeight);
+    const top = wall.getBoundingClientRect().top, ghost = wall.cloneNode(true);
+    ghost.id = ''; ghost.className = 'now-ghost'; ghost.style.top = `${top}px`; ghost.setAttribute('aria-hidden', 'true');
+    document.body.append(ghost); setTimeout(() => ghost.remove(), 900);
   }
 
   /* ---------- months and pictures ---------- */
   function months() {
-    const box = $('.now-months', V.el), { from, to, w } = V, list = [];
-    for (let at0 = new Date(from); +at0 < to; at0 = new Date(Date.UTC(at0.getUTCFullYear(), at0.getUTCMonth() + 1, 1))) list.push(at0);
-    V.marks = list.slice(1).map((m) => (m - from) / (to - from) * w);
-    const short = w < 720;
-    box.innerHTML = list.map((m) => {
-      const iso = m.toISOString().slice(0, 7), n = V.meta.filter((e) => !e.out && e.start.slice(0, 7) === iso).length, name = new Intl.DateTimeFormat(S.lang, { month: 'long', timeZone: 'UTC' }).format(m);
-      const label = short ? name.slice(0, 1).toUpperCase() : new Intl.DateTimeFormat(S.lang, { month: 'short', timeZone: 'UTC' }).format(m);
-      return `<button type="button" data-now-month="${iso}" ${n ? '' : 'disabled'} aria-pressed="${V.month === iso}" aria-label="${esc(t(n === 1 ? 'now.month.one' : 'now.month', { month: name, n: num(n) }))}">${esc(label)}${m.getUTCMonth() || short ? '' : `<i>${m.getUTCFullYear()}</i>`}</button>`;
+    const { from, to, gut } = V, list = [], both = [...V.meta, ...V.google].filter((e) => !e.out);
+    for (let m = new Date(from); +m < to; m = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 1))) list.push(m);
+    const long = list.map((m, i) => ((list[i + 1] || to) - m) / DAY);              // the first month can be a few days only
+    V.marks = list.slice(1).map((m) => scale(+m));
+    V.box.style.left = `${gut}px`; V.box.style.height = `${V.band}px`;
+    V.box.innerHTML = list.map((m, i) => {
+      const iso = m.toISOString().slice(0, 7), here = both.filter((e) => e.start.slice(0, 7) === iso), g = here.filter((e) => e.g).length, n = here.length - g;
+      const say = (style) => new Intl.DateTimeFormat(S.lang, { month: style, timeZone: 'UTC' }).format(m);
+      return `<button type="button" style="flex-grow:${long[i]}" data-now-month="${iso}" ${here.length ? '' : 'disabled'} aria-pressed="${V.month === iso}" aria-label="${esc(t('now.month', { month: `${say('long')} ${m.getUTCFullYear()}`, n: num(n), g: num(g) }))}">${long[i] < 12 ? '' : `${esc(say('short'))}${!m.getUTCMonth() || (!i && long[i] > 24) ? `<i>${m.getUTCFullYear()}</i>` : ''}`}</button>`;
     }).join('');
   }
   /* The month whose pictures open the page: the latest one, or the fullest one for a page that has stopped. */
@@ -204,19 +261,34 @@ const Now = (() => {
     const n = {}; shown.forEach((d) => { n[d.slice(0, 7)] = (n[d.slice(0, 7)] || 0) + 1; });
     return Object.keys(n).reduce((a, b) => (n[b] >= n[a] ? b : a));
   }
+  /* How the ads of that month went: theirs alone, not the whole life of the idea. */
+  function fate(list) {
+    const on = list.filter((e) => e.on).length, n = list.length;
+    if (on === n) return t(n === 1 ? 'now.fate.on.one' : 'now.fate.on', { n: num(n) });
+    if (on) return t(on === 1 ? 'now.fate.some.one' : 'now.fate.some', { n: num(n), on: num(on) });
+    const ran = list.filter((e) => e.end).map((e) => Math.round((at(e.end) - at(e.start)) / DAY)).sort((a, b) => a - b);
+    if (!ran.length) return t(n === 1 ? 'now.fate.over.one' : 'now.fate.over', { n: num(n) });
+    const a = ran[0], b = ran[ran.length - 1];
+    return `${count(n, 'n.ads')}, ${t(n === 1 ? 'now.fate.ran.one' : a === b ? 'now.fate.ran' : 'now.fate.within', { days: days(b) })}`;
+  }
   function picks() {
     const box = $('#now-picks'); if (!box || !V) return;
     if (!V.month) { box.innerHTML = ''; return; }
-    const ideas = new Map();
-    V.meta.forEach((e) => { if (!e.out && e.start.slice(0, 7) === V.month) ideas.set(e.ad, (ideas.get(e.ad) || 0) + 1); });
-    const rows = [...ideas].sort((a, b) => Boolean(b[0].thumbnail) - Boolean(a[0].thumbnail) || b[1] - a[1]), total = [...ideas.values()].reduce((a, b) => a + b, 0);
-    const name = new Intl.DateTimeFormat(S.lang, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at(`${V.month}-01`));
-    box.innerHTML = `<h2>${esc(t(total === 1 ? 'now.picks.one' : 'now.picks', { month: name, n: num(total), ideas: count(rows.length, 'now.ideas') }))}</h2>
-      <div class="now-row">${rows.slice(0, 6).map(([ad, n]) => `<button type="button" class="now-pick" data-action="open-ad" data-value="${esc(ad.library_id)}">
+    const ideas = new Map(), here = (e) => !e.out && e.start.slice(0, 7) === V.month;
+    V.meta.filter(here).forEach((e) => ideas.set(e.ad, [...(ideas.get(e.ad) || []), e]));
+    const fits = V.w < 700 ? 6 : Math.max(2, Math.min(6, Math.floor((V.w + 22) / 232))), live = (list) => list.some((e) => e.on);
+    const rows = [...ideas].sort((a, b) => Boolean(b[0].thumbnail) - Boolean(a[0].thumbnail) || live(b[1]) - live(a[1]) || b[1].length - a[1].length), total = rows.reduce((sum, [, list]) => sum + list.length, 0);
+    const name = new Intl.DateTimeFormat(S.lang, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at(`${V.month}-01`)), g = V.google.filter(here);
+    const meta = total ? `<h2>${esc(t(total === 1 ? 'now.picks.one' : 'now.picks', { month: name, n: num(total), ideas: count(rows.length, 'now.ideas') }))}</h2>
+      <div class="now-row">${rows.slice(0, fits).map(([ad, list]) => `<button type="button" class="now-pick" data-action="open-ad" data-value="${esc(ad.library_id)}">
         ${ad.thumbnail ? mediaImg(ad.thumbnail, 'now-pic', '', true) : `<span class="now-pic none">${esc(firstLine(ad).slice(0, 90) || t('t.notext'))}</span>`}
-        <strong>${esc(firstLine(ad) || t('t.notext'))}</strong><small>${esc(`${t(n === 1 ? 'now.n.one' : 'now.n', { n: num(n) })} · ${ad.status === 'active' ? t('now.live', { days: days(ad.days_running) }) : t('now.ran', { days: days(ad.days_running) })}`)}</small></button>`).join('')}</div>
-      ${rows.length > 6 ? `<p><button type="button" class="linklike" data-now-all>${esc(t('now.all', { n: num(rows.length) }))}</button></p>` : ''}`;
+        <strong>${esc(firstLine(ad) || t('t.notext'))}</strong><small>${esc(fate(list))}</small></button>`).join('')}</div>
+      ${rows.length > fits ? `<p><button type="button" class="linklike" data-now-all>${esc(t('now.all'))}</button></p>` : ''}` : '';
+    const sites = g.length ? `<h2>${esc(t(g.length === 1 ? 'now.picks.g.one' : 'now.picks.g', { month: name, n: num(g.length) }))}</h2>
+      <div class="now-row text">${[...g].sort((a, b) => Boolean(b.g.text) - Boolean(a.g.text) || (a.end < b.end ? 1 : -1)).slice(0, fits).map((e) => `<a class="now-pick" href="${esc(e.g.url)}" target="_blank" rel="noopener"><strong>${esc(headline(e.g))}</strong>${e.g.text && e.g.text.descriptions ? `<span>${esc(e.g.text.descriptions[0] || '')}</span>` : ''}<small>${esc(t(e.on ? 'now.g.on' : 'now.g.ran', { start: date(e.start, V.r), end: date(e.end, V.r) }))}</small></a>`).join('')}</div>` : '';
+    box.innerHTML = meta + sites;
   }
+  const headline = (x) => (x.text && x.text.headlines && x.text.headlines[0]) || t(`now.format.${x.format || 'text'}`);
 
   /* ---------- pointing at a dot ---------- */
   function find(event) {
@@ -228,77 +300,98 @@ const Now = (() => {
   function tip(e) {
     const box = $('#now-tip'); if (!box) return;
     if (!e) { box.hidden = true; return; }
-    const r = V.r, long = Math.max(1, Math.round((at(e.end || r.spinta.as_of) - at(e.start)) / DAY)), same = e.g ? 0 : V.meta.filter((x) => x.idea === e.idea).length;
-    const when = e.g ? t(e.on ? 'now.tip.g.on' : 'now.tip.g', { start: date(e.start, r), end: date(e.end, r), days: days(e.g.days_shown) })
-      : e.on || !e.end ? t('now.tip.on', { start: date(e.start, r), days: days(long) }) : t('now.tip', { start: date(e.start, r), end: date(e.end, r), days: days(long) });
-    const words = e.g ? (e.g.text && e.g.text.headlines && e.g.text.headlines[0]) || t(`now.format.${e.g.format}`) : firstLine(e.ad) || t('t.notext');
-    box.innerHTML = `${e.ad && e.ad.thumbnail ? mediaImg(e.ad.thumbnail, 'now-tip-pic') : ''}<span><strong>${esc(words)}</strong><small>${esc(when)}${same > 1 ? `<br>${esc(t('now.tip.same', { n: num(same) }))}` : ''}</small></span>`;
+    const r = V.r, long = Math.round((at(e.end || r.spinta.as_of) - at(e.start)) / DAY), same = e.g ? 0 : V.meta.filter((x) => x.idea === e.idea).length;
+    const said = e.g ? t(e.on ? 'now.g.on' : 'now.g.ran', { start: date(e.start, r), end: date(e.end, r) })
+      : e.on ? t('now.tip.on', { start: date(e.start, r), days: days(long) }) : e.end ? t('now.tip', { start: date(e.start, r), end: date(e.end, r), days: days(long) }) : t('now.tip.over', { start: date(e.start, r) });
+    box.innerHTML = `${e.ad && e.ad.thumbnail ? mediaImg(e.ad.thumbnail, 'now-tip-pic') : ''}<span><strong>${esc(e.g ? headline(e.g) : firstLine(e.ad) || t('t.notext'))}</strong><small>${esc(said)}${same > 1 ? `<br>${esc(t('now.tip.same', { n: num(same) }))}` : ''}${e.g ? `<br>${esc(t('now.tip.out'))}` : ''}</small></span>`;
     box.hidden = false;
     const wide = box.offsetWidth, tall = box.offsetHeight, above = e.y - tall - V.size - 10;
     box.style.left = `${Math.max(0, Math.min(V.w - wide, e.x - wide / 2))}px`;
-    box.style.top = `${above > -40 ? above : e.y + V.size + 10}px`;
+    box.style.top = `${above > V.head - 20 ? above : e.y + V.size + 10}px`;
   }
   function point(e) { if (!V || V.hover === e) return; V.hover = e; V.el.style.cursor = e ? 'pointer' : ''; tip(e); paint(); }
 
   /* ---------- Google ---------- */
-  async function askGoogle(r, domain, fresh) {
-    const key = keyOf(r), reach = ((r.signals || {}).reach || {}).top_countries || [];
+  async function askGoogle(r, domain) {
+    const key = keyOf(r), reach = ((r.signals || {}).reach || {}).top_countries || [], old = google[key] || {};
     // Google has no list for Europe: the country where most of the people were reached, or every country
     const country = !['EU', 'ALL'].includes(r.country) ? r.country : reach[0] && reach[0].share >= .5 ? reach[0].country : 'ALL';
-    google[key] = { domain, state: 'reading' }; refreshGoogle(r);
-    try { google[key] = { domain, state: 'done', answer: await api('/api/google', { method: 'POST', body: { domain, country, fresh } }) }; }
-    catch { google[key] = { domain, state: 'done', edit: true, wrong: true }; }
+    if (!old.answer) google[key] = { domain, state: 'reading' };        // a site already read stays until the new one answers
     refreshGoogle(r);
-    if (!V || keyOf(V.r) !== key) return;
+    try { google[key] = { domain, state: 'done', answer: await api('/api/google', { method: 'POST', body: { domain, country } }) }; }
+    catch { google[key] = { ...old, state: old.answer ? 'done' : 'asked', edit: true, wrong: true, typed: domain }; }
+    refreshGoogle(r);
+    if (!V || keyOf(V.r) !== key || google[key].wrong && old.answer) return;
     V.google = googleRows(r);
-    // the dots of Meta that already landed slide to their new place; the others are on their way there
-    const time = performance.now(), size = V.size, were = V.meta.map((e) => [e.x, e.y]);
-    measure(); layout();
-    V.meta.forEach((e, i) => { if (!e.out && e.t0 + e.long < time) { [e.fx, e.fy] = were[i]; e.fs = size; e.arc = 0; e.t0 = time; e.long = CALM.matches ? 1 : 500; } });
+    // the dots that already landed slide with the months to their new place; the others are on their way there
+    const time = performance.now(), size = V.size, were = V.meta.map((e) => [e.x, e.y]), axis = V.axis;
+    measure(); layout(); months();
+    V.meta.forEach((e, i) => { if (!e.out && e.t0 + e.long < time) { [e.fx, e.fy] = were[i]; e.fs = size; e.arc = e.free = 0; e.t0 = time; e.long = CALM.matches ? 1 : SLIDE; } });
+    V.was = CALM.matches ? V.axis : axis; V.slid = time;
     depart(V.google.filter((e) => !e.out), CALM.matches, true);
-    V.settled = 0; run();
+    if (V.month == null) V.month = mount.month = opening(shownDays());
+    V.settled = 0; V.shown = 0; months(); picks(); run();
   }
+  const shownDays = () => (V.meta.some((e) => !e.out) ? V.meta : V.google).filter((e) => !e.out).map((e) => e.start).sort();
   function refreshGoogle(r) {
     const box = $('#now-google');
-    if (box && V && V.r === r) box.innerHTML = googleHtml(r, google[keyOf(r)] || {});
+    if (box && V && V.r === r) box.innerHTML = googleHtml(r);
   }
 
   /* ---------- life ---------- */
+  /* The drawing covers the whole first screen: the dots fly over it, behind the words. */
+  function fit() {
+    const box = $('#now'), { el, w, h, dpr, canvas } = V, b = box.getBoundingClientRect(), s = el.getBoundingClientRect();
+    const over = Math.round(s.top - b.top), left = Math.round(s.left - b.left);
+    if (over === V.over && left === V.left) return;
+    V.over = over; V.left = left;
+    canvas.width = (w + 2 * left) * dpr; canvas.height = (h + over) * dpr; canvas.style.width = `${w + 2 * left}px`; canvas.style.height = `${h + over}px`;
+    paint();
+  }
+  const lines = new ResizeObserver(() => { if (V && $('#now-stage') === V.el) fit(); });       // the answers above it can take another line
   function mount(r) {
-    const el = $('#now-stage'); if (!el) { stop(); return; }
-    stop();
-    const w = el.clientWidth, h = el.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1), canvas = $('canvas', el);
+    const el = $('#now-stage'); stop(); if (!el) return;
+    // as tall as what is left of the screen, so that the drawing is whole at first sight
+    el.style.height = el.clientWidth < 720 ? '' : `${Math.round(Math.max(310, Math.min(660, innerHeight - (el.getBoundingClientRect().top + scrollY) - 14)))}px`;
+    const w = el.clientWidth, h = el.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1), box = $('#now'), canvas = $('canvas', box);
     if (!w || !h) return;
-    const now = $('#now'), over = Math.round(el.getBoundingClientRect().top - now.getBoundingClientRect().top);
-    canvas.width = w * dpr; canvas.height = (h + over) * dpr; canvas.style.top = `${-over}px`; canvas.style.height = `${h + over}px`;
+    const s = el.getBoundingClientRect();
+    tiles = tiles.map((q) => ({ ...q, x: q.x - s.left, y: q.y - s.top })).filter((q) => q.y < h);
     const tone = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim(), key = keyOf(r), arrived = seen === key;
-    V = { r, el, canvas, d: canvas.getContext('2d'), w, h, dpr, over, band: 34, shown: 0, ...span(r), lang: S.lang, theme: S.theme, meta: events(r), google: googleRows(r), marks: [], hover: null, settled: 0, chosen: arrived && mount.chosen,
-      look: { accent: tone('accent'), soft: tone('now-dot'), strong: tone('now-peak'), line: tone('line'), text: tone('text'), muted: tone('muted'), font: getComputedStyle(document.body).fontFamily } };
-    measure(); layout();
-    const shown = V.meta.filter((e) => !e.out).map((e) => e.start).sort(); V.month = arrived ? mount.month : opening(shown); mount.month = V.month;
+    V = { r, el, canvas, d: canvas.getContext('2d'), w, h, dpr, gut: w >= 860 ? 104 : 0, band: w >= 720 ? 34 : 42, shown: 0, ...span(r), lang: S.lang, theme: S.theme, meta: events(r), google: googleRows(r), marks: [],
+      hover: null, settled: 0, chosen: arrived && mount.chosen, slid: 0, box: $('.now-months', el), labUp: $('.now-lab.up', el), labDown: $('.now-lab.down', el),
+      look: { accent: tone('accent'), soft: tone('now-dot'), line: tone('line'), text: tone('text'), muted: tone('muted'), font: getComputedStyle(document.body).fontFamily } };
+    fit(); lines.disconnect(); lines.observe($('.now-lines', box));
+    V.head = $('.now-key', el).offsetHeight + (V.gut ? 4 : 26);
+    measure(); layout(); V.was = V.axis;
+    V.month = arrived ? mount.month : opening(shownDays()); mount.month = V.month;
     months(); picks();
     const still = CALM.matches || arrived; seen = key; mount.chosen = V.chosen;
-    depart(V.meta.filter((e) => !e.out), still, false); depart(V.google.filter((e) => !e.out), still, true);
+    depart(V.meta.filter((e) => !e.out), still, false); depart(V.google.filter((e) => !e.out), still, true); tiles = [];
     run();
     el.onpointermove = (event) => { if (V && V.settled && event.pointerType !== 'touch') point(find(event)); };
     el.onpointerleave = () => point(null);
     el.onclick = (event) => { if (!V || event.target.closest('button, a, form')) return; const e = find(event); if (!e) return point(null); if (V.hover !== e) return point(e); if (e.g) window.open(e.g.url, '_blank', 'noopener'); else { point(null); ACTIONS['open-ad'](e.ad.library_id); } };
-    if (!google[key] && r.site) askGoogle(r, r.site);
+    if ((google[key] || {}).first) askGoogle(r, r.site);
   }
   function stop() { if (V) cancelAnimationFrame(V.frame); V = null; }
+  function keep() { const key = keyOf(V.r), { edit, wrong, typed, ...g } = google[key] || {}; if (!g.answer) return; google[key] = g; refreshGoogle(V.r); $('[data-now-edit]').focus(); }
 
   document.addEventListener('click', (event) => {
     if (!V) return;
     const month = event.target.closest('[data-now-month]'), key = keyOf(V.r);
-    if (month) { V.month = mount.month = month.dataset.nowMonth; V.chosen = mount.chosen = true; $('.now-months').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === month)); picks(); paint(); }
+    if (month) { V.month = mount.month = month.dataset.nowMonth; V.chosen = mount.chosen = true; V.box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === month)); picks(); paint(); }
     else if (event.target.closest('[data-now-edit]')) { google[key] = { ...google[key], edit: true }; refreshGoogle(V.r); $('#now-site').focus(); }
+    else if (event.target.closest('[data-now-keep]')) keep();
     else if (event.target.closest('[data-now-all]')) { setTab('ads'); const tabs = $('.studio-tabs'); if (tabs) tabs.scrollIntoView({ behavior: CALM.matches ? 'auto' : 'smooth' }); }
   });
+  document.addEventListener('keydown', (event) => { if (V && event.key === 'Escape' && event.target.id === 'now-site') { event.stopPropagation(); keep(); } }, true);
   document.addEventListener('submit', (event) => {
     const form = event.target.closest('[data-now-site]'); if (!form || !V) return;
     event.preventDefault(); const site = form.site.value.trim(); if (site) askGoogle(V.r, site);
   });
-  let turn; window.addEventListener('resize', () => { clearTimeout(turn); turn = setTimeout(() => { if (V && $('#now-stage')) mount(V.r); }, 160); });
+  let turn, wide = innerWidth;       // on a phone the height changes at every scroll: only the width counts
+  window.addEventListener('resize', () => { if (innerWidth === wide) return; wide = innerWidth; clearTimeout(turn); turn = setTimeout(() => { if (V && $('#now-stage')) mount(V.r); }, 160); });
 
-  return { html, mount, stop, shows: (r) => Boolean(V && V.r === r && V.lang === S.lang && V.theme === S.theme), can: (r) => Boolean(r && r.mode === 'company' && r.spinta && r.fetched_at) };
+  return { html, mount, stop, gather, shows: (r) => Boolean(V && V.r === r && V.lang === S.lang && V.theme === S.theme), can: (r) => Boolean(r && r.mode === 'company' && r.spinta && r.fetched_at) };
 })();

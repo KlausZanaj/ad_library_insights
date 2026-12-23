@@ -148,8 +148,9 @@ def registered_domain(text: str) -> str:
 _NOT_A_SITE = set("""
 facebook.com fb.com fb.me instagram.com messenger.com m.me wa.me whatsapp.com threads.net google.com goo.gl
 apple.com youtube.com youtu.be tiktok.com linkedin.com t.me bit.ly linktr.ee lnk.bio adform.net doubleclick.net
-adjust.com appsflyer.com onelink.me app.link branch.io amzn.to forms.gle
+adjust.com appsflyer.com onelink.me app.link branch.io amzn.to forms.gle x.com lnkd.in booking.com typeform.com calendly.com
 """.split())
+_MARKETS = {"amazon", "ebay", "etsy"}        # one site for each country, never the advertiser's own
 SITE_SHARE = 0.5              # a site is the company's own when at least half of the ads with a site lead there
 
 
@@ -161,12 +162,13 @@ def main_site(ads: list[dict]) -> str | None:
             site = registered_domain(ad.get("landing_domain") or "")
         except ValueError:
             continue
-        if site not in _NOT_A_SITE:
+        if site not in _NOT_A_SITE and site.split(".")[0] not in _MARKETS:
             seen[site] = seen.get(site, 0) + 1
     if not seen:
         return None
-    site = min(seen, key=lambda name: (-seen[name], name))
-    return site if seen[site] >= SITE_SHARE * sum(seen.values()) else None
+    site = max(seen, key=seen.get)
+    alone = list(seen.values()).count(seen[site]) == 1
+    return site if alone and seen[site] >= SITE_SHARE * sum(seen.values()) else None
 
 
 def country_id(country: str) -> int | None:

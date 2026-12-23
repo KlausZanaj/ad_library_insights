@@ -231,8 +231,12 @@ def _parse_day(raw) -> date | None:
 
 def analyze(concepts: list[dict], *, mode: str = "company", active_status: str = "all",
             loaded_share: float | None = None, window_days: int | None = DEFAULT_WINDOW_DAYS,
-            as_of: date | None = None) -> dict:
-    """Run cohort survival analysis across dated concepts when data quality gates pass."""
+            as_of: date | None = None, ended_kept: bool = True) -> dict:
+    """Run cohort survival analysis across dated concepts when data quality gates pass.
+
+    ``ended_kept`` is False for a country whose ended ads the library does not keep: only the
+    ads that last would be in the list, and every one would look long-lived.
+    """
     as_of = as_of or date.today()
     base = {
         "available": False,
@@ -249,6 +253,8 @@ def analyze(concepts: list[dict], *, mode: str = "company", active_status: str =
         return {**base, "reason": "active_only"}
     if active_status != "all":
         return {**base, "reason": "inactive_only"}
+    if not ended_kept:
+        return {**base, "reason": "country"}
     if loaded_share is None or loaded_share < COMPLETE_SHARE:
         return {**base, "reason": "partial_list"}
 
@@ -357,6 +363,7 @@ def format_summary(report: dict) -> list[str]:
         reasons = {
             "keyword_mode": "a keyword search loads a sample across advertisers, not one company list",
             "active_only": "only active ads were loaded, without ended ads",
+            "country": "the library keeps ended ads only for the European Union and the United Kingdom",
             "inactive_only": "only ended ads were loaded, without active ads",
             "partial_list": (
                 f"the list was read in part (loaded share {share_label})"

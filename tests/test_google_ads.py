@@ -447,3 +447,10 @@ def test_the_site_of_a_company_is_the_one_most_of_its_ads_lead_to():
     assert google_ads.main_site(ads("shop.northwind.example", "northwind.example", "fb.me", "track.adform.net")) == "northwind.example"
     assert google_ads.main_site(ads("fb.me", None, "wa.me", "bad address")) is None
     assert google_ads.main_site(ads("a.example", "b.example", "c.example")) is None      # no site prevails
+
+
+def test_no_site_is_taken_for_the_company_when_two_tie_or_it_is_a_marketplace():
+    lead = lambda *sites: google_ads.main_site([{"landing_domain": site} for site in sites])
+    assert lead("a.example", "b.example") is None
+    assert lead("amazon.it", "amazon.it") is None and lead("booking.com") is None
+    assert lead("shop.a.example", "a.example", "b.example") == "a.example"

@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import date, datetime, timezone
 
 from . import consumption, copy_analysis, details, media, rating, records, signals
-from .client import (EU_UK, AdLibraryClient, FetchResult, build_page_url, build_search_url,
+from .client import (EU_UK, KEEPS_ENDED, AdLibraryClient, FetchResult, build_page_url, build_search_url,
                      normalise_country)
 from .lab import anomalie, durata, pubblico, ritmo, spinta, struttura
 
@@ -54,6 +54,8 @@ def _counts(fetch: FetchResult, ads: list[dict], country: str, active_status: st
     else:
         number = source.total_count if source.total_count is not None else len(records.listed_ids(source.ads))
         floor = number > signals.LIBRARY_COUNTS_TO
+        if number < len(running):                  # the other list shows more of them on air: believe the ads seen
+            number, floor = len(running), True
     listed = fetch.total_count if not area else len(records.listed_ids(ads)) if share == 1 and uk_read else None
     return {"active_ads": number, "active_ads_at_least": floor, "listed_ads": listed, "loaded_share": share}
 
@@ -85,6 +87,7 @@ def assemble(fetch: FetchResult, query: str, country: str, advertiser: str = "",
         "source": fetch.source,
         "library_total": fetch.total_count,
         "outside_area": len(outside),          # read, but delivered neither in the EU nor in the UK
+        "area_known": uk_read,                 # False: whether those ads ran in the United Kingdom is not known
         "outside_active": len(outside & records.active_ids(fetch.ads)),
         "active_status": active_status,
         "ads_parsed": len(fetch.ads),
@@ -265,6 +268,7 @@ async def research_company(client: AdLibraryClient, country: str, page_id: str =
             active_status="all",
             loaded_share=_loaded_share(result),
             as_of=as_of,
+            ended_kept=country in KEEPS_ENDED,
         )
     if result.get("ads"):
         result["ritmo"] = ritmo.analyze(
@@ -273,9 +277,10 @@ async def research_company(client: AdLibraryClient, country: str, page_id: str =
             loaded_share=_loaded_share(result),
             as_of=as_of,
             durata_report=result.get("durata"),
-            active_status=active_status,
+            active_status=active_status if country in KEEPS_ENDED else "active",
         )
-        result["spinta"] = spinta.analyze(result["ads"], result["signals"], as_of or date.today(), active_status)
+        result["spinta"] = spinta.analyze(result["ads"], result["signals"], as_of or date.today(), active_status,
+                                          country in KEEPS_ENDED, lists["uk_read"])
     refresh_structure(result)
     return result
 
@@ -293,7 +298,7 @@ async def analyze_durata(client: AdLibraryClient, country: str, page_id: str,
               if "durata" in result and window_days == durata.DEFAULT_WINDOW_DAYS
               else durata.analyze(result.get("ads", []), mode="company", active_status="all",
                                   loaded_share=_loaded_share(result), window_days=window_days,
-                                  as_of=as_of))
+                                  as_of=as_of, ended_kept=result.get("country") in KEEPS_ENDED))
     ritmo_report = ritmo.analyze(
         result.get("ads", []),
         mode="company",
@@ -301,7 +306,7 @@ async def analyze_durata(client: AdLibraryClient, country: str, page_id: str,
         as_of=as_of,
         snapshots=snapshots,
         durata_report=cohort,
-        active_status="all",
+        active_status="all" if result.get("country") in KEEPS_ENDED else "active",
     )
     return {
         "ok": result.get("ok", False),

@@ -1,6 +1,6 @@
 """What was read, counted once; active and ended ads together; the ads of the EU and the UK only."""
 import asyncio
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -162,3 +162,46 @@ def test_progress_says_which_list_is_being_read():
     asyncio.run(service.research_company(client(lists, lists), "EU", page_id=PAGE, active_status="all", as_of=AS_OF,
                                          on_progress=told.append))
     assert told == [{"cards": 1, "listed": 3, "list": name} for name in ("active", "all", "uk")]
+
+
+# --- found by the independent check of the figures ----------------------------------------
+
+def test_an_idea_is_on_air_while_one_of_its_ads_is_even_when_the_most_shown_has_ended():
+    ended, on = edge(("1", "2026-03-01", "2026-05-01", True)), edge(("2", "2026-12-01", None, True))
+    found = company(client(([on], 1), ([ended, on], 2)))
+    assert len(found["ads"]) == 1 and found["ads"][0]["library_id"] == "1"
+    assert found["ads"][0]["status"] == "active" and found["ads"][0]["ended"] is None
+    assert history.active_only(found)["ads_parsed"] == 1
+
+
+def test_the_pace_is_compared_only_where_ended_ads_are_kept():
+    old = [edge((str(i), (date(2026, 11, 20) - timedelta(days=9 * i)).isoformat(), None, True), text=f"old {i}") for i in range(20)]
+    new = [edge((str(100 + i), "2026-12-15", None, True), text=f"new {i}") for i in range(30)]
+    lists = ((old + new, 50), (old + new, 50))
+    assert company(client(*lists), "IT")["spinta"]["state"] == "pushing"
+    for country in ("US", "ALL"):
+        found = company(client(*lists), country)
+        assert (found["spinta"]["state"], found["spinta"]["reason"], found["spinta"]["year"]) == ("on_air", "country", None)
+        assert found["durata"]["reason"] == "country"
+
+
+def test_without_the_list_of_the_united_kingdom_the_gap_is_declared():
+    here = [edge(("1", "2026-05-01", None, True))]
+    there = [edge(("2", "2026-12-20", None, False), text="Chair")]
+    found = company(client((here + there, 2), (here + there, 2), uk=None), "EU")
+    assert found["area_known"] is False and found["outside_area"] == 1
+    assert found["spinta"]["reason"] == "area" and found["spinta"]["at_least"] is True
+
+
+def test_ads_seen_on_air_are_never_reported_as_none():
+    found = company(client(([], 0), ([edge(("1", "2026-12-01", None, True), ("2", "2026-12-02", None, True))], 2)))
+    assert found["signals"]["active_ads"] == 2 and found["signals"]["active_ads_at_least"] is True
+    assert found["spinta"]["state"] == "on_air"
+
+
+def test_the_two_lists_never_contradict_each_other():
+    active = [edge(("9", "2026-12-01", None, True), ("10", "2026-12-02", None, True))]
+    both = [edge(("9", "2026-12-01", "2026-12-23", True))]
+    found = company(client((active, 2), (both, 1)))
+    assert found["ads"][0]["status"] == "active" and records.active_ids(found["ads"]) == {"9", "10"}
+    assert [run[0] for run in found["ads"][0]["runs"] if run[3]] == ["9", "10"]

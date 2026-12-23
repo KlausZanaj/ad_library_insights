@@ -565,7 +565,7 @@ window.addEventListener('resize', () => { if (onStage()) renderWall(); });
 /* web only */
 /* The new ads take the largest places on the wall, then travel to the top of their report. */
 async function land(seq) {
-  if (Now.can(S.result)) return render();              // its dots make the passage
+  if (Now.can(S.result)) { Now.gather(); return render(); }     // its dots make the passage
   const tiles = [...$('#wall').children].slice(0, 3).map((el) => el.firstElementChild), top = ((S.result && S.result.ads) || []).filter((ad) => ad.thumbnail && ad.thumbnail.startsWith('/')).slice(0, 3);
   if (CALM.matches || !document.startViewTransition || document.hidden || document.body.dataset.scene !== 'wall' || S.resultMode === 'compare' || !top.length || tiles.length < 3) return render();
   const pictures = await Promise.race([Promise.all(top.map((ad) => { const img = new Image(); img.src = ad.thumbnail; return img.decode().then(() => img, () => null); })), sleep(900).then(() => [])]);
@@ -1470,6 +1470,7 @@ function renderKmSvg(d) {
   </svg>`;
 }
 function durataUnavailableText(d) {
+  if (d.reason === 'country') return t('dur.unavail.country');
   if (d.reason === 'partial_list' && d.loaded_share == null) return t('dur.unavail.unverified');
   const share = d.loaded_share != null ? pct(d.loaded_share) : '—';
   if (d.reason === 'partial_list') return t('dur.unavail.partial_list', { share });

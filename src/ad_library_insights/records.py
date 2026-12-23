@@ -249,15 +249,25 @@ def join_lists(active: list[dict], everything: list[dict]) -> list[dict]:
     """The list of the active ads and the list of active and ended ones, as one, no ad twice.
 
     The order is the one of the longer list. An ad that list did not get to is less shown
-    than those it did, so it comes after them.
+    than those it did, so it comes after them. What is on air is what the list of the active
+    ads says: a card of identical ads can come with some of them missing, or read as ended.
     """
     running = {i: ad for ad in active if ad.get("status") == "active" for i in listed_ids([ad])}
+    on_air = {str(run[0]): run for ad in active for run in ad.get("runs") or [] if run[3]}
+    known = listed_ids(everything)
     joined, seen = [], set()
     for ad in everything:
         ids = listed_ids([ad])
-        same = next((running[i] for i in sorted(ids) if i in running), None)
-        if same and ad.get("status") != "active":      # a card of identical ads, some over and some on air
-            ad = {**ad, "status": "active", "ended": None}
+        same = [running[i] for i in sorted(ids) if i in running]
+        if same:
+            missing = sorted({i for card in same for i in listed_ids([card])} - known - seen)
+            ids |= set(missing)
+            ad = {**ad, "status": "active", "ended": None,
+                  "collation_ids": [*(ad.get("collation_ids") or []), *missing]}
+            if ad.get("runs"):
+                ad["runs"] = [on_air.get(str(run[0]), run) for run in ad["runs"]] + [on_air[i] for i in missing if i in on_air]
+            if ad.get("area_ids") is not None:
+                ad["area_ids"] = sorted({*ad["area_ids"], *(i for card in same for i in card.get("area_ids") or [] if i in ids)})
         seen |= ids
         joined.append(ad)
     last = max((ad.get("impression_rank") or 0 for ad in joined), default=0)

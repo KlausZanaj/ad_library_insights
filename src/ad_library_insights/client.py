@@ -28,6 +28,8 @@ SORT_BY_IMPRESSIONS = {"sort_data[mode]": "total_impressions", "sort_data[direct
 
 EU_UK = "EU"          # the European Union and the United Kingdom together: where Meta publishes reach
 AREA_NAMES = {EU_UK: "EU and UK"}
+# the countries whose ended ads the library keeps, for a year: elsewhere they leave the list when they end
+KEEPS_ENDED = frozenset("EU AT BE BG HR CY CZ DE DK EE ES FI FR GB GR HU IE IT LT LU LV MT NL PL PT RO SE SI SK".split())
 
 
 def library_country(country: str) -> str:

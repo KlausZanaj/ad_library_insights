@@ -1,21 +1,24 @@
-"""Is the company pushing now? Launches of the last four weeks against its own usual pace.
+"""Is the company pushing now? Launches of the last four weeks against its other weeks of the year.
 
-Counted in ads, each on the day it started. The comparison is made only when it can hold: the
-list was read to its end, there are at least twelve weeks before the last four to call usual,
-and the difference is larger than the one chance alone gives with so few ads. Otherwise the
-answer is what is certain, how many ads are on air and when the last one started or ended.
+Counted in ads, each on the day it started. Ads are launched in batches, so a formula that takes
+them one by one would call a push what is only a busy month: the last four weeks are set beside
+every other four weeks of the year, one by one. ``pushing`` and ``slowing`` are said only when
+the last four are above, or below, all of them and well away from the middle one. The comparison
+is made only when it can hold: ended ads are kept by the library (it does so for the European
+Union and the United Kingdom), the list was read to its end, there is half a year to look at.
+Otherwise the answer is what is certain, how many ads are on air and when the last one started.
 """
 from __future__ import annotations
 
-import math
 from datetime import date, timedelta
+from statistics import median
 
 COMPLETE_SHARE = 0.9
 RECENT_DAYS = 28
-USUAL_DAYS = 308              # with the recent ones 48 weeks: the library keeps ended ads for a year
-MIN_USUAL_DAYS = 84
+MAX_WINDOWS = 11              # with the last four weeks 48 weeks: the library keeps ended ads for a year
+MIN_WINDOWS = 6
 RATIO = 1.5                   # below this a difference is not worth a word
-CHANCE = 0.01                 # how often a steady pace would show such a difference by chance
+MIN_ADS = 5                   # fewer launches than this, now and usually, are told one by one
 PEAK_DAYS = 42
 MIN_PEAK_ADS = 10
 PEAK_SHARE = 0.4
@@ -36,17 +39,6 @@ def runs_of(ads: list[dict]) -> list[list]:
     return list({str(run[0]): run for run in rows}.values())
 
 
-def _at_least(seen: int, expected: float) -> float:
-    """Chance of ``seen`` launches or more when ``expected`` are usual (Poisson)."""
-    if expected <= 0:
-        return 1.0 if not seen else 0.0
-    return max(0.0, 1.0 - sum(math.exp(k * math.log(expected) - expected - math.lgamma(k + 1)) for k in range(seen)))
-
-
-def _at_most(seen: int, expected: float) -> float:
-    return 1.0 - _at_least(seen + 1, expected)
-
-
 def _peak(starts: list[date]) -> dict | None:
     """The six weeks in which most of the ads started, when they hold a large part of them."""
     if len(starts) < MIN_PEAK_ADS:
@@ -59,35 +51,50 @@ def _peak(starts: list[date]) -> dict | None:
     return {"from": min(inside).isoformat(), "to": max(inside).isoformat(), "ads": len(inside), "of": len(starts)}
 
 
-def analyze(ads: list[dict], found: dict, as_of: date, active_status: str = "all") -> dict:
-    """``state``: pushing, slowing, steady, on_air (no comparison), stopped, none or unknown."""
+def analyze(ads: list[dict], found: dict, as_of: date, active_status: str = "all",
+            ended_kept: bool = True, area_known: bool = True) -> dict:
+    """What can be said about the pace, in ``state``.
+
+    ``pushing``, ``slowing`` and ``steady`` compare; ``above`` and ``below`` are away from the usual
+    pace but no more than it already happened in the year; ``on_air`` has no comparison, for the
+    ``reason`` given; then ``stopped``, ``none`` and ``unknown``.
+
+    ``ended_kept``: the library keeps the ended ads of this country. ``area_known``: every ad is
+    known to be, or not to be, of the area asked for.
+    """
     runs = runs_of(ads)
     starts = [d for d in (_day(run[1]) for run in runs) if d and d <= as_of]
     ends = [d for d in (_day(run[2]) for run in runs) if d and d <= as_of]
     active, floor = found.get("active_ads") or 0, bool(found.get("active_ads_at_least"))
     share = found.get("loaded_share")
-    complete = active_status == "all" and share is not None and share >= COMPLETE_SHARE
+    reason = ("country" if not ended_kept else "active_only" if active_status != "all" else "area" if not area_known
+              else "partial" if share is None or share < COMPLETE_SHARE else None)
+    complete = reason is None
     year = [d for d in starts if (as_of - d).days < 365]
-    answer = {"state": "unknown", "active": active, "at_least": floor, "complete": complete, "loaded_share": share,
-              "as_of": as_of.isoformat(), "last_start": max(starts).isoformat() if starts else None,
-              "last_end": max(ends).isoformat() if ends else None, "year": len(year), "recent": None, "usual": None,
+    answer = {"state": "unknown", "active": active, "at_least": floor, "complete": complete, "reason": reason,
+              "loaded_share": share, "as_of": as_of.isoformat(),
+              "last_start": max(starts).isoformat() if starts else None, "last_end": max(ends).isoformat() if ends else None,
+              "year": len(year) if complete else None, "recent": None, "usual": None, "windows": None,
               "peak": _peak(year) if complete else None}
     if not active:
         if floor:
             return answer
-        return {**answer, "state": "stopped" if starts else "none"}
+        return {**answer, "state": "stopped" if runs else "none"}
     answer["state"] = "on_air"
     if not complete or not starts:
         return answer
-    recent = sum((as_of - d).days < RECENT_DAYS for d in starts)
-    span = min((as_of - min(starts)).days + 1 - RECENT_DAYS, USUAL_DAYS)
-    if span < MIN_USUAL_DAYS:
-        return {**answer, "recent": recent}
-    before = sum(RECENT_DAYS <= (as_of - d).days < RECENT_DAYS + span for d in starts)
-    usual = before * RECENT_DAYS / span
-    answer.update(recent=recent, usual=round(usual, 1))
-    if recent >= RATIO * usual and _at_least(recent, usual) <= CHANCE:
-        return {**answer, "state": "pushing"}
-    if recent * RATIO <= usual and _at_most(recent, usual) <= CHANCE:
-        return {**answer, "state": "slowing"}
+    ages = [(as_of - d).days for d in starts]
+    recent = sum(age < RECENT_DAYS for age in ages)
+    count = min((max(ages) + 1) // RECENT_DAYS - 1, MAX_WINDOWS)
+    if count < MIN_WINDOWS:
+        return {**answer, "recent": recent, "reason": "young"}
+    past = [sum(RECENT_DAYS * k <= age < RECENT_DAYS * (k + 1) for age in ages) for k in range(1, count + 1)]
+    usual = median(past)
+    answer.update(recent=recent, usual=usual, windows=count)
+    if max(recent, usual) < MIN_ADS:
+        return {**answer, "reason": "few"}
+    if recent >= RATIO * usual:
+        return {**answer, "state": "pushing" if recent > max(past) else "above"}
+    if recent * RATIO <= usual:
+        return {**answer, "state": "slowing" if recent < min(past) else "below"}
     return {**answer, "state": "steady"}

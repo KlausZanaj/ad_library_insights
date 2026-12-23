@@ -201,7 +201,9 @@ def group_concepts(ads: list[dict], as_of: date | None = None) -> list[dict]:
             lead,
             started=first_started or lead.get("started"),
             ended=ended,
-            status="inactive" if not running else lead.get("status"),
+            # on air while one of its ads is, even when the most shown one has ended
+            status="inactive" if not running else "active" if any(m.get("status") == "active" for m in running)
+                   else running[0].get("status"),
             ad_started=lead.get("started"),
             days_running=days,
             ad_days=scoring.days_running(lead, as_of),
