@@ -1607,6 +1607,7 @@ a.now-pick:hover strong { text-decoration: underline; text-underline-offset: 3px
 .q-more .sort-spacer, .q-more .lifecycle-table :is(th, td):nth-child(n+4) { display: none; } .q-more .tbl-search { flex: 1 1 200px; width: auto; min-width: 180px; }
 .q-more .table-legend { padding: 0; border: 0; background: none; } .q-more .table-legend summary { padding: 6px 0; color: var(--text); }
 .q-more .metric { padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; } .q-more .metric-head { justify-content: flex-start; } .q-more .metric b { font-size: 2.3rem; font-weight: 560; }
+.q-more .ritmo-chart svg text { paint-order: stroke; stroke: var(--page); stroke-width: 4px; }
 .q-more .lifecycle-table tr.is-median td { background: none; } .q-more .surv-bar-wrap, .q-more .surv-track { width: 100%; max-width: none; } .q-more .surv-track { flex: 1; } .q-more .lifecycle-table :is(th, td):first-child { width: 11em; padding-left: 0; } .q-more .lifecycle-table :is(th, td):nth-child(3) { width: 9em; padding-right: 0; text-align: right; }
 .q-more .table-scroll:not(.all) tbody tr:nth-child(n+11), .q-more .ads-grid:not(.all) > :nth-child(n+11) { display: none; } .q-rows { margin-top: 14px; }
 .q-do .lv-switch span { display: none; } .q:focus, .now:focus { outline: none; }
@@ -1667,6 +1668,7 @@ a.now-pick:hover strong { text-decoration: underline; text-underline-offset: 3px
   .q-lines canvas { height: 280px; }
   .q-map { height: 520px; }
   .q-said { white-space: normal; }
+  .q-more table.ads td:nth-child(2) { order: -2; } .q-more [data-by=perday] table.ads td:nth-child(8) { order: -1; } .q-more table.ads td:nth-child(7) .rel { flex-basis: 100%; } .q-more table.ads td:nth-child(7) .rel::before { content: none; }
   .q-more .switch { flex-wrap: wrap; } .q-more :is(.durata-chart, .ritmo-chart) svg { overflow: visible; } .q-more :is(.durata-chart, .ritmo-chart) svg text { font-size: 19px; }
   .q-bars a { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; } .q-bars i { grid-row: 2; grid-column: 1 / -1; }
 }

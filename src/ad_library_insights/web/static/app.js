@@ -1631,9 +1631,9 @@ function renderRitmoSvg(m) {
     const x = +(cx - barW / 2).toFixed(1);
     const countVal = Number(w.concepts || 0);
     const rawH = Math.round((countVal / maxY) * plotH);
-    const bh = Math.max(4, rawH);
+    const bh = countVal ? Math.max(4, rawH) : 1;
     const y = +(padT + plotH - bh).toFixed(1);
-    const fill = w.is_sta ? (m.trigger_ai ? 'var(--warn)' : 'var(--accent)') : 'var(--line)';
+    const fill = w.is_sta ? (st.trigger_ai ? 'var(--warn)' : 'var(--accent)') : 'var(--line)';
     const lbl = w.week_start ? new Date(`${w.week_start}T12:00`).toLocaleDateString(S.lang, { day: 'numeric', month: 'short' }) : '';
     const isSel = idx === selIdx;
     const strokeAttr = isSel ? ' stroke="var(--text)" stroke-width="2"' : '';
@@ -1663,7 +1663,7 @@ function ritWeekInspectorHtml(m, st) {
     ? S.seismoWeek : weeks.length - 1;
   const w = weeks[idx];
   const baseMean = Number(st.lta_mean || 0);
-  const ratioVal = baseMean > 0 ? Math.round((Number(w.concepts || 0) / baseMean) * 100) / 100 : 0;
+  const ratioVal = w.is_sta && st.ratio != null ? Number(st.ratio) : baseMean > 0 ? Math.round((Number(w.concepts || 0) / baseMean) * 100) / 100 : 0;
   const dateLbl = w.week_start ? day(w.week_start) : `W${idx + 1}`;
   let desc = '';
   if (Number(w.concepts || 0) === 0) desc = t('rit.week.desc.zero');
@@ -1699,7 +1699,7 @@ function ritmoSection(r, inNews = false) {
     ? `<div class="ritmo-controls"><button class="btn small quiet" data-action="ritmo-refresh" ${busy ? 'disabled' : ''}>${esc(t('rit.refresh'))}</button></div>`
     : '';
 
-  const ritNoteTxt = (m.snapshots || 0) === 1 ? t('rit.note.one') : t('rit.note', { snapshots: num(m.snapshots || 0) });
+  const ritNoteTxt = (m.snapshots || 0) < 2 ? t('rit.note.one') : t('rit.note', { snapshots: num(m.snapshots || 0) });
   let body = '';
   if (!m.available) {
     body = `<p class="notice" style="margin-top:14px">${esc(ritmoUnavailableText(m))}</p>
@@ -1930,7 +1930,7 @@ function anomalieSection(r) {
         rpd: rpdTxt,
       });
       return `<button type="button" class="anom-card" data-action="open-ad" data-value="${esc(item.library_id)}">
-        <span class="anom-tag">${esc(kindLbl)} · id ${esc(item.library_id)}</span>
+        <span class="anom-tag">${esc(kindLbl)}</span>
         <strong class="anom-open">${esc(item.opening || t('t.notext'))}</strong>
         <small class="anom-detail">${esc(anomDetailText(item, a.baselines))}</small>
         <span class="anom-meta">${esc(metaTxt)}</span>
@@ -1997,7 +1997,7 @@ function tableSection(r) {
     </div>
     ${tierPanelHtml()}
     <div class="sortbar">
-      <span>${esc(t('sort.by'))}</span><div class="switch" role="group">${toggle('sort', ['score', 'perday', 'days'], S.sort, (v) => t(`sort.${v}`))}</div>
+      <span>${esc(t('sort.by'))}</span><div class="switch" role="group">${toggle('sort', ['score', 'perday', 'days'].filter((v) => v !== 'perday' || r.ads.some((ad) => ad.reach_per_day != null)), S.sort, (v) => t(`sort.${v}`))}</div>
       <div class="switch" role="group">${toggle('tfilter', ['all', 'scaling', 'video', 'high'], S.filter, (v) => t(`filter.${v}`))}</div>
       <div class="switch" role="group">${toggle('ads-view', ['table', 'cards'], S.adsView, (v) => t(`ads.view.${v}`))}</div>
       <span class="sort-spacer"></span>

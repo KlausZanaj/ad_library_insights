@@ -317,7 +317,10 @@ const Questions = (() => {
     const link = event.target.closest('.q-index a'), button = event.target.closest('[data-q-more]'), rows = event.target.closest('.q-rows');
     if (rows) { S.rowsOf = shown; const table = rows.previousElementSibling; table.classList.add('all'); rows.remove(); const next = $('tbody tr:nth-child(11), :scope > :nth-child(11)', table); if (next) { next.setAttribute('tabindex', '-1'); next.focus({ preventScroll: true }); } }
     if (link) { event.preventDefault(); jump([...link.parentElement.children].indexOf(link)); }
-    if (button) { const tab = button.dataset.qMore; const open = S.more !== tab; setTab(open ? tab : 'overview'); const now = $(`[data-q-more=${tab}]`), top = now.getBoundingClientRect().top;
+    if (button) { const tab = button.dataset.qMore; const open = S.more !== tab, place = () => $(`[data-more=${tab}]`).getBoundingClientRect().top, before = place(); setTab(open ? tab : 'overview');
+      const now = $(`[data-q-more=${tab}]`), hold = () => { const moved = place() - before; if (open && Math.abs(moved) > 1) scrollBy({ top: moved, behavior: 'instant' }); };
+      hold(); requestAnimationFrame(hold);                               // what was open above has closed: the button stays under the finger
+      const top = now.getBoundingClientRect().top;
       if (!open && (top < 70 || top > innerHeight - 60)) now.scrollIntoView({ block: 'center' }); }
   });
   new MutationObserver(() => { if ($('#q-days.in')) drawLines(false); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

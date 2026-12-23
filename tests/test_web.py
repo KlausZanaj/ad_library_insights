@@ -1938,7 +1938,7 @@ def test_page_v05_i18n_singulars_currency_and_popover_scroll(site, page_of):
     page.set_viewport_size({"width": 1440, "height": 900})
 
     _part(page, "seismo")
-    assert "1 snapshot salvato" in page.inner_text(".ritmo-note")
+    assert "questa sola ricerca" in page.inner_text(".ritmo-note")
 
     # 3. Search input widened so English/Italian placeholder is not truncated
     _part(page, "ads")
@@ -3137,3 +3137,47 @@ def test_questions_each_row_shows_the_value_it_is_sorted_by(site, page_of):
     assert row.locator("td").nth(3).is_visible() and row.locator("td").nth(2).is_visible()                        # rating and verdict
     page.set_viewport_size({"width": 390, "height": 844})
     assert row.locator("td").nth(3).is_visible() and not row.locator("td").nth(2).is_visible()
+
+
+@pytest.mark.parametrize("width", [390, 768, 1366])
+def test_questions_opening_details_one_after_the_other_keeps_the_place(site, page_of, width):
+    res = _asked(site)
+    lead = res["ads"][0]["library_id"]
+    res["ads"] += [{**res["ads"][2], "library_id": f"x{i}", "runs": []} for i in range(30)]
+    res["struttura"], res["anomalie"], res["ritmo"], res["durata"] = _sample_struttura(lead), _sample_anomalie(lead), SAMPLE_RITMO, SAMPLE_DURATA
+    page = page_of("it")
+    page.set_viewport_size({"width": width, "height": 768})
+    page.evaluate("(r) => { S.mode = r.mode; S.result = r; S.resultMode = r.mode; render(); }", res)
+    page.add_style_tag(content="* { overflow-anchor: none !important; }")                         # not every browser makes up for it by itself
+    page.wait_for_timeout(600)                                                                    # the drawing takes the new width
+    for tab in ("seismo", "ads", "durata", "structure"):
+        page.evaluate("(tab) => { const e = document.querySelector(`[data-q-more=${tab}]`); scrollTo(0, e.getBoundingClientRect().top + scrollY - 350); }", tab)
+        page.wait_for_timeout(250)
+        before = page.locator(f"[data-q-more={tab}]").bounding_box()["y"]
+        page.evaluate("(tab) => document.querySelector(`[data-q-more=${tab}]`).click()", tab)
+        page.wait_for_timeout(250)
+        after = page.locator(f"[data-q-more={tab}]").bounding_box()["y"]
+        assert 100 < before < 700 and abs(after - before) < 3, (tab, before, after)
+
+
+def test_page_cannot_be_sorted_by_a_reach_nobody_read(site, page_of):
+    res = _asked(site)
+    page = page_of("it", res)
+    page.click("[data-q-more=ads]")
+    assert _count(page, ".sortbar [data-value=perday]") == 1
+    for ad in res["ads"]:
+        ad["reach"], ad["reach_total"], ad["reach_per_day"] = None, None, None
+    page = page_of("it", res)
+    page.click("[data-q-more=ads]")
+    assert _count(page, ".sortbar [data-value=perday]") == 0 and _count(page, ".sortbar [data-value=days]") == 1
+
+
+def test_page_a_week_without_launches_is_never_drawn_as_a_peak(site, page_of):
+    ritmo = json.loads(json.dumps(SAMPLE_RITMO))
+    ritmo["trigger_ai"], ritmo["sta_lta"]["trigger_ai"], ritmo["sta_lta"]["sta_count"] = True, False, 0         # the formats changed, not the pace
+    last = next(week for week in ritmo["sta_lta"]["weeks"] if week["is_sta"])
+    last["concepts"] = 0
+    page = page_of("it", _result(site, ritmo=ritmo))
+    _part(page, "seismo")
+    assert _count(page, '.ritmo-chart svg rect[fill="var(--warn)"]') == 0
+    assert page.evaluate("Math.min(...[...document.querySelectorAll('.ritmo-chart svg rect')].map((r) => +r.getAttribute('height')))") == 1
