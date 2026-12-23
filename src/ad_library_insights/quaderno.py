@@ -98,14 +98,28 @@ def refresh(tests: list[dict], card: dict | None) -> list[dict]:
 
 
 def restart(card: dict, directory: Path | None = None) -> int:
-    """The user changed the offer, the price or the page: earlier tests of that product stop counting."""
+    """The user changed the offer, the price or the page: the tests of that product read so far stop counting.
+
+    A test still waiting for its results is the new one: it is not set aside.
+    """
     tests, subject = load(directory), _subject(card)
-    mine = [test for test in tests if subject[1] and _subject(test) == subject]
+    mine = [test for test in tests if subject[1] and _subject(test) == subject and test.get("results")]
     for test in mine:
         test["era"] = (test.get("era") or 0) + 1
     if mine:
         _store(tests, directory)
     return len(mine)
+
+
+def count_again(test_id: str, directory: Path | None = None) -> bool:
+    """Undo ``restart`` for one test, and read again the tests it weighs on."""
+    tests = load(directory)
+    test = next((test for test in tests if test["id"] == test_id and test.get("era")), None)
+    if test:
+        test["era"] = 0
+        _again(tests, _subject(test))
+        _store(tests, directory)
+    return bool(test)
 
 
 def drop(test_id: str, directory: Path | None = None) -> bool:

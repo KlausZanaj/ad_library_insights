@@ -1250,7 +1250,7 @@
     "tp.risk.x": "{ads} di pubblicità e {make} per fare gli annunci.",
     "tp.risk.only": "È la spesa pubblicitaria della prova.",
     "tp.after": "Dopo la prova",
-    "tp.after.x": "Li metti sul migliore se conviene: di solito servono almeno {needs}. Succede circa {n} volte su 100. Anche questi si possono perdere.",
+    "tp.after.x": "Li metti sul migliore se conviene: di solito servono almeno {needs}, di più se gli altri rendono poco. Succede circa {n} volte su 100. Anche questi si possono perdere.",
     "tp.loss": "Su 100 prove come questa, circa {n} chiudono in perdita, contando anche i {follow} successivi.",
     "tp.loss.low": "Se i tuoi annunci rendono il 30% in meno, quelle in perdita diventano {n}. Sono stime.",
     "tp.how": "Come sono calcolati questi numeri",
@@ -1393,7 +1393,7 @@
     "df.why.nobody": "Nessuno {what}.",
     "proj.err.negative": "Non può essere minore di zero.",
     "tp.after.0": "Hai scelto di non spendere altro dopo la prova: il risultato serve solo a scegliere l'annuncio.",
-    "tp.after.x.one": "Li metti sul migliore se conviene: di solito servono almeno {needs}. Succede circa 1 volta su 100. Anche questi si possono perdere.",
+    "tp.after.x.one": "Li metti sul migliore se conviene: di solito servono almeno {needs}, di più se gli altri rendono poco. Succede circa 1 volta su 100. Anche questi si possono perdere.",
     "tp.stop.x.one": "Se ha speso questa cifra e {none}. Un annuncio in pareggio viene spento per errore 1 volta su 100.",
     "tp.loss.one": "Su 100 prove come questa, circa 1 chiude in perdita, contando anche i {follow} successivi.",
     "tp.loss.0": "Su 100 prove come questa, circa {n} chiudono in perdita.",
@@ -1440,8 +1440,11 @@
     "tp.next.wait.some": "Spegni gli annunci segnati. Per gli altri è presto: lascia che spendano {each} ciascuno.",
     "tp.no.own": "Per ora un'altra prova non conviene",
     "tp.restart": "Ho cambiato offerta, prezzo o pagina: riparti da zero",
-    "tp.era": "Non conta più nella prossima prova: poi hai cambiato offerta, prezzo o pagina.",
-    "tp.next.lost": "Con i costi scritti sopra ogni vendita è in perdita: non mettere altri soldi su questi annunci."
+    "tp.era": "Questa prova non conta più: poi hai cambiato offerta, prezzo o pagina.",
+    "tp.next.lost": "Con i costi scritti sopra ogni vendita è in perdita: non mettere altri soldi su questi annunci.",
+    "tp.below": "Finora costa meno del massimo, ma gli altri tuoi annunci hanno reso poco: può essere stata fortuna.",
+    "tp.count": "Falla contare di nuovo",
+    "tp.restarted": "Le prove già lette non contano più. Se hai sbagliato, falle contare di nuovo qui sotto."
   },
   "en": {
     "mode.keyword": "Search by keyword",
@@ -2694,7 +2697,7 @@
     "tp.risk.x": "{ads} of advertising and {make} to make the ads.",
     "tp.risk.only": "It is the ad spend of the test.",
     "tp.after": "After the test",
-    "tp.after.x": "You put it on the best ad if it pays: that usually takes at least {needs}. It happens about {n} times in 100. This money can be lost too.",
+    "tp.after.x": "You put it on the best ad if it pays: that usually takes at least {needs}, more if the others yield little. It happens about {n} times in 100. This money can be lost too.",
     "tp.loss": "Out of 100 tests like this one, about {n} close at a loss, counting the {follow} that follows.",
     "tp.loss.low": "If your ads yield 30% less, those at a loss become {n}. These are estimates.",
     "tp.how": "How these figures are worked out",
@@ -2837,7 +2840,7 @@
     "df.why.nobody": "Nobody {what}.",
     "proj.err.negative": "Cannot be below zero.",
     "tp.after.0": "You chose to spend nothing more after the test: the result only serves to pick the ad.",
-    "tp.after.x.one": "You put it on the best ad if it pays: that usually takes at least {needs}. It happens about once in 100. This money can be lost too.",
+    "tp.after.x.one": "You put it on the best ad if it pays: that usually takes at least {needs}, more if the others yield little. It happens about once in 100. This money can be lost too.",
     "tp.stop.x.one": "If it has spent this much and {none}. An ad at break-even is wrongly turned off once in 100.",
     "tp.loss.one": "Out of 100 tests like this one, about 1 closes at a loss, counting the {follow} that follows.",
     "tp.loss.0": "Out of 100 tests like this one, about {n} close at a loss.",
@@ -2884,7 +2887,10 @@
     "tp.next.wait.some": "Turn off the ads marked below. For the others it is too early: let them spend {each} each.",
     "tp.no.own": "For now another test does not pay",
     "tp.restart": "I changed the offer, the price or the page: start afresh",
-    "tp.era": "It no longer counts in the next test: you changed the offer, the price or the page afterwards.",
-    "tp.next.lost": "With the costs written above every sale loses money: put no more money on these ads."
+    "tp.era": "This test no longer counts: you then changed the offer, the price or the page.",
+    "tp.next.lost": "With the costs written above every sale loses money: put no more money on these ads.",
+    "tp.below": "So far it costs less than the maximum, but your other ads yielded little: it may have been luck.",
+    "tp.count": "Count it again",
+    "tp.restarted": "The tests already read no longer count. If that was a mistake, count them again below."
   }
 }

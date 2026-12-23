@@ -108,8 +108,10 @@ def finish(test_id: str, rows: list[dict] | None = None, csv: str = "", home: Pa
     return {"ok": True, **found, "learned": quaderno.learned(home, _today(card, home))}
 
 
-def restart(card: dict, home: Path | None = None) -> dict:
-    """Set the earlier tests of a product aside, after a change of offer, price or page."""
+def restart(card: dict, home: Path | None = None, test_id: str = "") -> dict:
+    """Set the tests of a product aside, after a change of offer, price or page; with an id, count that one again."""
+    if test_id:
+        return {"ok": quaderno.count_again(test_id, home)}
     return {"ok": True, "set_aside": quaderno.restart(card, home)}
 
 

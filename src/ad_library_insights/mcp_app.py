@@ -61,14 +61,14 @@ def _compact_js(raw: str) -> str:
     lines = (_JS_ENDINGS.sub(r"\1", line).strip() for line in raw.splitlines() if line.strip())
     code = _tighten(_JS_COMMENTS.sub("", "\n".join(lines)))
     code = code.replace('<button type="button"', "<button")        # the type matters only inside a form, and no form has buttons
-    short = _PLAIN_TEXT.sub(r"E(\1)", code)               # the commonest call of the page, 400 times over
+    short = _PLAIN_TEXT.sub(r"E(\1)", code)               # the commonest call of the page, some 600 times over
     if short == code:
         return code
     strict, helper = "'use strict';", "const E=(k)=>esc(t(k));"
     return strict + helper + short[len(strict):] if short.startswith(strict) else helper + short
 
 
-_PLAIN_TEXT = re.compile(r"\besc\(t\(('[^'\\]*')\)\)")
+_PLAIN_TEXT = re.compile(r"\besc\(t\(('[^'\\]*'|`[^`\\]*`|[^()`,\\]+)\)\)")
 _WORD = re.compile(r"[\w$]")
 _REGEX_AFTER = re.compile(r"(?:^|[(,=:\[!&|?{};+\n>]|\breturn)\s*$")
 

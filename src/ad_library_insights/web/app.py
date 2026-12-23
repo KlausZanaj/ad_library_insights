@@ -312,7 +312,7 @@ class Workspace:
             body.get("card") or {}, body.get("ads") or [], str(body.get("name") or ""), self.home))
 
     async def restart_tests(self, request: Request) -> Response:
-        return await self._test(request, lambda body: prossima.restart(body.get("card") or {}, self.home))
+        return await self._test(request, lambda body: prossima.restart(body.get("card") or {}, self.home, str(body.get("id") or "")))
 
     async def test_results(self, request: Request) -> Response:
         return await self._test(request, lambda body: prossima.finish(

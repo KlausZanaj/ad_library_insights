@@ -391,6 +391,16 @@ def test_the_sheet_and_the_verdicts_start_from_the_same_figures(tmp_path):
     again = prossima.preview(lamp, tmp_path / "0")
     assert again["learned"]["own_data"] is False and again["plan"]["worth"] and again["tests"][0]["era"] == 1
     assert prossima.restart({**lamp, "product": "Other"}, tmp_path / "0")["set_aside"] == 0
+    # set aside by mistake: it counts again, and the later tests are read again with it
+    first, new = again["tests"][0]["id"], prossima.start(lamp, home=tmp_path / "0")["test"]
+    assert prossima.restart(lamp, tmp_path / "0")["set_aside"] == 1                              # the test in progress is the new one
+    rows = [{"name": f"A{i}", "spend": 86.62, "results": 4 if i == 0 else 0} for i in range(new["ads"])]
+    alone = prossima.finish(new["id"], rows, home=tmp_path / "0")
+    assert alone["learned"]["past"] == 0.32 and alone["test"]["known"] is None and not alone["test"].get("era")
+    assert alone["ads"][0]["verdict"] == "stop" and alone["ads"][0]["cost"] < 34.65 < alone["ads"][0]["expected"]
+    assert prossima.restart({}, tmp_path / "0", first)["ok"] and not prossima.restart({}, tmp_path / "0", first)["ok"]
+    both = prossima.preview(lamp, tmp_path / "0")
+    assert both["learned"]["ads"] == 10 and both["tests"][0]["known"] == 0.32
     for price in (89.9, 100, 110, 120, 150, 200):                                                # a higher price forgets nothing
         assert prossima.preview({**lamp, "price": price}, tmp_path / "3")["learned"]["mean"] < 0.5
 
