@@ -1651,6 +1651,7 @@ a.now-pick:hover strong { text-decoration: underline; text-underline-offset: 3px
 @media (min-width: 721px) and (max-width: 940px) { .with-now .brand-by { display: none; } .with-now .modes button { padding: 6px; font-size: .8rem; } .with-now .top-tut { padding-left: 10px; padding-right: 10px; } }
 @media (min-width: 768px) and (max-width: 843px) { .with-now .brand-text { display: none; } }
 @media (max-width: 1100px) {
+  .q-more table.ads td:nth-child(2) { order: -2; } .q-more [data-by=perday] table.ads td:nth-child(8) { order: -1; } 
   .q-more table.ads .adtext div, .q-more table.ads .adtext small { max-width: none; }
   .q-more .table-scroll { overflow: visible; } .q-more table.ads, .q-more table.ads tbody { display: block; min-width: 0; width: 100%; } .q-more table.ads thead { display: none; }
   .q-more table.ads tbody tr { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 12px 0 12px 56px; border-bottom: 1px solid var(--line-soft); }
@@ -1668,7 +1669,7 @@ a.now-pick:hover strong { text-decoration: underline; text-underline-offset: 3px
   .q-lines canvas { height: 280px; }
   .q-map { height: 520px; }
   .q-said { white-space: normal; }
-  .q-more table.ads td:nth-child(2) { order: -2; } .q-more [data-by=perday] table.ads td:nth-child(8) { order: -1; } .q-more table.ads td:nth-child(7) .rel { flex-basis: 100%; } .q-more table.ads td:nth-child(7) .rel::before { content: none; }
+  .q-more table.ads td:nth-child(7) .rel { flex-basis: 100%; } .q-more table.ads td:nth-child(7) .rel::before { content: none; }
   .q-more .switch { flex-wrap: wrap; } .q-more :is(.durata-chart, .ritmo-chart) svg { overflow: visible; } .q-more :is(.durata-chart, .ritmo-chart) svg text { font-size: 19px; }
   .q-bars a { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; } .q-bars i { grid-row: 2; grid-column: 1 / -1; }
 }

@@ -3174,10 +3174,31 @@ def test_page_cannot_be_sorted_by_a_reach_nobody_read(site, page_of):
 
 def test_page_a_week_without_launches_is_never_drawn_as_a_peak(site, page_of):
     ritmo = json.loads(json.dumps(SAMPLE_RITMO))
-    ritmo["trigger_ai"], ritmo["sta_lta"]["trigger_ai"], ritmo["sta_lta"]["sta_count"] = True, False, 0         # the formats changed, not the pace
+    ritmo["trigger_ai"], ritmo["sta_lta"]["trigger_ai"], ritmo["sta_lta"]["sta_count"], ritmo["sta_lta"]["ratio"] = True, False, 0, 0.0         # the formats changed, not the pace
     last = next(week for week in ritmo["sta_lta"]["weeks"] if week["is_sta"])
     last["concepts"] = 0
     page = page_of("it", _result(site, ritmo=ritmo))
     _part(page, "seismo")
-    assert _count(page, '.ritmo-chart svg rect[fill="var(--warn)"]') == 0
+    assert page.locator(".ritmo-bar-hit").last.locator("rect").get_attribute("fill") != "var(--warn)"
     assert page.evaluate("Math.min(...[...document.querySelectorAll('.ritmo-chart svg rect')].map((r) => +r.getAttribute('height')))") == 1
+
+
+def test_page_the_colour_of_a_week_says_the_same_as_its_words(site, page_of):
+    ritmo = json.loads(json.dumps(SAMPLE_RITMO))
+    st = ritmo["sta_lta"]
+    st["lta_mean"], st["ratio"], st["trigger_ai"] = 2.0, 2.67, False
+    for week, launches in zip(st["weeks"], (0, 1, 2, 3, 4, 5, 6, 16, 5)):
+        week["concepts"] = launches
+    page = page_of("it", _result(site, ritmo=ritmo))
+    _part(page, "seismo")
+    seen = []
+    for index in range(9):
+        page.locator(".ritmo-bar-hit").nth(index).dispatch_event("click")
+        orange = page.locator(".ritmo-bar-hit").nth(index).locator("rect").get_attribute("fill") == "var(--warn)"
+        assert orange == ("Molto sopra la media" in page.inner_text(".week-detail-card")), index
+        seen.append(orange)
+    assert seen == [False] * 5 + [True] * 4 and "Almeno 2,5 volte la media" in page.inner_text(".chart-legend")
+    st["lta_mean"], st["ratio"] = 0, None                                                      # nothing before: no ratio to tell
+    page = page_of("it", _result(site, ritmo=ritmo))
+    _part(page, "seismo")
+    assert "Meno della media" not in page.inner_text(".week-detail-card") and _count(page, '.ritmo-chart rect[fill="var(--warn)"]') == 0

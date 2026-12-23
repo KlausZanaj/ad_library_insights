@@ -1613,6 +1613,11 @@ function durataSection(r) {
     ${body}
   </section>`;
 }
+/* One rule for the colour, the legend and the words: how many times the average of eight weeks. */
+function weekRatio(st, w) {
+  const mean = Number(st.lta_mean || 0), n = Number(w.concepts || 0);
+  return w.is_sta && st.ratio != null ? Number(st.ratio) : mean > 0 ? Math.round((n / mean) * 100) / 100 : null;
+}
 function renderRitmoSvg(m) {
   const st = m.sta_lta || {};
   const weeks = st.weeks || [];
@@ -1633,7 +1638,7 @@ function renderRitmoSvg(m) {
     const rawH = Math.round((countVal / maxY) * plotH);
     const bh = countVal ? Math.max(4, rawH) : 1;
     const y = +(padT + plotH - bh).toFixed(1);
-    const fill = w.is_sta ? (st.trigger_ai ? 'var(--warn)' : 'var(--accent)') : 'var(--line)';
+    const fill = weekRatio(st, w) >= 2.5 ? 'var(--warn)' : w.is_sta ? 'var(--accent)' : 'var(--now-dot, var(--line))';
     const lbl = w.week_start ? new Date(`${w.week_start}T12:00`).toLocaleDateString(S.lang, { day: 'numeric', month: 'short' }) : '';
     const isSel = idx === selIdx;
     const strokeAttr = isSel ? ' stroke="var(--text)" stroke-width="2"' : '';
@@ -1662,19 +1667,18 @@ function ritWeekInspectorHtml(m, st) {
   const idx = S.seismoWeek != null && S.seismoWeek >= 0 && S.seismoWeek < weeks.length
     ? S.seismoWeek : weeks.length - 1;
   const w = weeks[idx];
-  const baseMean = Number(st.lta_mean || 0);
-  const ratioVal = w.is_sta && st.ratio != null ? Number(st.ratio) : baseMean > 0 ? Math.round((Number(w.concepts || 0) / baseMean) * 100) / 100 : 0;
+  const ratioVal = weekRatio(st, w);
   const dateLbl = w.week_start ? day(w.week_start) : `W${idx + 1}`;
   let desc = '';
   if (Number(w.concepts || 0) === 0) desc = t('rit.week.desc.zero');
   else if (ratioVal >= 2.5) desc = t('rit.week.desc.spike', { lta: num(st.lta_mean || 0) });
-  else desc = t(`rit.week.desc.${ratioVal > 1.25 ? 'more' : ratioVal < .75 ? 'less' : 'norm'}`, { lta: num(st.lta_mean || 0) });
+  else desc = t(`rit.week.desc.${ratioVal == null || ratioVal > 1.25 ? 'more' : ratioVal < .75 ? 'less' : 'norm'}`, { lta: num(st.lta_mean || 0) });
 
   return `<aside class="week-detail-card">
     <div class="sec-eyebrow">${esc(t('rit.week.eyebrow', { idx: idx + 1, tot: weeks.length }))}</div>
     <h3 style="font-size:1rem;font-weight:660;margin-top:2px">${esc(t('rit.week.title', { date: dateLbl, n: count(w.concepts || 0, 'n.concepts') }))}</h3>
     <div style="margin:10px 0">
-      ${w.concepts ? `<div class="week-stat"><span class="muted">${esc(t('rit.week.ratio'))}</span><strong class="num">${esc(t('rit.week.ratio.val', { ratio: num(ratioVal) }))}</strong></div>` : ''}
+      ${w.concepts && ratioVal != null ? `<div class="week-stat"><span class="muted">${esc(t('rit.week.ratio'))}</span><strong class="num">${esc(t('rit.week.ratio.val', { ratio: num(ratioVal) }))}</strong></div>` : ''}
       <div class="week-stat"><span class="muted">${esc((t('rit.chart.baseline', { n: num(st.lta_mean || 0) }).split(':')[0] || '').trim())}</span><strong class="num">${esc((t('rit.chart.baseline', { n: num(st.lta_mean || 0) }).split(':')[1] || '').trim())}</strong></div>
     </div>
     <p style="font-size:.86rem;color:var(--muted);line-height:1.48">${esc(desc)}</p>
@@ -1772,7 +1776,7 @@ function ritmoSection(r, inNews = false) {
             <div class="chart-legend">
               <span><i class="leg-dot" style="background:var(--warn)"></i>${esc(t('rit.leg.spike'))}</span>
               <span><i class="leg-dot" style="background:var(--accent)"></i>${esc(t('rit.leg.current'))}</span>
-              <span><i class="leg-dot" style="background:var(--line)"></i>${esc(t('rit.leg.normal'))}</span>
+              <span><i class="leg-dot" style="background:var(--now-dot, var(--line))"></i>${esc(t('rit.leg.normal'))}</span>
             </div>
             <div class="ritmo-chart-head"><span>${esc(t('rit.chart.title'))}</span><span>${esc(t('rit.chart.baseline', { n: num(st.lta_mean || 0) }))} · <strong>${esc(t('rit.chart.sta', { n: num(st.sta_count || 0) }))}</strong></span></div>
             ${renderRitmoSvg(m)}
