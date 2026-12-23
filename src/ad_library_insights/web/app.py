@@ -313,7 +313,8 @@ class Workspace:
 
     async def test_results(self, request: Request) -> Response:
         return await self._test(request, lambda body: prossima.finish(
-            request.path_params["test_id"], body.get("rows") or [], str(body.get("csv") or ""), self.home, str(body.get("column") or "")))
+            request.path_params["test_id"], body.get("rows") or [], str(body.get("csv") or ""), self.home,
+            str(body.get("column") or ""), body.get("card")))
 
     async def drop_test(self, request: Request) -> Response:
         if not _allowed_origin(request):

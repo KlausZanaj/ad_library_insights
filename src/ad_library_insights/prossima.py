@@ -11,6 +11,12 @@ from . import amounts, breakeven, project, quaderno
 from .lab import prova
 
 
+def _today(card: dict | None, home: Path | None) -> dict | None:
+    """The card as it is being filled in, when it holds, or the saved one."""
+    given, errors = project.clean(card or {})
+    return project.load(home) if errors else given
+
+
 def preview(data: dict, home: Path | None = None) -> dict:
     """The plan for the figures in ``data``, without saving anything.
 
@@ -20,9 +26,11 @@ def preview(data: dict, home: Path | None = None) -> dict:
     read = {key: value for key, value in card.items() if isinstance(value, float)}      # shown beside the fields
     if errors:
         return {"ok": False, "errors": errors, "read": read}
-    known = quaderno.learned(home, {**card, "product": (data or {}).get("product")})
+    named = {**card, "product": (data or {}).get("product")}
+    known = quaderno.learned(home, named)
     cost = project.result_cost(card)
-    return {"ok": True, "read": read, "cost": cost, "plan": project.test_plan(card, known), "learned": known}
+    return {"ok": True, "read": read, "cost": cost, "plan": project.test_plan(card, known), "learned": known,
+            "tests": quaderno.refresh(quaderno.load(home), named)}
 
 
 def start(data: dict, ads: list[dict] | None = None, name: str = "", home: Path | None = None) -> dict:
@@ -34,7 +42,7 @@ def start(data: dict, ads: list[dict] | None = None, name: str = "", home: Path 
     if not plan["enough"]:
         return {"ok": False, "error": "budget_too_small", "plan": plan}
     test = quaderno.add(plan, ads, name or card["product"], card["kind"], home,
-                        result=project.result_cost(card)["result"], product=card["product"])
+                        result=project.result_cost(card)["result"], card=card)
     return {"ok": True, "test": test, "plan": plan, "project": card}
 
 
@@ -65,8 +73,11 @@ def _of_the_test(test: dict, rows: list[dict]) -> tuple[list[dict], bool]:
 
 
 def finish(test_id: str, rows: list[dict] | None = None, csv: str = "", home: Path | None = None,
-           column: str = "") -> dict:
-    """Store the results of a test, read them and say what the next test starts from."""
+           column: str = "", card: dict | None = None) -> dict:
+    """Store the results of a test, read them and say what the next test starts from.
+
+    ``card`` is the project as it stands: a cost added since the test was planned counts at once.
+    """
     if csv:
         test = next((t for t in quaderno.load(home) if t["id"] == test_id), None)
         try:
@@ -93,10 +104,9 @@ def finish(test_id: str, rows: list[dict] | None = None, csv: str = "", home: Pa
         rows = clean
     if not any(row.get("spend") and row.get("results") is not None for row in rows):
         return {"ok": False, "error": "empty"}
-    found = quaderno.record(test_id, rows, home, column=column)
+    found = quaderno.record(test_id, rows, home, column=column, card=_today(card, home))
     return {"ok": True, **found, "learned": quaderno.learned(home, found["test"])}
 
 
 def notebook(home: Path | None = None) -> dict:
-    return {"ok": True, "tests": quaderno.load(home),
-            "needs": {"ads": prova.MIN_PAST_ADS, "results": prova.MIN_PAST_RESULTS}}
+    return {"ok": True, "tests": quaderno.refresh(quaderno.load(home), project.load(home)), "needs": prova.MIN_PAST_ADS}

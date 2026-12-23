@@ -851,7 +851,7 @@ async def app_studio_action(action: str, payload: dict | None = None) -> dict:
             return prossima.start(data.get("card") or {}, data.get("ads") or [], str(data.get("name") or ""))
         if action == "test_results":
             return prossima.finish(str(data.get("id") or ""), data.get("rows") or [], str(data.get("csv") or ""),
-                                   column=str(data.get("column") or ""))
+                                   column=str(data.get("column") or ""), card=data.get("card"))
         if action == "changes":
             key = str(data.get("key") or "")
             found = history.History().changes(key)

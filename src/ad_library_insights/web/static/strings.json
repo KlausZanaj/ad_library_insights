@@ -1254,7 +1254,7 @@
     "tp.loss": "Su 100 prove come questa, circa {n} chiudono in perdita, contando anche i {follow} successivi.",
     "tp.loss.low": "Se i tuoi annunci rendono il 30% in meno, quelle in perdita diventano {n}. Sono stime.",
     "tp.how": "Come sono calcolati questi numeri",
-    "tp.how.x": "Due ipotesi: l'annuncio medio va in pareggio e gli annunci sono diversi tra loro per circa il {spread}% della media. La seconda è misurata su 617 annunci politici negli Stati Uniti: per i tuoi può cambiare. Dopo cinque annunci e otto risultati dello stesso prodotto contano anche i tuoi.",
+    "tp.how.x": "Due ipotesi: l'annuncio medio va in pareggio e gli annunci sono diversi tra loro per circa il {spread}% della media. La seconda è misurata su 617 annunci politici negli Stati Uniti: per i tuoi può cambiare. Dopo cinque annunci letti dello stesso prodotto contano anche i tuoi.",
     "tp.how.own": "Contano anche le tue prove di questo prodotto. Con il costo massimo di oggi hanno reso in media il {past}% del pareggio: l'app parte dal {mean}%, perché pochi risultati possono ingannare. Per la diversità tra annunci usa il {spread}% della media.",
     "tp.how.n": "Prove in perdita su 100, per numero di annunci: {list}.",
     "tp.ideas": "Che cosa mette alla prova ogni annuncio",
@@ -1266,7 +1266,7 @@
     "tp.saved": "Prova salvata qui sotto. A fine prova inserisci i risultati.",
     "tp.need.name": "Scrivi prima il nome del prodotto o del servizio.",
     "tp.book": "Le tue prove",
-    "tp.book.x": "Restano su questo computer. Dopo {needA} annunci e {needR} risultati dello stesso prodotto, contano anche nella prova successiva.",
+    "tp.book.x": "Restano su questo computer. Dopo {needA} annunci letti, i risultati contano anche nella prova successiva dello stesso prodotto.",
     "tp.test": "{date}, {n} annunci, spegnimento a {stop}",
     "tp.enter": "Inserisci i risultati",
     "tp.update": "Aggiorna i risultati",
@@ -1289,7 +1289,7 @@
     "tp.v.stop": "Spegni",
     "tp.v.check": "Spegni e controlla la pagina",
     "tp.best": "«{name}» è il migliore con {n} probabilità su 100.",
-    "tp.next.raise": "{name} conviene già: alza il suo budget e lascia finire gli altri.",
+    "tp.next.raise": "{name} conviene già: alza il suo budget.",
     "tp.next.stop": "Nessun annuncio conviene: fermali. Nella prossima prova cambia il motivo per comprare, non la grafica.",
     "tp.next.wait": "È presto per decidere: lascia che ogni annuncio spenda {each}.",
     "tp.people": "Prima di scegliere controlla in Gestione inserzioni che gli annunci abbiano raggiunto persone simili per età e genere.",
@@ -1433,7 +1433,11 @@
     "tp.drop": "Elimina la prova",
     "tp.drop.yes": "Conferma: elimina prova e risultati",
     "tp.next.check": "Nessun annuncio conviene: fermali. La gente mette nel carrello ma non compra: prima di un'altra prova controlla la pagina d'acquisto, la spedizione e i pagamenti.",
-    "tp.above": "Finora però costa più del massimo."
+    "tp.above": "Finora però costa più del massimo.",
+    "tp.next.raise.many": "{name} convengono già: alza il loro budget.",
+    "tp.next.rest": "Per gli altri vale il giudizio accanto a ciascuno.",
+    "tp.ideas.own": "Dai a ogni annuncio un budget suo, altrimenti Meta può spendere quasi tutto su uno.",
+    "tp.next.wait.some": "Spegni gli annunci segnati. Per gli altri è presto: lascia che spendano {each} ciascuno."
   },
   "en": {
     "mode.keyword": "Search by keyword",
@@ -2690,7 +2694,7 @@
     "tp.loss": "Out of 100 tests like this one, about {n} close at a loss, counting the {follow} that follows.",
     "tp.loss.low": "If your ads yield 30% less, those at a loss become {n}. These are estimates.",
     "tp.how": "How these figures are worked out",
-    "tp.how.x": "Two assumptions: the average ad breaks even, and ads differ from each other by about {spread}% of the average. The second was measured on 617 political ads in the United States: yours may differ. After five ads and eight results of the same product, yours count too.",
+    "tp.how.x": "Two assumptions: the average ad breaks even, and ads differ from each other by about {spread}% of the average. The second was measured on 617 political ads in the United States: yours may differ. After five ads read for the same product, yours count too.",
     "tp.how.own": "Your tests of this product count too. With the maximum cost of today they yielded on average {past}% of break-even: the app starts from {mean}%, because a few results can mislead. For the spread between ads it uses {spread}% of the average.",
     "tp.how.n": "Tests at a loss in 100, by number of ads: {list}.",
     "tp.ideas": "What each ad tests",
@@ -2702,7 +2706,7 @@
     "tp.saved": "Test saved below. When it ends, enter the results.",
     "tp.need.name": "Write the name of the product or service first.",
     "tp.book": "Your tests",
-    "tp.book.x": "They stay on this computer. After {needA} ads and {needR} results of the same product, they count in its next test too.",
+    "tp.book.x": "They stay on this computer. After {needA} ads read, the results count in the next test of the same product too.",
     "tp.test": "{date}, {n} ads, off at {stop}",
     "tp.enter": "Enter the results",
     "tp.update": "Update the results",
@@ -2725,7 +2729,7 @@
     "tp.v.stop": "Turn off",
     "tp.v.check": "Turn off, check the page",
     "tp.best": "“{name}” is the best with {n} chances in 100.",
-    "tp.next.raise": "{name} already pays: raise its budget and let the others finish.",
+    "tp.next.raise": "{name} already pays: raise its budget.",
     "tp.next.stop": "No ad pays: turn them off. In the next test change the reason to buy, not the design.",
     "tp.next.wait": "It is too early to decide: let every ad spend {each}.",
     "tp.people": "Before choosing, check in Ads Manager that the ads reached people of similar age and gender.",
@@ -2869,6 +2873,10 @@
     "tp.drop": "Delete the test",
     "tp.drop.yes": "Confirm: delete test and results",
     "tp.next.check": "No ad pays: turn them off. People add to the cart but do not buy: before another test check the checkout page, the shipping and the payments.",
-    "tp.above": "So far, though, it costs more than the maximum."
+    "tp.above": "So far, though, it costs more than the maximum.",
+    "tp.next.raise.many": "{name} already pay: raise their budgets.",
+    "tp.next.rest": "For the others follow the verdict beside each one.",
+    "tp.ideas.own": "Give every ad a budget of its own, or Meta may spend nearly everything on one.",
+    "tp.next.wait.some": "Turn off the ads marked below. For the others it is too early: let them spend {each} each."
   }
 }

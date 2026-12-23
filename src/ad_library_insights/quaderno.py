@@ -59,14 +59,42 @@ def learned(directory: Path | None = None, card: dict | None = None) -> dict:
 
 
 def _judge(test: dict, tests: list[dict], rows: list[dict]) -> dict:
-    """Read the results of a test with what the others taught, not with itself, and keep the verdicts."""
-    known = _known([other for other in tests if other is not test], _subject(test), test["max_cost"])
+    """Read the results of a test with what the earlier ones taught, and keep the verdicts."""
+    known = _known(tests[tests.index(test) + 1:], _subject(test), test["max_cost"])
     found = prova.read(rows, test["max_cost"], known["mean"], known["spread"], test.get("per_ad"), test.get("missing") or 0)
     test["results"] = [{key: row[key] for key in ("name", "spend", "results", "add_to_cart", "verdict", "beats", "best", "expected")}
                        for row in found["ads"]]
     test["over"], test["next"] = found["over"], found["next"]
     test["known"] = known["past"] if known["own_data"] else None
     return found
+
+
+def _again(tests: list[dict], subject: tuple[str, str]) -> None:
+    """Read again the tests of a product, the oldest first."""
+    for test in reversed(tests):
+        if test.get("results") and _subject(test) == subject:
+            _judge(test, tests, test["results"])
+
+
+def refresh(tests: list[dict], card: dict | None) -> list[dict]:
+    """Bring the tests of the product on ``card`` to the most a sale may cost today.
+
+    A cost added or removed counts in full. When the price has changed the limit can only go down:
+    nobody knows whether people would have bought as much at a higher price.
+    """
+    subject = _subject(card or {})
+    if not subject[1]:
+        return tests
+    today = project.result_cost(card)["max_cost"]
+    for test in tests:
+        if _subject(test) == subject:
+            planned = test.get("planned_cost") or test["max_cost"]
+            same = test.get("price") in (None, card.get("price"))
+            test["max_cost"] = today if same else min(today, planned)
+            if test.get("per_ad"):
+                test["stop"] = round(min(prova.STOP_AT * test["max_cost"], test["per_ad"]), 2)
+    _again(tests, subject)
+    return tests
 
 
 def drop(test_id: str, directory: Path | None = None) -> bool:
@@ -76,35 +104,36 @@ def drop(test_id: str, directory: Path | None = None) -> bool:
     if gone is None:
         return False
     left = [test for test in tests if test is not gone]
-    for test in left:
-        if gone.get("results") and test.get("results") and _subject(test) == _subject(gone):
-            _judge(test, left, test["results"])
+    _again(left, _subject(gone))
     _store(left, directory)
     return True
 
 
 def add(plan: dict, ads: list[dict] | None = None, name: str = "", kind: str = "product",
-        directory: Path | None = None, today: date | None = None, result: str = "", product: str = "") -> dict:
+        directory: Path | None = None, today: date | None = None, result: str = "", card: dict | None = None) -> dict:
     """Save a planned test. ``ads`` are ``{"name", "changes"}``: what each ad tries."""
     if not plan.get("enough"):
         raise ValueError("the budget is too small to compare two ads")
     item = {"id": uuid.uuid4().hex[:10], "created": (today or date.today()).isoformat(),
-            "name": " ".join(str(name).split())[:_TEXT], "kind": kind, "product": str(product or name)[:_TEXT],
+            "name": " ".join(str(name).split())[:_TEXT], "kind": kind, "product": str((card or {}).get("product") or name)[:_TEXT],
+            "price": (card or {}).get("price"), "planned_cost": plan["max_cost"],
             "result": result or ("sale" if kind == "product" else "contact"),
             **{key: plan[key] for key in ("max_cost", "budget", "ads", "per_ad", "stop", "at_risk", "loss", "follow")},
             "ideas": [{"name": str(ad.get("name") or "")[:_TEXT], "changes": str(ad.get("changes") or "")[:_TEXT]}
                       for ad in (ads or [])[:prova.MAX_ADS]], "results": []}
-    _store([item, *load(directory)], directory)
+    _store([item, *refresh(load(directory), card)], directory)
     return item
 
 
 def record(test_id: str, rows: list[dict], directory: Path | None = None, today: date | None = None,
-           column: str = "") -> dict:
+           column: str = "", card: dict | None = None) -> dict:
     """Store the results of a test and return their reading."""
     tests = load(directory)
     test = next((t for t in tests if t["id"] == test_id), None)
     if test is None:
         raise ValueError("test not found")
+    if card and _subject(card) == _subject(test):
+        refresh(tests, card)
     def answered(row: dict) -> bool:           # a spend of 0 is an answer: the ad never ran. A spend without results is not
         return row.get("spend") == 0 or (row.get("spend") is not None and row.get("results") is not None)
     given, waiting = [row for row in rows if answered(row)], [row for row in rows if not answered(row) and row.get("name")]
@@ -116,6 +145,7 @@ def record(test_id: str, rows: list[dict], directory: Path | None = None, today:
     test["left"] = [{"name": str(row.get("name") or "")[:_TEXT], **({"spend": row["spend"]} if row.get("spend") is not None else {})}
                     for row in [*waiting, *(row for row in given if not row["spend"])]] + ideas[:missing - len(waiting)]
     test["column"] = str(column)[:_TEXT]
+    _again(tests, _subject(test))              # a correction also counts in the tests that came after
     test["read_on"] = (today or date.today()).isoformat()
     _store(tests, directory)
     return {**found, "test": test}

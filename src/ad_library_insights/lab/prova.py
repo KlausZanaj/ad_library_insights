@@ -38,6 +38,7 @@ RAISE_AT, DROP_AT = 0.8, 0.1
 RAISE_RESULTS = 3              # while the test runs, no money moves on one or two sales
 LEVEL = 1.02                   # two ads whose expected costs are this close are level
 MIN_PAST_ADS, MIN_PAST_RESULTS = 5, 8
+CARTS = 5                      # products in the cart without a sale before the page is to blame
 PRIOR_ADS = 30                 # how many ads the general spread weighs: a few of the user's cannot tell it
 PRIOR_RESULTS = 8              # how many results the general average weighs
 
@@ -198,6 +199,11 @@ def _above(shape: float, x: float) -> float:
     return max(0.0, min(1.0, math.exp(log_front) * h))
 
 
+def _pays(row: dict, cost: float) -> bool:
+    """The rule of the plan: worth more money when neither the expected cost nor the cost so far is above the limit."""
+    return row["expected"] < cost and row["results"] >= row["spend"] / cost
+
+
 def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPREAD,
          planned: float | None = None, missing: int = 0) -> dict:
     """What the results of a test allow one to say, ad by ad.
@@ -205,7 +211,8 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
     Rows are ``{"name", "spend", "results"}`` with an optional ``add_to_cart``. ``beats`` is the
     chance that the ad really brings results below the maximum cost, ``best`` the chance that it
     is the best of the group, ``expected`` the prudent cost of its next results. ``planned`` is the
-    spend per ad of the plan: once every ad has reached it the test is over and nothing waits.
+    spend per ad of the plan: an ad that has reached it and does not pay is stopped at once, and when
+    every ad has reached it the test is over and nothing waits.
     ``missing`` is how many ads of the plan have no results yet: while there are any it is not over.
     Verdicts: raise, keep, stop, check, wait. "check" is an ad to stop like "stop", whose public
     puts products in the cart and does not buy: the page needs a look. After the test the money of the plan goes to the best
@@ -241,10 +248,10 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
         row["best"] = round(won / rounds, 2) if len(clean) > 1 else None
         row["expected"] = round(cost * b / a, 2)
         if not row["results"] and row["spend"] >= stop:
-            row["verdict"] = "check" if row["add_to_cart"] else "stop"
+            row["verdict"] = "check" if (row["add_to_cart"] or 0) >= CARTS else "stop"
         elif row["beats"] >= RAISE_AT and row["results"] >= max(units, RAISE_RESULTS):
             row["verdict"] = "raise"
-        elif row["beats"] <= DROP_AT and units >= MIN_PER_AD:
+        elif (row["beats"] <= DROP_AT and units >= MIN_PER_AD) or (planned and row["spend"] >= planned * 0.9 and not _pays(row, cost)):
             row["verdict"] = "stop"
         else:
             row["verdict"] = "wait"
@@ -253,10 +260,10 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
     over = bool(planned) and not missing and all(row["spend"] >= planned * 0.9 or row["verdict"] in ("stop", "check") for row in clean)
     if over:                                             # the rule of the plan: the best goes on if it pays
         running = [row for row in clean if row["verdict"] in ("raise", "wait")]
-        pays = [row for row in running if row["expected"] < cost and row["results"] >= row["spend"] / cost]
+        pays = [row for row in running if _pays(row, cost)]
         for row in running:
             row["verdict"] = "stop" if row not in pays else "raise" if row["expected"] <= pays[0]["expected"] * LEVEL else "keep"
-        clean.sort(key=lambda row: row["verdict"] in ("stop", "check"))
+    clean.sort(key=lambda row: row["verdict"] in ("stop", "check"))
     verdicts = [row["verdict"] for row in clean]
     if missing:
         now = "missing"
@@ -264,8 +271,9 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
         now = "raise" if not over else "level" if verdicts.count("raise") > 1 else "over"
     elif {"wait", "keep"} & set(verdicts):
         now = "wait"
-    else:
-        now = "check" if "check" in verdicts else "stop"
+    else:                                                # the page is to blame only when nobody bought at all
+        carts = sum(row["add_to_cart"] or 0 for row in clean)
+        now = "check" if carts >= CARTS and not any(row["results"] for row in clean) else "stop"
     spend, results = sum(r["spend"] for r in clean), sum(r["results"] for r in clean)
     return {"max_cost": round(cost, 2), "ads": clean, "over": over, "next": now, "missing": missing, "spend": round(spend, 2), "results": results,
             "balance": round(results * cost - spend, 2), "leader": clean[0]["name"], "sure": clean[0]["best"],
@@ -275,8 +283,9 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
 def calibrate(units: list[tuple[float, float]]) -> dict:
     """Average yield and spread of the user's own ads, from ``(spend / max cost, results)`` pairs.
 
-    Method of moments for Poisson counts with unequal exposure. Below five ads or eight results
-    the general assumptions stay. After that both move from the general ones little by little: the
+    Method of moments for Poisson counts with unequal exposure. Below five ads the general
+    assumptions stay, and so they do when both the results and those one would expect at break-even
+    are below eight: many sales teach something, and so does a large spend without them. After that both move from the general ones little by little: the
     average of a few ads is partly luck, and five ads often look alike by chance, while a spread too
     small would make the results of a new ad count for almost nothing.
     """
@@ -285,13 +294,13 @@ def calibrate(units: list[tuple[float, float]]) -> dict:
     total = sum(t for t, _ in used)
     base = {"mean": MEAN, "spread": SPREAD, "own_data": False, "ads": len(used), "results": results,
             "past": round(results / total, 2) if total else None}          # what they really yielded
-    if len(used) < MIN_PAST_ADS or results < MIN_PAST_RESULTS:
+    if len(used) < MIN_PAST_ADS or max(results, total) < MIN_PAST_RESULTS:
         return base
     mean = results / total
     scatter = sum(t * (v / t - mean) ** 2 for t, v in used)
     room = total - sum(t * t for t, _ in used) / total
     variance = max(0.0, (scatter - (len(used) - 1) * mean) / room) if room > 0 else 0.0
-    own = len(used) - 1
-    spread = math.sqrt((PRIOR_ADS * SPREAD ** 2 + own * variance / mean ** 2) / (PRIOR_ADS + own))
+    own = len(used) - 1 if results >= MIN_PAST_RESULTS else 0       # a handful of results says nothing of the spread
+    spread = math.sqrt((PRIOR_ADS * SPREAD ** 2 + (own * variance / mean ** 2 if own else 0)) / (PRIOR_ADS + own))
     mean = (PRIOR_RESULTS * MEAN + results) / (PRIOR_RESULTS + total)
     return {**base, "mean": round(min(max(mean, 0.2), 3.0), 2), "spread": round(min(max(spread, 0.2), 1.5), 2), "own_data": True}
