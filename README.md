@@ -79,7 +79,7 @@ A discount means little if every competitor offers one. Choose up to four compet
   <img src="docs/images/level-2-light.png" alt="Comparison of Brand A with two competitors. Brand A makes an offer in 26% of its texts, 37 of 140, the competitors in 68% and 76%. It uses pictures to swipe in 37%, the competitors in 0% and 5%. It uses video less than one competitor, with no clear difference from the other. Nobody quotes reviews or gives a guarantee.">
 </picture>
 
-For Brand B, 497 ads were read. With their copies they cover about two thirds of its 1,941 ads, and the app says so below the table.
+For Brand B, about a quarter of its 1,941 ads were read, and the app says so below the table.
 
 ### 3. What should I test?
 
