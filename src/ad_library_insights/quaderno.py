@@ -1,9 +1,10 @@
 """The test notebook: every test planned, its results, and what they teach the next one.
 
-Kept in ``tests.json`` in the tool's home folder. Nothing is sent anywhere. Once there are enough
-results, the plan of a new test starts from the user's own figures (``prova.calibrate``): those of
+Kept in ``tests.json`` in the tool's home folder. Nothing is sent anywhere. With the results read,
+the plan of a new test starts from the user's own figures (``prova.calibrate``): those of
 the same product only, because another product has its own margin and its own public. The spend is
-measured against the most a sale may cost today: prices and costs change.
+measured against the most a sale may cost today: costs change. When the user changes the offer, the
+price or the page, ``restart`` sets the earlier tests aside.
 """
 from __future__ import annotations
 
@@ -44,28 +45,27 @@ def _subject(item: dict) -> tuple[str, str]:
     return item.get("kind") or "product", " ".join(str(item.get("product") or item.get("name") or "").split()).casefold()
 
 
-def _known(tests: list[dict], subject: tuple[str, str], cost: float) -> dict:
-    return prova.calibrate([(row["spend"] / cost, row["results"]) for test in tests
-                            if subject[1] and _subject(test) == subject for row in test.get("results") or []])
+def _known(tests: list[dict], like: dict) -> dict:
+    """What some tests taught about the product of ``like``; those set aside by ``restart`` do not count."""
+    subject, era = _subject(like), like.get("era") or 0
+    return prova.calibrate([(row["spend"] / test["max_cost"], row["results"]) for test in tests
+                            if subject[1] and _subject(test) == subject and (test.get("era") or 0) == era
+                            for row in test.get("results") or []])
 
 
 def learned(directory: Path | None = None, card: dict | None = None) -> dict:
-    """The assumptions for the next test of the product on ``card``: general, or the user's own when results suffice."""
-    card = card or {}
-    subject = _subject(card)
-    if not subject[1]:
-        return prova.calibrate([])
-    return _known(load(directory), subject, card.get("max_cost") or project.result_cost(card)["max_cost"])
+    """The assumptions for the next test of the product on ``card``: general, moved by the user's own results."""
+    return _known(refresh(load(directory), card), card or {})
 
 
 def _judge(test: dict, tests: list[dict], rows: list[dict]) -> dict:
     """Read the results of a test with what the earlier ones taught, and keep the verdicts."""
-    known = _known(tests[tests.index(test) + 1:], _subject(test), test["max_cost"])
-    found = prova.read(rows, test["max_cost"], known["mean"], known["spread"], test.get("per_ad"), test.get("missing") or 0)
+    known = _known(tests[tests.index(test) + 1:], test)
+    found = prova.read(rows, test["max_cost"], known["mean"], known["spread"], test.get("per_ad"), test.get("missing") or 0,
+                       known["weight"])
     test["results"] = [{key: row[key] for key in ("name", "spend", "results", "add_to_cart", "verdict", "beats", "best", "expected")}
                        for row in found["ads"]]
-    test["over"], test["next"] = found["over"], found["next"]
-    test["known"] = known["past"] if known["own_data"] else None
+    test["over"], test["next"], test["known"] = found["over"], found["next"], known["past"]
     return found
 
 
@@ -95,6 +95,17 @@ def refresh(tests: list[dict], card: dict | None) -> list[dict]:
                 test["stop"] = round(min(prova.STOP_AT * test["max_cost"], test["per_ad"]), 2)
     _again(tests, subject)
     return tests
+
+
+def restart(card: dict, directory: Path | None = None) -> int:
+    """The user changed the offer, the price or the page: earlier tests of that product stop counting."""
+    tests, subject = load(directory), _subject(card)
+    mine = [test for test in tests if subject[1] and _subject(test) == subject]
+    for test in mine:
+        test["era"] = (test.get("era") or 0) + 1
+    if mine:
+        _store(tests, directory)
+    return len(mine)
 
 
 def drop(test_id: str, directory: Path | None = None) -> bool:

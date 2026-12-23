@@ -298,6 +298,7 @@ async function _mcpRoute(path, options = {}) {
   if (url.pathname === '/api/differences') return { status: 'done', result: await mcpCall('differences', body) };
   if (url.pathname === '/api/tests/plan') return mcpCall('test_plan', body);
   if (url.pathname === '/api/tests') return mcpCall(options.method === 'POST' ? 'add_test' : 'tests', body);
+  if (url.pathname === '/api/tests/restart') return mcpCall('restart_tests', body);
   if (url.pathname.startsWith('/api/tests/')) return mcpCall('test_results', { ...body, id: url.pathname.split('/')[3] });
   if (url.pathname === '/api/durata') return { id: 'mcp-durata', status: 'done', result: await mcpCall('durata', body) };
   if (url.pathname === '/api/video/inspect') return mcpCall('video_inspect', body);
@@ -2471,7 +2472,7 @@ async function tpPreview() {
   const el = $('#tp-sheet'), book = $('.tp-book');
   if (el) el.innerHTML = tpSheet();
   /* the saved tests of this product, read with the costs just typed */
-  if (book && p.seen.ok && !book.contains(document.activeElement)) { p.book.tests = p.seen.tests; book.outerHTML = tpTests(); }
+  if (book && p.seen.tests && !book.contains(document.activeElement)) { p.book.tests = p.seen.tests; book.outerHTML = tpTests(); }
   document.querySelectorAll('[data-tp-say]').forEach((node) => { node.textContent = tpSay(node.dataset.tpSay); });
   document.querySelectorAll('[data-tp-err]').forEach((node) => { node.textContent = tpErr(node.dataset.tpErr); });
 }
@@ -2498,15 +2499,16 @@ function tpSheet() {
   const { plan, cost } = seen, fact = (label, value, more) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd><p>${esc(more)}</p></div>`;
   const most = fact(t('tp.max', { one: tpResult(cost, 'one') }), tpMoney(cost.max_cost), t('tp.max.x') + (cost.parts ? ` ${tpMoney(cost.price)}${cost.parts.map((x) => ` − ${tpMoney(x.value)} ${t(`tp.p.${x.key}`)}`).join('')} = ${tpMoney(cost.max_cost)}.${cost.unsaid.length ? ` ${t('tp.unsaid')}` : ''}` : cost.ad_fee_pct ? ` ${t('tp.fee', { n: num(cost.ad_fee_pct) })}` : ''));
   if (!plan.enough) return `<h3>${esc(t('tp.small'))}</h3><p>${esc(t('tp.small.x', { min: tpMoney(plan.minimum) }))}</p><dl class="tp-facts">${most}</dl>`;
-  const own = plan.assumptions.own_data, mean = per100(plan.assumptions.mean), past = own ? per100(seen.learned.past) : '';
+  const own = plan.assumptions.own_data, mean = per100(plan.assumptions.mean), past = own ? per100(seen.learned.past) : '', again = own ? `<p><button type="button" class="linklike" data-action="tp-restart">${esc(t('tp.restart'))}</button></p>` : '';
   const what = tpResult(cost, plan.needs === 1 ? 'one' : 'many'), needs = plan.needs === 1 ? what : `${num(plan.needs)} ${what}`, big = t('tp.big', { n: num(plan.ads), each: tpMoney(plan.per_ad) });
-  return `${seen.old ? `<p class="notice err">${esc(t('tp.old'))}</p>` : ''}<h3>${esc(plan.worth ? big : t('tp.no'))}</h3>
-    ${plan.worth ? '' : `<p>${esc(t(own && seen.learned.past < 1 ? 'tp.worthless.own' : plan.follow ? 'tp.worthless' : 'tp.worthless.0', { n: num(plan.ads), each: tpMoney(plan.per_ad), past }))}</p>`}
+  return `${seen.old ? `<p class="notice err">${esc(t('tp.old'))}</p>` : ''}<h3>${esc(plan.worth ? big : t(own ? 'tp.no.own' : 'tp.no'))}</h3>
+    ${plan.worth ? '' : `<p>${esc(t(own && seen.learned.past < 1 ? 'tp.worthless.own' : plan.follow ? 'tp.worthless' : 'tp.worthless.0', { n: num(plan.ads), each: tpMoney(plan.per_ad), past }))}</p>${again}`}
     <dl class="tp-facts">${most}${fact(t('tp.stop'), tpMoney(plan.stop), tOne('tp.stop.x', { none: tpResult(cost, 'none'), n: per100(plan.stop_error) }))}
       ${fact(t('tp.risk'), tpMoney(plan.at_risk), plan.making ? t('tp.risk.x', { ads: tpMoney(plan.budget), make: tpMoney(plan.making) }) : t('tp.risk.only'))}
       ${fact(t('tp.after'), tpMoney(plan.follow), plan.follow ? tOne('tp.after.x', { needs, n: per100(plan.goes_on) }) : t('tp.after.0'))}</dl>
     <div class="tp-odds">${tpDots(plan.loss)}<div><p><b>${esc(tOne(plan.follow ? 'tp.loss' : 'tp.loss.0', { n: per100(plan.loss), follow: tpMoney(plan.follow) }))}</b></p><p>${esc(`${plan.worst ? `${t('tp.loss.worst', { worst: tpMoney(plan.worst) })} ` : ''}${t('tp.loss.low', { n: per100(plan.loss_low) })}`)}</p></div></div>
     <details class="df-study"><summary>${esc(t('tp.how'))}</summary><p>${esc(t(own ? 'tp.how.own' : 'tp.how.x', { mean, past, spread: per100(plan.assumptions.spread) }))}</p><p>${esc(t('tp.how.n', { list: plan.options.map((o) => `${num(o.ads)}: ${per100(o.loss)}`).join(', ') }))}</p>${['hard_to_predict', 'small_tests', 'same_creative'].map((k) => (DF().studies[k] ? studyHtml(DF().studies[k]) : '')).join('')}</details>
+    ${plan.worth ? again : ''}
     <h4>${esc(t('tp.ideas'))}</h4><p class="muted">${esc(t(S.ideas.length ? 'tp.ideas.x' : 'tp.ideas.none'))}${S.ideas.length >= plan.ads ? ` ${esc(t('tp.ideas.more'))}` : ''} ${esc(t('tp.ideas.own'))}</p>
     <ol class="tp-ideas">${tpIdeas(plan.ads).map((x, i) => `<li><input type="text" data-tp-idea="${i}" data-part="name" value="${esc(x.name)}" placeholder="${esc(t('tp.idea.name'))}" aria-label="${esc(t('tp.idea.name'))} ${i + 1}"><input type="text" data-tp-idea="${i}" data-part="changes" value="${esc(x.changes)}" placeholder="${esc(t('tp.idea.changes'))}" aria-label="${esc(t('tp.idea.changes'))} ${i + 1}"></li>`).join('')}</ol>
     <button type="button" class="btn" data-action="tp-save" ${seen.old ? 'disabled' : ''}>${esc(t('tp.save'))}</button> <span class="muted" role="status">${esc(p.note ? t(p.note) : '')}</span>`;
@@ -2523,7 +2525,7 @@ function tpTests() {
   const p = TP();
   if (!p.book) { tpBook(); return ''; }
   if (!p.book.tests.length) return '';
-  return `<section class="tp-book"><h2>${esc(t('tp.book'))}</h2><p class="lead">${esc(t('tp.book.x', { needA: num(p.book.needs) }))}</p>
+  return `<section class="tp-book"><h2>${esc(t('tp.book'))}</h2><p class="lead">${esc(t('tp.book.x'))}</p>
     <ul>${p.book.tests.slice(0, 8).map((x) => `<li id="tp-${esc(x.id)}"><div class="tp-test"><div><h3>${esc(x.name)}</h3><p class="muted">${esc(t('tp.test', { date: day(x.created), n: num(x.ads), stop: tpMoney(x.stop) }))}</p></div><button type="button" class="btn quiet small" data-action="tp-open" data-value="${esc(x.id)}" aria-expanded="${p.open === x.id}">${esc(t(p.open === x.id ? 'button.close' : x.results.length ? 'tp.update' : 'tp.enter'))}</button></div>
       ${p.open === x.id ? tpResults(x) : x.results.length ? tpVerdicts(x.results, x) : ''}</li>`).join('')}</ul></section>`;
 }
@@ -2544,9 +2546,12 @@ function tpVerdicts(rows, test) {
   const raise = rows.filter((x) => x.verdict === 'raise'), most = tpMoney(test.max_cost), kind = test.result === 'sale' || test.kind === 'product' ? 'sale' : 'contact', units = (n) => t(`tp.${kind}.${n === 1 ? 'unit' : 'many'}`);
   const off = (row) => /stop|check/.test(row.verdict), said = (name) => (S.lang === 'it' ? `«${name}»` : `“${name}”`);
   const next = test.next === 'missing' ? `${count(test.missing, 'tp.missing')} ${t('tp.missing.x')}` : t(`tp.next.${test.next}${test.over ? (raise.length && test.follow === 0 ? '.0' : '') : raise.length > 1 ? '.many' : test.next === 'wait' && rows.some(off) ? '.some' : ''}`, { name: dfAnd(raise.map((row) => said(row.name))), most, follow: tpMoney(test.follow || 0), each: tpMoney(test.per_ad) }) + (test.next === 'raise' && raise.length < rows.length ? ` ${t('tp.next.rest')}` : '');
+  const seen = TP().seen || {}, same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  /* with the costs just typed every sale loses money: no order given before holds */
+  if (Object.values(seen.errors || {}).includes('no_margin') && same(test.product, TP().card.product)) return `<div class="tp-read"><p class="tp-next" tabindex="-1">${esc(t('tp.next.lost'))}</p></div>`;
   return `<div class="tp-read"><p class="tp-next" tabindex="-1">${esc(next)}</p><ul>${rows.map((x) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.results ? t('tp.cost', { spend: tpMoney(x.spend), cost: tpMoney(Math.round(x.spend / x.results * 100) / 100), n: num(x.results), unit: units(x.results) }) : t('tp.nothing', { spend: tpMoney(x.spend), unit: units(0) }))}</small></span>
       <span class="df-track tp-track" aria-hidden="true"><i class="dot" style="left:${Math.min(100, x.expected / test.max_cost * 50)}%"></i></span><span>${esc(t('tp.expected', { cost: tpMoney(x.expected) }))}<small>${esc(tOne('tp.beats', { n: per100(x.beats), most }))}</small>${off(x) && x.expected < test.max_cost ? `<small>${esc(t('tp.above'))}</small>` : ''}</span><strong class="v-${esc(x.verdict)}">${esc(t(`tp.v.${x.verdict}`))}</strong></li>`).join('')}</ul>
-    <p class="muted">${esc(t('tp.tick', { most }))} ${rows.length > 1 && test.next !== 'level' && rows[0].results && !off(rows[0]) ? esc(tOne('tp.best', { name: rows[0].name, n: per100(rows[0].best) })) : ''} ${esc(t('tp.people'))}</p>${test.column || test.known ? `<p class="muted">${test.known ? esc(t('tp.known', { past: per100(test.known) })) : ''} ${test.column ? esc(t('tp.column', { name: test.column })) : ''}</p>` : ''}</div>`;
+    <p class="muted">${esc(t('tp.tick', { most }))} ${rows.length > 1 && test.next !== 'level' && rows[0].results && !off(rows[0]) ? esc(tOne('tp.best', { name: rows[0].name, n: per100(rows[0].best) })) : ''} ${esc(t('tp.people'))}</p>${test.era ? `<p class="muted">${esc(t('tp.era'))}</p>` : ''}${test.column || test.known != null ? `<p class="muted">${test.known != null ? esc(t('tp.known', { past: per100(test.known) })) : ''} ${test.column ? esc(t('tp.column', { name: test.column })) : ''}</p>` : ''}</div>`;
 }
 /* The card on the sheet is the one the assistant works on: it is saved before asking. */
 async function tpKeep() {
@@ -3106,7 +3111,7 @@ const guideLevel = (level) => `<div class="g-pick" role="group" aria-label="${es
 function guideOutput(level) {
   if (level === 'data') return `<ol class="g-rank">${[[94, 143, 5], [81, 96, 0], [66, 41, 2], [48, 12, 6]].map(([score, ran, art]) => `<li>${wallDrawing(art)}<span><i style="width:${score}%"></i></span><b>${score}</b><small>${esc(days(ran))}</small></li>`).join('')}</ol>`;
   if (level === 'analysis') return `<ul class="df-list g-diff">${[['offer', 86, 71, 27], ['price', 40, 38, 52], ['reviews', 17, 0, 2]].map(([k, mine, a, b]) => `<li><h4>${esc(t(`tut.ex.${k}`))}</h4><div class="df-track"><i class="ring" style="left:${a}%"></i><i class="ring" style="left:${b}%"></i><i class="dot" style="left:${mine}%"></i></div></li>`).join('')}</ul>`;
-  return `<dl class="g-money">${[['ads', '4'], ['each', t('tut.ex.each.v')], ['stop', t('tut.ex.stop.v')], ['loss', '38']].map(([k, v]) => `<div><dt>${esc(t(`tut.ex.${k}`))}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+  return `<dl class="g-money">${[['ads', '4'], ['each', t('tut.ex.each.v')], ['stop', t('tut.ex.stop.v')], ['loss', '41']].map(([k, v]) => `<div><dt>${esc(t(`tut.ex.${k}`))}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }
 function guideReads() {
   const ad = !IS_MCP_APP && wallAds && wallAds[0];
@@ -3636,7 +3641,7 @@ const ACTIONS = {
 /* web only */
   async 'tp-drop'(id) { const p = TP(); if (p.drop) { try { await api(`/api/tests/${id}`, { method: 'DELETE' }); } catch { /* it stays in the list */ } p.drop = p.open = null; await tpBook(); tpPreview(); tpFocus('.tp-book [data-action="tp-open"]'); } else { p.drop = id; tpDraw(); tpFocus('[data-action="tp-drop"]'); } },
 /* end web only */
-  'tp-save': tpSave, 'tp-open': tpOpen, 'tp-read'(value) { tpRead(value); }, 'tp-picked'(id) { const p = TP(), n = p.book.tests.find((x) => x.id === id).ads; p.file.forEach((row, i) => { row.planned = $(`[data-tp-file="${i}"]`).checked; }); const on = p.file.filter((row) => row.planned); if (on.length && on.length <= n) { p.rows = on; tpRead(id, '', p.column); } else { p.error = ['tp.err.pick', { n }]; tpDraw(); tpFocus('[data-action="tp-picked"]'); } }, 'tp-more'() { TP().rows.push({}); tpDraw(); }, brief() { makeBrief(); },
+  async 'tp-restart'() { try { await api('/api/tests/restart', { method: 'POST', body: { card: TP().card } }); } catch { /* the tests go on counting */ } await tpBook(); await tpPreview(); tpFocus('#tp-sheet .btn'); }, 'tp-save': tpSave, 'tp-open': tpOpen, 'tp-read'(value) { tpRead(value); }, 'tp-picked'(id) { const p = TP(), n = p.book.tests.find((x) => x.id === id).ads; p.file.forEach((row, i) => { row.planned = $(`[data-tp-file="${i}"]`).checked; }); const on = p.file.filter((row) => row.planned); if (on.length && on.length <= n) { p.rows = on; tpRead(id, '', p.column); } else { p.error = ['tp.err.pick', { n }]; tpDraw(); tpFocus('[data-action="tp-picked"]'); } }, 'tp-more'() { TP().rows.push({}); tpDraw(); }, brief() { makeBrief(); },
   'brief-ads'(value) { makeBrief({ ads: Number(value) }); },
   'choose-page'(value) {
     const match = S.pages && (S.pages.pages || []).find((p) => p.page_id === value);

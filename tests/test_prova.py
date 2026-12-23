@@ -54,7 +54,8 @@ def test_expected_gain_agrees_with_a_simulation():
             got.append(n)
         best = max(range(ads), key=lambda i: got[i])
         end = sum(got) - ads * units
-        if (shape + got[best]) / (shape + units) > 1:
+        average = (prova.PRIOR_RESULTS + sum(got)) / (prova.PRIOR_RESULTS + ads * units)         # the whole test speaks
+        if got[best] >= units and (shape + got[best]) / (shape / average + units) > 1:
             end += (true[best] - 1) * follow
         total, losses = total + end, losses + (end < 0)
     assert found["gain"] == pytest.approx(total / rounds, abs=0.6)
@@ -70,7 +71,7 @@ def test_the_plan_of_the_gym():
     plan = prova.plan(30, 375, 50, 3000)
     assert plan["ads"] == 4 and plan["per_ad"] == 93.75 and plan["stop"] == 75 and plan["at_risk"] == 575
     assert 0.3 < plan["loss"] < 0.45 < plan["loss_low"]
-    assert plan["needs"] == 4 and 0.8 < plan["goes_on"] < 0.9 and plan["worst"] > plan["at_risk"]      # the follow-up can be lost too
+    assert plan["needs"] == 4 and 0.7 < plan["goes_on"] < 0.85 and plan["worst"] > plan["at_risk"]      # the follow-up can be lost too
     assert plan["stop_error"] == round(math.exp(-2.5), 2)
     assert plan == prova.plan(30, 375, 50, 3000)                       # the same figures at every opening
 
@@ -118,7 +119,11 @@ def test_the_plan_and_the_reading_follow_one_rule():
             found = prova.read(rows, 30, planned=plan["per_ad"])
             verdicts = {ad["name"]: ad["verdict"] for ad in found["ads"]}
             assert found["over"] and "wait" not in verdicts.values()
-            assert (verdicts["best"] == "raise") == (top >= plan["needs"]), (budget, top)
+            alone = prova._goes_on(top, top, plan["ads"], plan["per_ad"] / 30, 1.0, prova.PRIOR_RESULTS, 1 / prova.SPREAD ** 2)
+            assert (verdicts["best"] == "raise") == alone, (budget, top)
+            others = plan["per_ad"] / 30                                             # the others do as assumed
+            assert prova._goes_on(top, top + (plan["ads"] - 1) * others, plan["ads"], others, 1.0, prova.PRIOR_RESULTS,
+                                  1 / prova.SPREAD ** 2) == (top >= plan["needs"])
     early = prova.read([{"name": "a", "spend": 40, "results": 2}, {"name": "b", "spend": 40, "results": 1}], 30, planned=93.75)
     assert not early["over"] and {ad["verdict"] for ad in early["ads"]} == {"wait"}
 
@@ -205,7 +210,8 @@ def test_carts_without_sales_are_checked_not_switched_off():
 
 
 def test_calibration_recovers_the_account():
-    assert prova.calibrate([(3, 3)] * 3)["own_data"] is False
+    few = prova.calibrate([(3, 0)] * 3)                                              # few ads move the average, not the spread
+    assert few["mean"] == round(8 / 17, 3) and few["spread"] == prova.SPREAD and prova.calibrate([])["own_data"] is False
     rng, shape = random.Random(4), 1 / 0.6 ** 2
     pairs = []
     for _ in range(400):
@@ -257,7 +263,7 @@ def test_good_earlier_tests_never_push_money_on_an_ad_that_does_not_pay(tmp_path
     assert service["test"]["known"] is None and {ad["verdict"] for ad in service["ads"]} == {"stop"}
     first = quaderno.load(tmp_path)[-1]["id"]
     assert quaderno.drop(first, tmp_path) and not quaderno.drop(first, tmp_path) and len(quaderno.load(tmp_path)) == 2
-    assert prossima.preview(lamp, tmp_path)["learned"]["own_data"] is False                       # what is deleted no longer counts
+    assert prossima.preview(lamp, tmp_path)["learned"]["mean"] < 1                                # what is deleted no longer counts
     for mean in (0.6, 1.0, 1.8, 3.0):
         for spend in (60, 90, 200):
             for results in range(0, 9):
@@ -276,11 +282,12 @@ def test_every_outcome_gives_a_headline_that_agrees_with_its_rows():
     ads = [(spend, results, cart) for spend in (12, 40, 86.62, 260) for results, cart in ((0, 0), (0, 1), (0, 7), (1, 4), (2, 0), (3, 9), (12, 20))]
     seen = set()
     for mean, spread in ((0.6, 0.48), (1.0, 0.51), (1.9, 0.48)):
-        shape, rate = 1 / spread ** 2, 1 / spread ** 2 / mean
+        shape = 1 / spread ** 2
         for group in itertools.combinations_with_replacement(ads, 3):
             for missing in (0, 1):
                 found = _quick(group, cost, mean, spread, each, missing)
                 rows, now = found["ads"], found["next"]
+                rate = shape / min(max((mean * 8 + sum(ad[1] for ad in group)) / (8 + sum(ad[0] for ad in group) / cost), 0.2), 3)
                 verdicts = {row["verdict"] for row in rows}
                 seen.add(now)
                 assert (now == "missing") == bool(missing) and not (missing and found["over"])
@@ -290,7 +297,8 @@ def test_every_outcome_gives_a_headline_that_agrees_with_its_rows():
                     assert "wait" not in verdicts and now in ("over", "level", "check", "stop")
                     assert (now in ("over", "level")) == ("raise" in verdicts)
                 if verdicts <= {"stop", "check"} and not missing:
-                    nobody_buys = not any(results for _, results, _ in group) and sum(cart for _, _, cart in group) >= 5
+                    carts = sum(cart for _, _, cart in group)
+                    nobody_buys = carts >= 5 and sum(results for _, results, _ in group) <= carts * 0.05
                     assert now == ("check" if nobody_buys else "stop")
                 if now == "wait":
                     assert "wait" in verdicts and any(spend < each for spend, _, _ in group)
@@ -344,7 +352,7 @@ def test_more_sales_never_make_a_verdict_or_a_plan_worse():
 def test_a_cost_added_later_changes_the_orders_already_given(tmp_path):
     lamp = {"kind": "product", "product": "Lamp", "price": 89.9, "product_cost": 38, "market": "IT"}
     test = prossima.start(lamp, home=tmp_path)["test"]
-    rows = [{"name": f"A{i}", "spend": 86.62, "results": n} for i, n in enumerate((3, 1, 1, 0, 0))]
+    rows = [{"name": f"A{i}", "spend": 86.62, "results": n} for i, n in enumerate((5, 1, 1, 0, 0))]
     assert prossima.finish(test["id"], rows, home=tmp_path)["next"] == "over"
     shipped = {**lamp, "shipping_cost": 10}
     seen = prossima.preview(shipped, tmp_path)["tests"][0]
@@ -361,6 +369,32 @@ def test_a_cost_added_later_changes_the_orders_already_given(tmp_path):
     assert quaderno.load(tmp_path)[0]["results"][0]["expected"] < second                         # the earlier test was corrected
 
 
+def test_the_sheet_and_the_verdicts_start_from_the_same_figures(tmp_path):
+    lamp = {"kind": "product", "product": "Lamp", "price": 89.9, "product_cost": 38, "market": "IT"}
+    for number, results in enumerate(((3, 0, 0, 1, 0), (2, 2, 1, 2, 1), (8, 7, 6, 5, 4), (0, 0, 0, 0, 0), (9, 0, 0, 0, 0))):
+        home = tmp_path / str(number)
+        for _ in range(2):                                                                       # also after an earlier test
+            test = prossima.start(lamp, home=home)["test"]
+            each = [{"name": f"A{i}", "spend": test["per_ad"], "results": n} for i, n in enumerate((results * 2)[:test["ads"]])]
+            found = prossima.finish(test["id"], each, home=home)
+            sheet = prossima.preview(lamp, home)
+            assert found["assumptions"]["mean"] == pytest.approx(sheet["learned"]["mean"], abs=0.011)
+            if not sheet["plan"].get("worth", True) or found["next"] == "stop":
+                assert sheet["learned"]["mean"] < 1
+            if not sheet["plan"]["enough"] or not sheet["plan"]["worth"]:
+                break
+    # the case of a weak test: three sales on one ad do not speak against four ads that sold once
+    weak = prossima.preview(lamp, tmp_path / "0")
+    assert weak["tests"][0]["next"] == "stop" and weak["learned"]["past"] == 0.32
+    # the user changed the page: the tests stay, and no longer count
+    assert prossima.restart(lamp, tmp_path / "0")["set_aside"] == 1
+    again = prossima.preview(lamp, tmp_path / "0")
+    assert again["learned"]["own_data"] is False and again["plan"]["worth"] and again["tests"][0]["era"] == 1
+    assert prossima.restart({**lamp, "product": "Other"}, tmp_path / "0")["set_aside"] == 0
+    for price in (89.9, 100, 110, 120, 150, 200):                                                # a higher price forgets nothing
+        assert prossima.preview({**lamp, "price": price}, tmp_path / "3")["learned"]["mean"] < 0.5
+
+
 def test_earlier_tests_are_measured_against_the_cost_of_today(tmp_path):
     lamp = {"kind": "product", "product": "Lamp", "price": 89.9, "product_cost": 38, "market": "IT"}
     def finished(results, carts=0):
@@ -373,7 +407,7 @@ def test_earlier_tests_are_measured_against_the_cost_of_today(tmp_path):
     dearer = prossima.preview({**lamp, "price": 150}, tmp_path)["learned"]
     cheaper = prossima.preview({**lamp, "price": 60}, tmp_path)["learned"]
     assert now["past"] == 0.32 and now["past"] < now["mean"] < 1                   # what they yielded, and what the app assumes
-    assert cheaper["past"] < now["past"] < dearer["past"] == pytest.approx(0.32 * 82.48 / 34.65, abs=0.01)
+    assert cheaper["past"] < now["past"] == dearer["past"]                          # nobody knows who would buy at a higher price
     third = finished((4, 1, 1, 1, 1))
     assert third["test"]["known"] == 0.32
     before = quaderno.load(tmp_path)[0]["results"][0]["expected"]
@@ -408,7 +442,7 @@ def test_preview_saves_nothing_and_start_writes_the_notebook(tmp_path):
 def test_results_change_the_next_plan(tmp_path):
     ids = [prossima.start(GYM, home=tmp_path)["test"]["id"] for _ in range(2)]
     first = prossima.finish(ids[0], [{"name": f"a{n}", "spend": 90, "results": n} for n in (0, 1, 2, 3)], home=tmp_path)
-    assert first["learned"]["own_data"] is False                       # four ads are not enough
+    assert 0.6 < first["learned"]["mean"] < 1                          # four ads already count a little
     second = prossima.finish(ids[1], [{"name": f"b{n}", "spend": 90, "results": n} for n in (1, 0, 2, 1)], home=tmp_path)
     assert second["learned"]["own_data"] and second["learned"]["mean"] < 0.6
     after = prossima.preview(GYM, tmp_path)["plan"]

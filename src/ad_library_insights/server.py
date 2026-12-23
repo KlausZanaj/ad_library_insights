@@ -505,7 +505,7 @@ def count_promises(country: str, page_id: str, labels: dict) -> dict:
 
 @mcp.tool
 def plan_test(budget: float | None = None, make_cost: float | None = None, follow: float | None = None,
-              ads: list[dict] | None = None, name: str = "", save: bool = False) -> dict:
+              ads: list[dict] | None = None, name: str = "", save: bool = False, restart: bool = False) -> dict:
     """The user's next test: how many ads, how much each, when to stop, the money at risk.
 
     Works on the saved project card (save_project). The number of ads is the smallest whose
@@ -517,10 +517,14 @@ def plan_test(budget: float | None = None, make_cost: float | None = None, follo
         budget, make_cost, follow: replace the figures of the card for this call.
         ads: with save, what each ad tries: {"name": str, "changes": str}.
         save: write the test in the user's notebook, so that read_test can read its results.
+        restart: only when the user says that the offer, the price or the page has changed since the
+            earlier tests of this product: from now on they no longer count.
     """
     card = project.load()
     if not card:
         return {"ok": False, "outcome": "project_required", "note": "Call save_project first."}
+    if restart:
+        prossima.restart(card)
     given = {"test_budget": budget, "make_cost": make_cost, "follow": follow}
     card = {**card, **{key: value for key, value in given.items() if value is not None}}
     return prossima.start(card, ads, name) if save else prossima.preview(card)
@@ -537,8 +541,8 @@ def read_test(test_id: str = "", ads: list[dict] | None = None, csv_path: str = 
 
     Called without arguments it lists the saved tests. "beats" is the chance that an ad really
     stays under the most a result may cost, "best" the chance that it is the best of the group.
-    The figures are stored and, after enough results of the same product, move the general assumptions of
-    plan_test towards the user's own ("learned" in the answer).
+    The figures are stored and, move the general assumptions of plan_test for the same product
+    towards the user's own ("learned" in the answer).
 
     A CSV may hold other campaigns. When its names do not cover the planned ads, nothing is read: the
     answer is error "choose" with the rows; call again with ads set to the rows that belong to the test.
@@ -849,6 +853,8 @@ async def app_studio_action(action: str, payload: dict | None = None) -> dict:
             return prossima.notebook()
         if action == "add_test":
             return prossima.start(data.get("card") or {}, data.get("ads") or [], str(data.get("name") or ""))
+        if action == "restart_tests":
+            return prossima.restart(data.get("card") or {})
         if action == "test_results":
             return prossima.finish(str(data.get("id") or ""), data.get("rows") or [], str(data.get("csv") or ""),
                                    column=str(data.get("column") or ""), card=data.get("card"))

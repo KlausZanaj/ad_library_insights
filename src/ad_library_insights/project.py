@@ -129,7 +129,7 @@ def test_plan(card: dict, known: dict | None = None) -> dict:
     cost = result_cost(card)["max_cost"]
     budget = card.get("test_budget") or cost * prova.STOP_AT * 5
     return prova.plan(cost, budget, card.get("make_cost") or 0, card.get("follow"),
-                      known["mean"], known["spread"], known["own_data"])
+                      known["mean"], known["spread"], known["own_data"], known["weight"])
 
 
 test_plan.__test__ = False        # not a test, whatever pytest makes of the name

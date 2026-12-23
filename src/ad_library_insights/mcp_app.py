@@ -60,6 +60,7 @@ def _compact_js(raw: str) -> str:
     """Trim comments, blank lines and the spaces that separate nothing, leaving the code as it is."""
     lines = (_JS_ENDINGS.sub(r"\1", line).strip() for line in raw.splitlines() if line.strip())
     code = _tighten(_JS_COMMENTS.sub("", "\n".join(lines)))
+    code = code.replace('<button type="button"', "<button")        # the type matters only inside a form, and no form has buttons
     short = _PLAIN_TEXT.sub(r"E(\1)", code)               # the commonest call of the page, 400 times over
     if short == code:
         return code

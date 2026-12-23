@@ -1163,6 +1163,10 @@ def test_page_search_opens_the_drawing_into_pictures_and_shows_progress(site, pa
 def test_page_level_menu_sits_beside_the_country_and_explains_each_level(site, page_of):
     page = page_of("it")
     page.wait_for_selector(".ask-level")
+    page.wait_for_function("wallAds !== null")
+    page.wait_for_function("""() => { const y = document.querySelector('#search .fields').getBoundingClientRect().y;
+        window.__same = window.__y === y ? (window.__same || 0) + 1 : 0; window.__y = y; return window.__same >= 5; }""",
+                           polling=150)                                       # the entrance is over: still for 0.75 s
     before = page.locator("#search .fields").bounding_box()["y"]
     page.click(".ask-level")
     assert _count(page, ".lmenu [role=menuitemradio]") == 3 and _count(page, ".lmenu .lv-art") == 3

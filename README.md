@@ -87,7 +87,7 @@ Enter what a customer is worth to you and how much you want to spend. You get th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/level-3-dark.png">
-  <img src="docs/images/level-3-light.png" alt="Test sheet: 4 ads at 93.75 euros each. A contact may cost up to 29.13 euros. Turn an ad off at 72.83 euros with no contact. The test costs 575 euros. About 37 tests like this one in 100 close at a loss, counting the 3,000 euros spent afterwards.">
+  <img src="docs/images/level-3-light.png" alt="Test sheet: 4 ads at 93.75 euros each. A contact may cost up to 29.13 euros. Turn an ad off at 72.83 euros with no contact. The test costs 575 euros. About 41 tests like this one in 100 close at a loss, counting the 3,000 euros spent afterwards.">
 </picture>
 
 If this is useful to you, a star helps other people find it.
@@ -105,7 +105,7 @@ Every figure is computed by Python code you can read. No AI model counts, ranks 
 | When do I turn an ad off? | After 2.5 times the most a result may cost, with no result | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 | Does the best ad deserve more money? | Only if its expected cost is below the most a result may cost. With few results the estimate stays close to the average ad, so a lucky start does not pass for a winner | [`lab/prova.py`](src/ad_library_insights/lab/prova.py) |
 
-When advice rests on a study, the app names it, says what was measured and where it does not apply. An example: the app assumes ads differ from each other by about half of their average, a spread measured on [617 ads in 146 experiments](https://alexandercoppock.com/hewitt_etal_2024.pdf). Those were political ads in the United States, and the app says so. After five ads of your own for the same product, it moves both figures towards yours little by little.
+When advice rests on a study, the app names it, says what was measured and where it does not apply. An example: the app assumes ads differ from each other by about half of their average, a spread measured on [617 ads in 146 experiments](https://alexandercoppock.com/hewitt_etal_2024.pdf). Those were political ads in the United States, and the app says so. As you enter the results of your own tests, the average moves towards your ads, one product at a time.
 
 All formulas, thresholds and studies are in [docs/methods.md](docs/methods.md).
 

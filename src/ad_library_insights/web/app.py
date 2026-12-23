@@ -311,6 +311,9 @@ class Workspace:
         return await self._test(request, lambda body: prossima.start(
             body.get("card") or {}, body.get("ads") or [], str(body.get("name") or ""), self.home))
 
+    async def restart_tests(self, request: Request) -> Response:
+        return await self._test(request, lambda body: prossima.restart(body.get("card") or {}, self.home))
+
     async def test_results(self, request: Request) -> Response:
         return await self._test(request, lambda body: prossima.finish(
             request.path_params["test_id"], body.get("rows") or [], str(body.get("csv") or ""), self.home,
@@ -825,6 +828,7 @@ def create_app(client: AdLibraryClient | None = None, home: Path | None = None,
         Route("/api/ai/promises", space.run_promises, methods=["POST"]),
         Route("/api/tests/plan", space.test_plan, methods=["POST"]),
         Route("/api/tests", space.tests, methods=["GET", "POST"]),
+        Route("/api/tests/restart", space.restart_tests, methods=["POST"]),
         Route("/api/tests/{test_id}", space.drop_test, methods=["DELETE"]),
         Route("/api/tests/{test_id}/results", space.test_results, methods=["POST"]),
         Route("/api/durata", space.create_durata_job, methods=["POST"]),

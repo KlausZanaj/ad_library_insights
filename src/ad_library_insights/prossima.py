@@ -105,8 +105,13 @@ def finish(test_id: str, rows: list[dict] | None = None, csv: str = "", home: Pa
     if not any(row.get("spend") and row.get("results") is not None for row in rows):
         return {"ok": False, "error": "empty"}
     found = quaderno.record(test_id, rows, home, column=column, card=_today(card, home))
-    return {"ok": True, **found, "learned": quaderno.learned(home, found["test"])}
+    return {"ok": True, **found, "learned": quaderno.learned(home, _today(card, home))}
+
+
+def restart(card: dict, home: Path | None = None) -> dict:
+    """Set the earlier tests of a product aside, after a change of offer, price or page."""
+    return {"ok": True, "set_aside": quaderno.restart(card, home)}
 
 
 def notebook(home: Path | None = None) -> dict:
-    return {"ok": True, "tests": quaderno.refresh(quaderno.load(home), project.load(home)), "needs": prova.MIN_PAST_ADS}
+    return {"ok": True, "tests": quaderno.refresh(quaderno.load(home), project.load(home))}

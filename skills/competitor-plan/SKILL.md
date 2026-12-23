@@ -84,9 +84,10 @@ planned.
 -   Every figure comes from `plan_test`, `read_test` or the pack. Never add a
     forecast, a score or a chance of success of your own.
 -   The two assumptions of the plan are always written next to the odds: the
-    average ad breaks even, and ads differ by about half of the average. After
-    enough results of the user's own for the same product the program moves them
-    towards those: say which ones are in use.
+    average ad breaks even, and ads differ by about half of the average. The
+    user's own results for the same product move them: say which ones are in use.
+    If the user has changed the offer, the price or the page since then, call
+    `plan_test` with `restart`.
 -   Meta publishes no spend and no sales for the competitor. Never state what
     the competitor earns, nor that something works because the competitor does
     it.

@@ -3,13 +3,13 @@
 Everything is worked out in "results at break-even": the spend divided by the most one result may
 cost. An ad that is exactly at break-even brings one result per unit. Ads differ from each other:
 their true yield is drawn from a gamma distribution, and the results of an ad with a given yield
-are Poisson. With that, the value of testing K ads and going on with the best can be computed
-exactly, and the chance of closing at a loss is measured on seeded draws.
+are Poisson. With that, the value of testing K ads and going on with the best, and the chance of
+closing at a loss, are measured on seeded draws.
 
 Two assumptions carry the plan and are always shown: the average ad breaks even, and ads differ
 by about half of their average (the spread measured on 617 ads in 146 experiments, Hewitt,
-Broockman, Coppock et al. 2024, which are political ads). After a few tests of one's own,
-``calibrate`` moves both, little by little, towards the figures of the user's own ads.
+Broockman, Coppock et al. 2024, which are political ads). Every result read moves the average
+towards the user's own ads: those of earlier tests (``calibrate``) and those of the test itself.
 
 One rule decides what happens after the test, in the plan and in the reading alike: go on with the
 best ad when its expected cost is below the most a result may cost. The expected cost is prudent:
@@ -93,40 +93,50 @@ def _counts(shape: float, rate: float, units: float) -> list[float]:
     return out
 
 
+def _average(mean: float, weight: float, units: float, results: float) -> float:
+    """The average yield after some more ads: what was assumed weighs ``weight`` results."""
+    return min(max((mean * weight + results) / (weight + units), 0.2), 3.0)
+
+
 def _outlook(ads: int, units: float, follow: float, mean: float, spread: float, make: float,
-             seed: int = 11) -> dict:
-    """Expected gain and chance of a loss, in break-even units. ``make`` is the cost of one ad."""
+             weight: float = PRIOR_RESULTS, assumed: float | None = None, seed: int = 11) -> dict:
+    """Expected gain and chance of a loss, in break-even units. ``make`` is the cost of one ad.
+
+    ``mean`` is the true average yield, ``assumed`` the one the reader starts from. The best ad goes
+    on by the rule of ``read``, which weighs the results of the whole test.
+    """
     shape = 1 / spread ** 2
     rate = shape / mean
-    chances = _counts(shape, rate, units)
     ladder, total = [], 0.0
-    for p in chances:
+    for p in _counts(shape, rate, units):
         total += p
         ladder.append(min(total, 1.0))
-    after = [(shape + n) / (rate + units) for n in range(len(chances))]
-    expected, before = 0.0, 0.0
-    for n, upto in enumerate(ladder):                    # the best of K: F^K
-        now = upto ** ads
-        expected += (now - before) * (max(0.0, after[n] - 1) if n >= units else 0) * follow
-        before = now
-    gain = ads * units * (mean - 1) + expected - ads * make
+    after = [(shape + n) / (rate + units) for n in range(len(ladder))]
     rng = random.Random(seed)
-    goes, ends = 0, []
+    goes, more, ends = 0, 0.0, []
     for _ in range(DRAWS):
         found = [min(bisect.bisect_left(ladder, rng.random()), len(ladder) - 1) for _ in range(ads)]
-        best = max(found)
-        end = sum(found) - ads * units - ads * make
-        if after[best] > 1 and best >= units:
+        best, end = max(found), sum(found) - ads * units - ads * make
+        if _goes_on(best, sum(found), ads, units, assumed or mean, weight, shape):
             goes += 1
+            more += (after[best] - 1) * follow
             end += (rng.gammavariate(shape + best, 1 / (rate + units)) - 1) * follow
         ends.append(end)
     ends.sort()
-    return {"gain": gain, "loss": sum(end < 0 for end in ends) / DRAWS, "goes_on": goes / DRAWS,
+    return {"gain": ads * units * (mean - 1) + more / DRAWS - ads * make,
+            "loss": sum(end < 0 for end in ends) / DRAWS, "goes_on": goes / DRAWS,
             "worst": max(0.0, -ends[DRAWS // 20])}       # five tests in a hundred lose more than this
 
 
+def _goes_on(best: float, results: float, ads: int, units: float, mean: float, weight: float, shape: float) -> bool:
+    """Whether an ad with ``best`` results gets the money, when the whole test brought ``results``."""
+    average = _average(mean, weight, ads * units, results)
+    return best >= units and shape / average + units < shape + best
+
+
 def plan(cost: float, budget: float, make_cost: float = 0.0, follow: float | None = None,
-         mean: float = MEAN, spread: float = SPREAD, own_data: bool = False) -> dict:
+         mean: float = MEAN, spread: float = SPREAD, own_data: bool = False,
+         weight: float = PRIOR_RESULTS) -> dict:
     """How many ads to test with ``budget`` when one result may cost at most ``cost``.
 
     ``follow`` is what will be spent on the best ad afterwards, only if the test says it is worth
@@ -149,21 +159,22 @@ def plan(cost: float, budget: float, make_cost: float = 0.0, follow: float | Non
         return {**base, "enough": False}
     options = []
     for ads in range(2, limit + 1):
-        found = _outlook(ads, units / ads, follow / cost, mean, spread, make_cost / cost)
+        found = _outlook(ads, units / ads, follow / cost, mean, spread, make_cost / cost, weight)
         options.append({"ads": ads, "gain": round(found["gain"] * cost), "loss": round(found["loss"], 2),
                         "goes_on": round(found["goes_on"], 2), "worst": round(found["worst"] * cost, -1)})
     best = max(option["gain"] for option in options)
     chosen = next(o for o in options if o["gain"] >= best - max(abs(best) * 0.05, cost * 0.1))
     ads = chosen["ads"]
-    low = _outlook(ads, units / ads, follow / cost, mean * LOW_MEAN, spread, make_cost / cost)
+    low = _outlook(ads, units / ads, follow / cost, mean * LOW_MEAN, spread, make_cost / cost, weight, mean)
     per_ad = budget / ads
     stop = min(cost * STOP_AT, per_ad)
-    shape = 1 / spread ** 2
+    shape, each = 1 / spread ** 2, per_ad / cost
+    needs = next(n for n in range(1, 10 ** 6) if _goes_on(n, n + (ads - 1) * each * mean, ads, each, mean, weight, shape))
     return {**base, "enough": True, "ads": ads, "per_ad": round(per_ad, 2), "stop": round(stop, 2),
             "stop_error": round(math.exp(-stop / cost), 2), "making": round(make_cost * ads, 2),
             "at_risk": round(budget + make_cost * ads, 2), "loss": chosen["loss"], "loss_low": round(low["loss"], 2),
             "goes_on": chosen["goes_on"], "worst": chosen["worst"],
-            "needs": max(1, math.ceil(per_ad / cost - 1e-9), math.floor(shape / mean + per_ad / cost - shape + 1e-9) + 1),     # results that make it go on
+            "needs": needs,                              # results that make it go on when the others do as assumed
             "gain": chosen["gain"], "worth": chosen["gain"] > 0, "options": options}
 
 
@@ -205,9 +216,11 @@ def _pays(row: dict, cost: float) -> bool:
 
 
 def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPREAD,
-         planned: float | None = None, missing: int = 0) -> dict:
+         planned: float | None = None, missing: int = 0, weight: float = PRIOR_RESULTS) -> dict:
     """What the results of a test allow one to say, ad by ad.
 
+    ``mean`` and ``weight`` are what earlier tests taught (``calibrate``). The results of this test move
+    that average too: when all the others fail, the best ad needs more to be believed.
     Rows are ``{"name", "spend", "results"}`` with an optional ``add_to_cart``. ``beats`` is the
     chance that the ad really brings results below the maximum cost, ``best`` the chance that it
     is the best of the group, ``expected`` the prudent cost of its next results. ``planned`` is the
@@ -220,7 +233,6 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
     """
     cost = _positive(cost, "max_cost")
     shape, clean = 1 / spread ** 2, []
-    rate = shape / mean
     stop = round(min(STOP_AT * cost, float(planned or math.inf)), 2)     # as the sheet writes it
     for number, row in enumerate(rows, start=1):
         spend, results = float(row.get("spend") or 0), float(row.get("results") or 0)
@@ -234,6 +246,8 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
     clean = [row for row in clean if row["spend"] > 0][:50]
     if not clean:
         raise ValueError("no ad with a spend to read")
+    mean = _average(mean, weight, sum(row["spend"] for row in clean) / cost, sum(row["results"] for row in clean))
+    rate = shape / mean
     rng = random.Random(11)
     draws = [0] * len(clean)
     after = [(shape + row["results"], rate + row["spend"] / cost) for row in clean]
@@ -271,9 +285,9 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
         now = "raise" if not over else "level" if verdicts.count("raise") > 1 else "over"
     elif {"wait", "keep"} & set(verdicts):
         now = "wait"
-    else:                                                # the page is to blame only when nobody bought at all
+    else:                                                # the page is to blame when carts are many and hardly anyone bought
         carts = sum(row["add_to_cart"] or 0 for row in clean)
-        now = "check" if carts >= CARTS and not any(row["results"] for row in clean) else "stop"
+        now = "check" if carts >= CARTS and sum(row["results"] for row in clean) <= carts * 0.05 else "stop"
     spend, results = sum(r["spend"] for r in clean), sum(r["results"] for r in clean)
     return {"max_cost": round(cost, 2), "ads": clean, "over": over, "next": now, "missing": missing, "spend": round(spend, 2), "results": results,
             "balance": round(results * cost - spend, 2), "leader": clean[0]["name"], "sure": clean[0]["best"],
@@ -283,24 +297,22 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
 def calibrate(units: list[tuple[float, float]]) -> dict:
     """Average yield and spread of the user's own ads, from ``(spend / max cost, results)`` pairs.
 
-    Method of moments for Poisson counts with unequal exposure. Below five ads the general
-    assumptions stay, and so they do when both the results and those one would expect at break-even
-    are below eight: many sales teach something, and so does a large spend without them. After that both move from the general ones little by little: the
-    average of a few ads is partly luck, and five ads often look alike by chance, while a spread too
-    small would make the results of a new ad count for almost nothing.
+    The average moves from the general one a little with every result: the general one weighs as much
+    as eight. The spread needs at least five ads and eight results, found by the method of moments
+    for Poisson counts with unequal exposure, and moves slowly: five ads often look alike by chance,
+    and a spread too small would make the results of a new ad count for almost nothing.
     """
     used = [(float(t), float(v)) for t, v in units if t and t > 0]
     results = sum(v for _, v in used)
     total = sum(t for t, _ in used)
-    base = {"mean": MEAN, "spread": SPREAD, "own_data": False, "ads": len(used), "results": results,
-            "past": round(results / total, 2) if total else None}          # what they really yielded
-    if len(used) < MIN_PAST_ADS or max(results, total) < MIN_PAST_RESULTS:
-        return base
-    mean = results / total
-    scatter = sum(t * (v / t - mean) ** 2 for t, v in used)
-    room = total - sum(t * t for t, _ in used) / total
-    variance = max(0.0, (scatter - (len(used) - 1) * mean) / room) if room > 0 else 0.0
-    own = len(used) - 1 if results >= MIN_PAST_RESULTS else 0       # a handful of results says nothing of the spread
-    spread = math.sqrt((PRIOR_ADS * SPREAD ** 2 + (own * variance / mean ** 2 if own else 0)) / (PRIOR_ADS + own))
-    mean = (PRIOR_RESULTS * MEAN + results) / (PRIOR_RESULTS + total)
-    return {**base, "mean": round(min(max(mean, 0.2), 3.0), 2), "spread": round(min(max(spread, 0.2), 1.5), 2), "own_data": True}
+    raw = results / total if total else None
+    spread = SPREAD
+    if len(used) >= MIN_PAST_ADS and results >= MIN_PAST_RESULTS:
+        scatter = sum(t * (v / t - raw) ** 2 for t, v in used)
+        room = total - sum(t * t for t, _ in used) / total
+        variance = max(0.0, (scatter - (len(used) - 1) * raw) / room) if room > 0 else 0.0
+        own = len(used) - 1
+        spread = math.sqrt((PRIOR_ADS * SPREAD ** 2 + own * variance / raw ** 2) / (PRIOR_ADS + own))
+    return {"mean": round(_average(MEAN, PRIOR_RESULTS, total, results), 3), "spread": round(min(max(spread, 0.2), 1.5), 2),
+            "weight": round(PRIOR_RESULTS + total, 2), "own_data": bool(used), "ads": len(used), "results": results,
+            "past": round(raw, 2) if total else None}              # what they really yielded

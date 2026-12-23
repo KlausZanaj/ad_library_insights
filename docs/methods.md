@@ -93,23 +93,25 @@ Promises such as saving time or feeling safe cannot be read by rules, so an AI a
 
 **When to stop.** After 2.5 times the highest cost with no result, or at the planned spend of the ad when that is lower. At 2.5 times, an ad that would break even is stopped by mistake about 8 times in 100.
 
-**Risk.** The share of 6,000 simulated tests that close at a loss, counting both the test and the money spent on the best ad afterwards. It is also shown for ads that yield 30% less than expected, together with the loss exceeded in the worst 5 tests out of 100.
+**Risk.** The share of 6,000 simulated tests that close at a loss, counting both the test and the money spent on the best ad afterwards. It is also shown for ads that yield 30% less than the app assumes, together with the loss exceeded in the worst 5 tests out of 100.
 
-**Going on with the best ad.** The plan and the reading of the results follow one rule: put more money on the best ad only when its expected cost is below your limit. The expected cost blends the results of the ad with the average ad, which weighs as much as about four results:
-
-`expected cost = limit × (3.84 + spend ÷ limit) ÷ (3.84 + results)`
-
-With a limit of €29.13, an ad that spent €94 and brought 6 contacts cost €15.67 each so far, and €20.92 is the cost to expect. With 3 contacts each has cost €31.33 so far and the expected cost is €30.10, still above the limit: that ad gets no more money.
-
-The figure 3.84 belongs to the general assumptions below. Once your own ads count too, the formula becomes:
+**Going on with the best ad.** The plan and the reading of the results follow one rule: put more money on the best ad only when its expected cost is below your limit. The expected cost blends the results of the ad with the average ad:
 
 `expected cost = limit × (k ÷ m + spend ÷ limit) ÷ (k + results)`
 
-Here `m` is the average yield the app assumes for your ads, where 1 is break-even, and `k` is 1 divided by the square of the spread. If your ads have yielded less than break-even so far, a new one needs more results to be judged good. If they have yielded more, a new one gets no credit for it: an ad that has cost more than the limit so far, or has brought nothing, never gets more money.
+Here `k` is 1 divided by the square of the spread between ads, 3.84 with the general one: the average ad weighs as much as about four results. `m` is the average yield, where 1 is break-even. It starts from 1 and moves with every ad of yours for the same product, those of the test being read included:
+
+`m = (8 + results of all your ads) ÷ (8 + their spend ÷ limit)`
+
+An example with a limit of €29.13 and a first test of four ads: three spent €94 and brought 6, 3 and 2 contacts, one was stopped at €80 with none. That makes 11 contacts for 12.4 times the limit, so `m` is 0.93. The first ad has cost €15.67 a contact so far, and €21.78 is the cost to expect. The second has cost €31.33, the cost to expect is €31.32, above the limit: that ad gets no more money. Had the other three ads brought nothing, the first would need more contacts to be believed.
+
+Good tests never speak for an ad: one that has cost more than the limit so far, or has brought nothing, never gets more money, whatever `m` is.
 
 **While the test is running.** The app is more cautious, because more data is coming. It says raise when an ad has brought at least 3 results and is at least 80% likely to stay under your limit, and stop when it is at most 10% likely and has spent at least twice the limit. An ad with no result is stopped at the spend written on the sheet; if its public put at least 5 products in the cart, the app adds to check the checkout page. An ad that has spent its share and whose expected cost is above the limit is stopped at once, without waiting for the others. Otherwise it says wait. The test is over when the results of every planned ad are in and each has spent at least 90% of its share or has been stopped (an ad that never ran is entered with a spend of 0); from then on nothing waits. An ad that pays but is not the best stays on with the same budget ("Keep it on, same budget"); one whose expected cost is above the limit is turned off; ads within 2% of the best share the money.
 
-**Two assumptions, always shown.** The average ad breaks even, and ads differ by about half of their average. After five ads of your own for the same product, both move towards yours little by little, provided that they brought at least 8 results or spent at least 8 times the limit: a large spend without sales teaches as much as many sales. Tests of other products do not count, because margin and public differ. Earlier spend is measured against the highest cost of today, so a cost added later counts at once, in the plan and in the tests already read. When the price has changed, a saved test is read with the lower of the two limits, because nobody knows whether people would have bought as much at a higher price. The plan of the next test does not take that into account. The general average weighs as much as 8 results, because the average of a few ads is partly luck. The general spread weighs as much as 30 ads: five ads often look alike by chance, and a spread that is too small would turn off a good ad. A saved test can be deleted, and then it no longer counts.
+**Two assumptions, always shown.** The average ad breaks even, and ads differ by about half of their average. Every result you enter moves the first towards your own ads: the general average weighs as much as 8 results, because the average of a few ads is partly luck. The sheet of the next test and the verdicts on the last one start from the same figure. The spread moves only after five ads and eight results, and slowly, with the general one weighing as much as 30 ads: five ads often look alike by chance, and a spread that is too small would turn off a good ad.
+
+Tests of other products do not count, because margin and public differ. Earlier spend is measured against the highest cost of today, so a cost added later counts at once, in the plan and in the tests already read. When the price has changed, a saved test is measured with the lower of the two limits, because nobody knows whether people would have bought as much at a higher price. If you change the offer, the price or the page, a command under the sheet sets the earlier tests aside and the app starts afresh. A saved test can also be deleted.
 
 Code: [`lab/prova.py`](../src/ad_library_insights/lab/prova.py).
 
