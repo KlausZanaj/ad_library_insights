@@ -3347,8 +3347,8 @@ def _versus(page, a, b, rows=()):
 def test_two_companies_get_one_true_sentence_for_each_question(site, page_of):
     page = page_of("it")
     old, young = [0, 0, 0, 0, 30, 10] * 2, [10, 40, 0, 0, 0, 0] + [5, 20, 0, 0, 0, 0]
-    pace = {"state": "above", "recent": 30, "usual": 10}
-    a, b = _company("Alfa", 7, {**pace, "recent": 5}, old, forms={"image": .7, "video": .3}), _company("Beta", 30, pace, young, runs=(9, 2), forms={"image": 1})
+    pace = {"state": "above", "recent": 30, "usual": 10, "complete": True}
+    a, b = _company("Alfa", 7, {**pace, "recent": 5}, old, forms={"image": .7, "video": .3, "carousel": 0}), _company("Beta", 30, pace, young, runs=(9, 2), forms={"image": 1})
     said = [x.replace("\u2060", "") for x in _versus(page, a, b, [{"group": "pace", "key": "active_ads", "kind": "number", "a": 7, "b": 30},
                                                                    {"group": "reach", "key": "ads_with_reach", "kind": "number", "a": None, "b": None}])]
     assert said == ["Beta ha 30 annunci attivi, Alfa 7.", "Negli ultimi 28 giorni Beta ha lanciato 30 annunci, Alfa 5.", "Il messaggio più usato di Beta è in 9 annunci, quello di Alfa in 3.",
@@ -3359,20 +3359,32 @@ def test_two_companies_get_one_true_sentence_for_each_question(site, page_of):
     assert page.locator(".o-all tr:not(.group)").count() == 2 and "Un altro dato non è disponibile" in page.inner_text(".o-all")      # the empty row is told, not shown
 
     # what was not read is never compared, and never becomes a zero
-    said = _versus(page, _company("Alfa", None, {"state": "unknown", "recent": None}), _company("Beta", 0, {**pace, "reason": "partial"}))
+    said = _versus(page, _company("Alfa", None, {"state": "unknown", "recent": None}), _company("Beta", 0, {**pace, "complete": False, "reason": "partial"}))
     assert said[0].startswith("Non si può dire: gli annunci attivi di Alfa") and said[1].startswith("Non si può dire") and said[3].startswith("Non si può dire")
     assert _versus(page, _company("Alfa", 0, pace), _company("Beta", 0, pace))[:2] == ["Nessuna delle due ha annunci attivi.", "Negli ultimi 28 giorni hanno lanciato lo stesso numero di annunci: 30."]
+    # a company that stopped has a pace too, and a share the server rounded to zero is not a "never"
+    said = _versus(page, _company("Alfa", 0, {"state": "stopped", "recent": 0, "usual": None, "complete": True}, forms={"image": 1, "carousel": 0}), _company("Beta", 3, {**pace, "recent": 1}, forms={"image": .7, "carousel": .3}))
+    assert said[1] == "Negli ultimi 28 giorni Beta ha lanciato un annuncio, Alfa nessuno." and said[4] == "Alfa usa immagini nel 100% degli annunci, Beta nel 70%."
+    said = _versus(page, _company("Alfa", 1, pace, forms={"image": .5, "video": .5, "carousel": 0}), _company("Beta", 3, pace, forms={"image": .4, "carousel": .6}))
+    assert said[4] == "Beta usa caroselli nel 60% degli annunci, Alfa quasi mai."
+    said = _versus(page, _company("Alfa", 1, pace, forms={"image": .5, "video": .5}), _company("Beta", 3, pace, forms={"image": .4, "carousel": .6}))
+    assert said[4].endswith("Alfa in nessuno di quelli letti.")
+    assert "mancano gli annunci finiti" in _versus(page, _company("Alfa", 1, {**pace, "recent": None, "complete": False, "reason": "active_only"}), _company("Beta", 3, pace))[1]
     floor = _company("Beta", 1234, pace); floor["signals"]["active_ads_at_least"] = True
     assert _versus(page, _company("Alfa", 1, pace), floor)[0] == "Beta ha almeno 1.234 annunci attivi, Alfa 1."
     assert "vale 5 annunci attivi" in page.inner_text("#others .now-key") and "volte tanti" not in page.inner_text("#o-first")
 
 
 def test_a_keyword_shows_who_advertises_and_each_ad_counts_once(site, page_of):
-    result = _result(site, mode="keyword", query="standing desk", page=None)
+    result = _result(site, mode="keyword", query="standing desk", page=None, request={"active_status": "active"})
+    result["signals"].update(ads_read=10, listed_ads=10)
     result["ads"] = [{**result["ads"][0], "library_id": str(i), "advertiser": who, "copies_total": 500, "runs": [["1", "2026-11-01", None, True]] * n} for i, (who, n) in enumerate((("Alfa", 3), ("Beta", 4), ("Alfa", 3)))]
     page = page_of("it", result)
     assert page.inner_text("#others h1") == "2 inserzionisti: Alfa ha il 60% degli annunci letti."
     assert [x.split() for x in page.locator("[data-o-map=who] b").all_inner_texts()] == [["Alfa", "6"], ["Beta", "4"]]
+    assert "Letti tutti gli annunci attivi: 10." in page.inner_text("#o-first")
+    page.evaluate("S.result = { ...S.result, request: { active_status: 'all' }, ads: S.result.ads.map((ad) => ({ ...ad, status: ad.advertiser === 'Alfa' ? 'inactive' : 'active' })) }; renderResults()")
+    assert "Letti tutti gli annunci, attivi e finiti: 10. Un inserzionista ha annunci attivi, gli altri solo annunci finiti." in page.inner_text("#o-first")
     assert _count(page, "#search > *") == 0 and _count(page, "#q-people") == 0 and _count(page, ".q-index a") == 4
     page.keyboard.press("3")
     page.wait_for_function("document.activeElement.id === 'q-ideas'")
@@ -3396,11 +3408,19 @@ def test_news_say_what_changed_and_what_did_not(site, page_of):
     assert "Gli annunci attivi passano da 9 a 18. I messaggi sono gli stessi" in page.inner_text("#o-first")
     assert _count(page, ".o-shelf") == 0 and "cercata una volta sola" in page.inner_text(".o-saved li >> nth=0")
 
-    found.update(counts={"new": 2, "new_texts": 2, "stopped": 1, "changed": 0}, new=[ad, ad], stopped=[ad], survival={"measurable": False, "reason": "partial_list"})
+    found.update(counts={"new": 3, "new_texts": 2, "stopped": 2, "changed": 0}, new=[ad, ad, {**ad, "new_text": False}], stopped=[ad, {**ad, "text_goes_on": True}], survival={"measurable": False, "reason": "partial_list"})
     page.evaluate("(k) => openNews(k)", key)
     page.wait_for_selector(".o-shelf")
-    assert page.inner_text("#others h1") == "2 messaggi nuovi, un messaggio finito." and "può sembrare nuovo o finito" in page.inner_text("#o-first")
-    assert page.locator(".o-shelf .now-pick").count() == 3 and "attivo per 9 giorni" in page.inner_text(".o-shelf >> nth=1")
+    assert page.inner_text("#others h1") == "2 messaggi nuovi, un messaggio rilanciato, un messaggio finito." and "può sembrare nuovo o finito" in page.inner_text("#o-first")
+    assert page.locator(".o-shelf .now-pick").count() == 4 and "attivo per 9 giorni" in page.inner_text(".o-shelf >> nth=2")
+
+    # read in part, or only a minimum: never "the same", never a bare number
+    found.update(counts={"new": 0, "new_texts": 0, "stopped": 0, "changed": 0}, new=[], stopped=[], previous={**found["previous"], "at_least": True}, current={**found["current"], "at_least": True})
+    rows[0]["active_ads_at_least"] = True
+    page.evaluate("(k) => openNews(k)", key)
+    page.wait_for_function("document.querySelectorAll('.o-shelf').length === 0")
+    first = page.inner_text("#o-first")
+    assert "passano da almeno 9 a almeno 18" in first and "I messaggi sono gli stessi" not in first and "almeno 1 annunci attivi" in page.inner_text(".o-saved")
 
 
 def test_the_page_runs_only_its_own_code(site):

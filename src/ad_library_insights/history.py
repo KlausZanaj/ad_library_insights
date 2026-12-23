@@ -129,11 +129,22 @@ def snapshot_of(result: dict, now: datetime | None = None) -> dict:
     found = result.get("signals") or {}
     active = found.get("active_ads")
     return {"subject": subject(result), "taken_at": taken,
-            "active_ads": active, "ads_loaded": result.get("ads_parsed"),
+            "active_ads": active, "active_ads_at_least": bool(found.get("active_ads_at_least")), "ads_loaded": result.get("ads_parsed"),
             # how much of what the library lists was read, every ad counted once
             "loaded_share": found.get("loaded_share"),
             "audience_distribution": _audience_distribution(result.get("ads", [])),
             "ads": [_lite(ad) for ad in result.get("ads", [])]}
+
+
+def _floor(snapshot: dict) -> bool:
+    """Whether the active ads are only a minimum. Searches saved before this was kept: one of the EU may always be."""
+    return bool(snapshot.get("active_ads_at_least", snapshot["subject"].get("country") == "EU"))
+
+
+def _text(ad: dict) -> tuple | None:
+    """The advertiser and the words of an ad; None without words, which are never "the same words"."""
+    print_ = text_fingerprint(ad.get("body") or "")
+    return (ad.get("advertiser"), print_) if print_ else None
 
 
 def _offers(ad: dict) -> set[str]:
@@ -186,14 +197,13 @@ def compare(previous: dict, current: dict) -> dict:
     """
     before = {i: ad for ad in previous["ads"] for i in ad["ids"]}
     after = {i: ad for ad in current["ads"] for i in ad["ids"]}
-    known_texts = {(ad.get("advertiser"), text_fingerprint(ad.get("body") or "")) for ad in previous["ads"]}
+    known_texts, texts_now = ({_text(ad) for ad in side["ads"]} - {None} for side in (previous, current))
 
     new, changed = [], []
     for ad in current["ads"]:
         old = next((before[i] for i in ad["ids"] if i in before), None)
         if old is None:
-            fresh_text = (ad.get("advertiser"), text_fingerprint(ad.get("body") or "")) not in known_texts
-            new.append({**_public(ad), "new_text": fresh_text})
+            new.append({**_public(ad), "new_text": _text(ad) not in known_texts})
             continue
         if old.get("dynamic") or ad.get("dynamic"):
             continue                      # a rotating variation is not an edit
@@ -207,7 +217,8 @@ def compare(previous: dict, current: dict) -> dict:
             changed.append({**_public(ad), "fields": fields,
                             "before": {"opening": old.get("opening"), "headline": old.get("headline"),
                                        "cta": old.get("cta"), "landing_domain": old.get("landing_domain")}})
-    stopped = [_public(ad) for ad in previous["ads"] if not any(i in after for i in ad["ids"])]
+    # the same words launched again under another ad: the ad is over, what it says is not
+    stopped = [{**_public(ad), "text_goes_on": _text(ad) in texts_now} for ad in previous["ads"] if not any(i in after for i in ad["ids"])]
     new.sort(key=lambda ad: ad.get("started") or "", reverse=True)      # latest launches first
 
     then = datetime.fromisoformat(previous["taken_at"])
@@ -215,8 +226,8 @@ def compare(previous: dict, current: dict) -> dict:
     return {
         "available": True,
         "subject": current["subject"],
-        "previous": {k: previous.get(k) for k in ("taken_at", "active_ads", "ads_loaded")},
-        "current": {k: current.get(k) for k in ("taken_at", "active_ads", "ads_loaded")},
+        "previous": {**{k: previous.get(k) for k in ("taken_at", "active_ads", "ads_loaded")}, "at_least": _floor(previous)},
+        "current": {**{k: current.get(k) for k in ("taken_at", "active_ads", "ads_loaded")}, "at_least": _floor(current)},
         "days_between": round((now - then).total_seconds() / 86400, 1),
         # a keyword search loads the most shown ads, not all of them
         "sample": current["subject"]["mode"] == "keyword",
@@ -283,7 +294,7 @@ class History:
             if not last:
                 continue
             rows.append({**last["subject"], "snapshots": len(files), "last_taken_at": last["taken_at"],
-                         "active_ads": last.get("active_ads")})
+                         "active_ads": last.get("active_ads"), "active_ads_at_least": _floor(last)})
         return sorted(rows, key=lambda row: row["last_taken_at"], reverse=True)
 
 

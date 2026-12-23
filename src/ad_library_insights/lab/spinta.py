@@ -84,7 +84,10 @@ def analyze(ads: list[dict], found: dict, as_of: date, active_status: str = "all
     answer = {"state": "unknown", "active": active, "at_least": floor, "complete": complete, "reason": reason,
               "loaded_share": share, "as_of": as_of.isoformat(),
               "last_start": max(starts).isoformat() if starts else None, "last_end": max(ends).isoformat() if ends else None,
-              "year": len(year) if complete else None, "recent": None, "usual": None, "days": None,
+              "year": len(year) if complete else None,
+              # a stopped company launched something too, or nothing; without dates it is not known
+              "recent": sum((as_of - d).days < RECENT_DAYS for d in starts) if complete and (starts or not runs) else None,
+              "usual": None, "days": None,
               "previous": None, "most": None, "least": None,
               "peak": _peak(year) if complete else None, "lasted": _lasted(runs, as_of) if complete else None}
     if not active:

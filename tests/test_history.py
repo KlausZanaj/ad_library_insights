@@ -63,6 +63,25 @@ def test_new_stopped_and_changed_ads():
     assert "body" not in found["new"][0] and "ids" not in found["new"][0]
 
 
+def test_the_same_words_launched_again_are_neither_a_new_message_nor_one_that_ended():
+    before = history.snapshot_of(result(MONDAY, [ad("1", "Same text"), ad("2", "Gone"), ad("3", "")]))
+    after = history.snapshot_of(result(FRIDAY, [ad("9", "Same text"), ad("8", "")]))
+    found = history.compare(before, after)
+    assert {a["library_id"]: a["new_text"] for a in found["new"]} == {"9": False, "8": True}          # no words are never "the same words"
+    assert {a["library_id"]: a["text_goes_on"] for a in found["stopped"]} == {"1": True, "2": False, "3": False}
+
+
+def test_a_minimum_of_active_ads_stays_a_minimum_in_the_saved_search(tmp_path):
+    saved, read = history.History(tmp_path), result(MONDAY, [ad("1", "A")])
+    read["signals"]["active_ads_at_least"] = True
+    saved.record(read)
+    assert saved.subjects()[0]["active_ads_at_least"] is True
+    exact = history.snapshot_of(result(FRIDAY, [ad("1", "A")]))
+    assert [history.compare(history.snapshot_of(read), exact)[side]["at_least"] for side in ("previous", "current")] == [True, False]
+    old = {key: value for key, value in exact.items() if key != "active_ads_at_least"}                # saved before the mark was kept
+    assert not history._floor(old) and history._floor({**old, "subject": {**old["subject"], "country": "EU"}})
+
+
 def test_merged_ads_are_matched_through_any_of_their_ids():
     before = history.snapshot_of(result(MONDAY, [ad("1", "Same text", variant_ids=["2", "3"])]))
     after = history.snapshot_of(result(FRIDAY, [ad("2", "Same text", variant_ids=["3"])]))

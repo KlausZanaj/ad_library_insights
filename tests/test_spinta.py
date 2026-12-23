@@ -82,7 +82,12 @@ def test_launches_in_batches_at_a_steady_pace_are_seldom_called_a_push():
 
 def test_a_page_without_dates_is_still_told():
     answer = ask([{"library_id": "1", "started": None, "status": "active"}], active=1)
-    assert answer["state"] == "on_air" and answer["last_start"] is None
+    assert answer["state"] == "on_air" and answer["last_start"] is None and answer["recent"] is None
+
+
+def test_a_stopped_company_still_says_how_many_it_launched():
+    answer = ask(ads(5, 9, 200), active=0)
+    assert (answer["state"], answer["recent"], answer["usual"]) == ("stopped", 2, None)
 
 
 def test_stopped_needs_the_list_of_the_active_ads():

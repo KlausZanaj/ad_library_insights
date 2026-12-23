@@ -49,12 +49,12 @@ const Now = (() => {
   function detail(r) {
     const p = r.spinta, out = [], compared = !['on_air', 'stopped', 'none', 'unknown'].includes(p.state);
     const usual = p.usual ? num(p.usual) : t('now.nobody');
-    if (compared) out.push(t(`now.also${p.at_least ? '.floor' : ''}${p.lasted ? '.lasted' : ''}`, { n: num(p.active), days: p.lasted && days(p.lasted) }));
+    if (compared) out.push(tOne(`now.also${p.at_least ? '.floor' : ''}${p.lasted ? '.lasted' : ''}`, { n: num(p.active), days: p.lasted && days(p.lasted) }));
     if (turned(p)) out.push(t('now.usual', { usual }));
     if (compared && p.state !== 'steady') out.push(t('now.nospend'));            // more or fewer new ads is not more or less money
     if (p.state === 'stopped' && p.peak) out.push(t('now.peak', { n: num(p.peak.ads), of: num(p.peak.of), from: date(p.peak.from, r), to: date(p.peak.to, r) }));
     if (p.reason && ['on_air', 'stopped', 'unknown'].includes(p.state)) out.push(why(r));
-    if (r.outside_active && r.area_known !== false) out.push(t('now.elsewhere', { n: num(r.outside_active) }));
+    if (r.outside_active && r.area_known !== false) out.push(oneOrMore('now.elsewhere', r.outside_active));
     return out.join(' ') || (p.year ? t(p.year === 1 ? 'now.year.one' : 'now.year', { n: num(p.year) }) : '');
   }
   const why = (r) => { const p = r.spinta; return t(`now.why.${p.reason === 'partial' ? p.loaded_share == null ? 'missing' : p.state === 'stopped' ? 'partial.stopped' : 'partial' : p.reason}`, { share: pct(p.loaded_share), recent: num(p.recent), usual: p.usual ? num(p.usual) : t('now.nobody') }); };
