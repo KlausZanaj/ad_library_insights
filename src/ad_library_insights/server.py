@@ -392,7 +392,7 @@ def save_project(product: str, market: str, price: float | None = None, product_
     card, errors = project.save(payload)
     if errors:
         return {"ok": False, "errors": errors}
-    return {"ok": True, "project": card, "numbers": briefs.test_numbers(card, known=quaderno.learned())}
+    return {"ok": True, "project": card, "numbers": briefs.test_numbers(card, known=quaderno.learned(card=card))}
 
 
 @mcp.tool
@@ -443,7 +443,7 @@ async def prepare_analysis(country: str, level: str = "analysis", page_id: str =
         await _deepen(result, ads, frames, use_cache)
         compared = confronto.Companies().report(result["country"], page_id) if page_id.isdigit() else None
         made = briefs.prepare(level, result, ads, frames, card, language, differences=compared,
-                              known=quaderno.learned())
+                              known=quaderno.learned(card=card))
     except ValueError as exc:
         return {"ok": False, "error": str(exc)}
     made.pop("text")
@@ -537,8 +537,8 @@ def read_test(test_id: str = "", ads: list[dict] | None = None, csv_path: str = 
 
     Called without arguments it lists the saved tests. "beats" is the chance that an ad really
     stays under the most a result may cost, "best" the chance that it is the best of the group.
-    The figures are stored and, after enough results, replace the general assumptions of
-    plan_test with the user's own.
+    The figures are stored and, after enough results of the same product, move the general assumptions of
+    plan_test towards the user's own ("learned" in the answer).
 
     A CSV may hold other campaigns. When its names do not cover the planned ads, nothing is read: the
     answer is error "choose" with the rows; call again with ads set to the rows that belong to the test.

@@ -101,15 +101,15 @@ Promises such as saving time or feeling safe cannot be read by rules, so an AI a
 
 With a limit of €29.13, an ad that spent €94 and brought 6 contacts cost €15.67 each so far, and €20.92 is the cost to expect. With 3 contacts each has cost €31.33 so far and the expected cost is €30.10, still above the limit: that ad gets no more money.
 
-The figure 3.84 belongs to the general assumptions below. Once the app uses your own ads the formula becomes:
+The figure 3.84 belongs to the general assumptions below. Once your own ads count too, the formula becomes:
 
 `expected cost = limit × (k ÷ m + spend ÷ limit) ÷ (k + results)`
 
-Here `m` is the average yield of your ads, where 1 is break-even, and `k` is 1 divided by the square of the spread. If your ads have yielded less than break-even so far, a new one needs more results to be judged good.
+Here `m` is the average yield the app assumes for your ads, where 1 is break-even, and `k` is 1 divided by the square of the spread. If your ads have yielded less than break-even so far, a new one needs more results to be judged good. If they have yielded more, a new one gets no credit for it: an ad that has cost more than the limit so far, or has brought nothing, never gets more money.
 
 **While the test is running.** The app is more cautious, because more data is coming. It says raise when an ad is at least 80% likely to stay under your limit, and stop when it is at most 10% likely and has spent at least twice the limit. With no sale but products in the cart, it says to check the page. Otherwise it says wait. The test is over when the results of every planned ad are in and each has spent at least 90% of its share or has been stopped (an ad that never ran is entered with a spend of 0); from then on nothing waits. An ad that pays but is not the best stays on with the same budget ("Keep it on, same budget"); one whose expected cost is above the limit is turned off; ads within 2% of the best share the money.
 
-**Two assumptions, always shown.** The average ad breaks even, and ads differ by about half of their average. After five ads and eight results of your own, the average is yours. The spread moves towards yours little by little, with the general one weighing as much as 30 ads: five ads often look alike by chance, and a spread that is too small would turn off a good ad.
+**Two assumptions, always shown.** The average ad breaks even, and ads differ by about half of their average. After five ads and eight results of your own for the same product, both move towards yours little by little. Tests of other products do not count, because margin and public differ. The general average weighs as much as 8 results, because the average of a few ads is partly luck. The general spread weighs as much as 30 ads: five ads often look alike by chance, and a spread that is too small would turn off a good ad. A saved test can be deleted, and then it no longer counts.
 
 Code: [`lab/prova.py`](../src/ad_library_insights/lab/prova.py).
 

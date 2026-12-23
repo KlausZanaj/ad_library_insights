@@ -217,7 +217,7 @@ def test_calibration_recovers_the_account():
 def test_one_test_of_five_ads_does_not_turn_off_a_good_ad():
     limit = 34.65
     found = prova.calibrate([(2.5, results) for results in (2, 2, 1, 2, 1)])
-    assert found["mean"] == 0.64 and 0.45 < found["spread"] < 0.51              # five ads that look alike prove little
+    assert found["mean"] == 0.78 and 0.45 < found["spread"] < 0.51              # five ads that look alike prove little
     best = prova.read([{"name": "A", "spend": 216.56, "results": 10}, {"name": "B", "spend": 216.56, "results": 3}], limit,
                       found["mean"], found["spread"], 216.56)["ads"][0]
     assert best["name"] == "A" and best["verdict"] == "raise" and best["expected"] < limit
@@ -238,6 +238,32 @@ def _poisson(rng, mean):
     while clock < mean:
         n, clock = n + 1, clock + rng.expovariate(1)
     return n
+
+
+def test_good_earlier_tests_never_push_money_on_an_ad_that_does_not_pay(tmp_path):
+    lamp = {"kind": "product", "product": "Lamp", "price": 89.9, "product_cost": 38, "market": "IT"}
+    def finished(card, results):
+        test = prossima.start(card, [{"name": f"A{i}"} for i in range(6)], home=tmp_path)["test"]
+        return prossima.finish(test["id"], [{"name": f"A{i}", "spend": test["per_ad"], "results": n} for i, n in enumerate(results)], home=tmp_path)
+    finished(lamp, (8, 7, 6, 5, 4))
+    assert prossima.preview(lamp, tmp_path)["learned"]["mean"] > 1.5
+    second = finished({**lamp, "product": " lamp ", "test_budget": 140}, (0, 0))                 # the same product, typed otherwise
+    assert second["over"] and [ad["verdict"] for ad in second["ads"]] == ["stop", "stop"] and second["test"]["known"] > 1.5
+    assert prossima.preview({**lamp, "product": "Cream"}, tmp_path)["learned"]["own_data"] is False
+    service = finished(GYM, (1, 0, 0, 0))
+    assert service["test"]["known"] is None and {ad["verdict"] for ad in service["ads"]} == {"stop"}
+    first = quaderno.load(tmp_path)[-1]["id"]
+    assert quaderno.drop(first, tmp_path) and not quaderno.drop(first, tmp_path) and len(quaderno.load(tmp_path)) == 2
+    assert prossima.preview(lamp, tmp_path)["learned"]["own_data"] is False                       # what is deleted no longer counts
+    for mean in (0.6, 1.0, 1.8, 3.0):
+        for spend in (60, 90, 200):
+            for results in range(0, 9):
+                for planned in (None, spend):
+                    ad = prova.read([{"name": "A", "spend": spend, "results": results}, {"name": "B", "spend": spend, "results": 3}],
+                                    34.65, mean, 0.45, planned)["ads"]
+                    assert all(a["results"] and a["spend"] / a["results"] <= 34.65 for a in ad if a["verdict"] in ("raise", "keep"))
+    plan = prova.plan(30, 375, 0, 1000, 2.0, 0.45, True)
+    assert plan["needs"] >= plan["per_ad"] / 30
 
 
 # --- card, notebook and the whole round ----------------------------------------------
@@ -308,8 +334,13 @@ def test_the_results_come_from_a_column_that_counts_them(tmp_path):
     assert read("Cost per result,Results,Lead", "12,,7", "contact") == (7, "Lead")
     assert read("Purchases conversion value,Purchases", "269.7,3", "sale") == (3, "Purchases")
     assert read("Results,Purchases", "400,3", "sale") == (3, "Purchases")
+    assert read("Purchases,Subscriptions", ",6", "sale") == (6, "Subscriptions")
+    assert read("Purchases,Results,Result type", ",6,Website purchases", "sale") == (6, "Results")
+    assert read("Acquisti,Risultati", "0,0", "sale") == (0, "Acquisti")
+    assert read("Risultati,Tipo di risultato,Lead", "5,Conversazioni,1", "contact") == (5, "Risultati")
     for head, row in (("Purchases conversion value", "269.7"), ("Purchase ROAS,Cost per purchase", "3,30"), ("Clicks", "9"),
-                      ("Results,Result indicator", "400,actions:link_click")):
+                      ("Results,Result indicator", "400,actions:link_click"), ("Risultati,Tipo di risultato", "60,Clic sul link"),
+                      ("Purchases,Results", ",400"), ("Results,Result indicator", "9,actions:offsite_conversion.fb_pixel_initiate_checkout")):
         with pytest.raises(breakeven.MissingColumn):
             read(head, row, "sale")
     test = prossima.start(GYM, [{"name": "Idea 1"}], home=tmp_path)["test"]

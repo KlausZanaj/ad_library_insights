@@ -20,7 +20,7 @@ def preview(data: dict, home: Path | None = None) -> dict:
     read = {key: value for key, value in card.items() if isinstance(value, float)}      # shown beside the fields
     if errors:
         return {"ok": False, "errors": errors, "read": read}
-    known = quaderno.learned(home)
+    known = quaderno.learned(home, {**card, "product": (data or {}).get("product")})
     cost = project.result_cost(card)
     return {"ok": True, "read": read, "cost": cost, "plan": project.test_plan(card, known), "learned": known}
 
@@ -30,11 +30,11 @@ def start(data: dict, ads: list[dict] | None = None, name: str = "", home: Path 
     card, errors = project.save(data, home)
     if errors:
         return {"ok": False, "errors": errors}
-    plan = project.test_plan(card, quaderno.learned(home))
+    plan = project.test_plan(card, quaderno.learned(home, card))
     if not plan["enough"]:
         return {"ok": False, "error": "budget_too_small", "plan": plan}
     test = quaderno.add(plan, ads, name or card["product"], card["kind"], home,
-                        result=project.result_cost(card)["result"])
+                        result=project.result_cost(card)["result"], product=card["product"])
     return {"ok": True, "test": test, "plan": plan, "project": card}
 
 
@@ -94,9 +94,9 @@ def finish(test_id: str, rows: list[dict] | None = None, csv: str = "", home: Pa
     if not any(row.get("spend") and row.get("results") is not None for row in rows):
         return {"ok": False, "error": "empty"}
     found = quaderno.record(test_id, rows, home, column=column)
-    return {"ok": True, **found, "learned": quaderno.learned(home)}
+    return {"ok": True, **found, "learned": quaderno.learned(home, found["test"])}
 
 
 def notebook(home: Path | None = None) -> dict:
-    return {"ok": True, "tests": quaderno.load(home), "learned": quaderno.learned(home),
+    return {"ok": True, "tests": quaderno.load(home),
             "needs": {"ads": prova.MIN_PAST_ADS, "results": prova.MIN_PAST_RESULTS}}

@@ -315,6 +315,11 @@ class Workspace:
         return await self._test(request, lambda body: prossima.finish(
             request.path_params["test_id"], body.get("rows") or [], str(body.get("csv") or ""), self.home, str(body.get("column") or "")))
 
+    async def drop_test(self, request: Request) -> Response:
+        if not _allowed_origin(request):
+            return JSONResponse({"error": "forbidden_origin"}, status_code=403)
+        return JSONResponse({"ok": await asyncio.to_thread(quaderno.drop, request.path_params["test_id"], self.home)})
+
     async def _test(self, request: Request, work) -> Response:
         if not _allowed_origin(request):
             return JSONResponse({"error": "forbidden_origin"}, status_code=403)
@@ -328,7 +333,7 @@ class Workspace:
         page_id = str((job.raw.get("page") or {}).get("page_id") or "")
         compared = (self.companies.report(job.raw["country"], page_id)
                     if job.raw.get("mode") == "company" and page_id.isdigit() else None)
-        return {"differences": compared, "known": quaderno.learned(self.home)}
+        return {"differences": compared, "known": quaderno.learned(self.home, project.load(self.home) or {})}
 
     # --- request handlers -------------------------------------------------------------
 
@@ -819,6 +824,7 @@ def create_app(client: AdLibraryClient | None = None, home: Path | None = None,
         Route("/api/ai/promises", space.run_promises, methods=["POST"]),
         Route("/api/tests/plan", space.test_plan, methods=["POST"]),
         Route("/api/tests", space.tests, methods=["GET", "POST"]),
+        Route("/api/tests/{test_id}", space.drop_test, methods=["DELETE"]),
         Route("/api/tests/{test_id}/results", space.test_results, methods=["POST"]),
         Route("/api/durata", space.create_durata_job, methods=["POST"]),
         Route("/api/jobs/{job_id}", space.get_job),

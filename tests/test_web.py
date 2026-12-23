@@ -290,6 +290,16 @@ def test_brief_without_project_is_refused():
         briefs.compose("data", {"ads": []})
 
 
+def test_a_saved_test_can_be_deleted_only_from_the_app(tmp_path):
+    with TestClient(create_app(Studio(tmp_path).client, home=tmp_path / "home"), base_url="http://127.0.0.1:8765") as client:
+        card = {"kind": "product", "product": "Lamp", "price": 89.9, "product_cost": 38, "market": "IT"}
+        saved = client.post("/api/tests", json={"card": card}).json()["test"]["id"]
+        assert client.delete(f"/api/tests/{saved}", headers={"Origin": "https://evil.example"}).status_code == 403
+        assert len(client.get("/api/tests").json()["tests"]) == 1
+        assert client.delete(f"/api/tests/{saved}").json() == {"ok": True}
+        assert client.get("/api/tests").json()["tests"] == [] and client.delete(f"/api/tests/{saved}").json() == {"ok": False}
+
+
 def test_mutating_endpoints_reject_cross_origin_and_malformed_json_and_zero_precheck(tmp_path):
     studio = Studio(tmp_path)
     with TestClient(create_app(studio.client, home=tmp_path / "home"), base_url="http://127.0.0.1:8765") as client:

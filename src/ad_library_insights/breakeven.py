@@ -31,7 +31,8 @@ RESULT_ALIASES = {
     "contact": ("results", "risultati", "lead", "contatti", "website leads", "on-facebook leads", "messaging conversations", "conversazioni"),
 }
 _NOT_A_COUNT = re.compile(r"\b(?:per|value|valore|roas|rate|tasso|ritorno|return)\b", re.I)
-_NOT_A_RESULT = re.compile(r"click|view|visualizz|reach|copertura|impression|engagement|interazion|thruplay", re.I)
+_TYPES = {"sale": r"purchase|acquist|\border|\bordin[ei]\b|subscri|abboname",
+          "contact": r"lead|contatt|messag|conversation|conversazion|registra|\bcall|chiamat|appoint|appuntam|schedule"}
 
 
 def breakeven_cpa(price: float, product_cost: float = 0.0, shipping_cost: float = 0.0,
@@ -113,7 +114,9 @@ def read_ads_csv(path: str | Path, result: str = "") -> tuple[list[dict], str]:
     """The rows and the name of the column the results come from.
 
     ``result`` is "sale", "contact" or empty for any. A column of values, costs or rates is never
-    a number of results, nor is "Results" when the file says that they are clicks or views.
+    a number of results. "Results" counts only the rows whose type, when the file gives it, is a sale
+    or a contact: clicks, views and carts are left out. When the sales column is empty and "Results"
+    holds figures of an unknown type, the file is refused.
     """
     with open(path, newline="", encoding="utf-8-sig") as handle:
         sample = handle.read(4096)
@@ -130,13 +133,26 @@ def read_ads_csv(path: str | Path, result: str = "") -> tuple[list[dict], str]:
         raise ValueError(f"no spend column found in {headers}")
     found = columns(RESULT_ALIASES.get(result, COLUMN_ALIASES["purchases"]))
     kinds = [h for h in headers if h.strip().casefold().startswith(("result indicator", "result type", "indicatore de", "tipo di risultat"))]
-    if any(_NOT_A_RESULT.search(row.get(h) or "") for h in kinds for row in rows):
-        found = [h for h in found if not h.strip().casefold().startswith(("results", "risultati"))]
-    if not found:
+    known = re.compile(_TYPES.get(result) or "|".join(_TYPES.values()), re.I)
+    typed = [" ".join(row.get(h) or "" for h in kinds).strip() for row in rows]
+    counted = [row for row, kind in zip(rows, typed) if not kind or known.search(kind)]
+    if any(typed) and not any(known.search(kind) for kind in typed):
+        counted = []
+
+    def filled(column: str, among: list[dict]) -> bool:
+        return any(_number(row.get(column) or "") for row in among)
+    general = [h for h in found if h.strip().casefold().startswith(("results", "risultati"))]
+    named = [h for h in found if h not in general]
+    general = general if counted else []
+    column = next((h for h in named if filled(h, rows)), None)
+    if general and filled(general[0], counted) and (column is None or (result == "contact" and any(typed))):
+        if result == "sale" and named and not any(typed):
+            raise MissingColumn(headers)                  # no sale, and results that nobody says what they are
+        column = general[0]
+    column = column or next(iter(named + general), None)
+    if not column:
         raise MissingColumn(headers)
-    column = found[0]
-    if result == "contact":                # "Results" is empty when the campaign had another goal
-        column = next((h for h in found if any(_number(row.get(h) or "") for row in rows)), column)
+    rows = counted if column in general else rows
     return [{
         "name": (row.get(name) or "") if name else "",
         "spend": _number(row.get(spend) or ""),

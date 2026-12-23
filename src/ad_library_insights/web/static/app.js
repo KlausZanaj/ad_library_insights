@@ -2496,15 +2496,15 @@ function tpSheet() {
   const { plan, cost } = seen, fact = (label, value, more) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd><p>${esc(more)}</p></div>`;
   const most = fact(t('tp.max', { one: tpResult(cost, 'one') }), tpMoney(cost.max_cost), t('tp.max.x') + (cost.parts ? ` ${tpMoney(cost.price)}${cost.parts.map((x) => ` − ${tpMoney(x.value)} ${t(`tp.p.${x.key}`)}`).join('')} = ${tpMoney(cost.max_cost)}.${cost.unsaid.length ? ` ${t('tp.unsaid')}` : ''}` : cost.ad_fee_pct ? ` ${t('tp.fee', { n: num(cost.ad_fee_pct) })}` : ''));
   if (!plan.enough) return `<h3>${esc(t('tp.small'))}</h3><p>${esc(t('tp.small.x', { min: tpMoney(plan.minimum) }))}</p><dl class="tp-facts">${most}</dl>`;
-  const own = plan.assumptions.own_data;
+  const own = plan.assumptions.own_data, mean = per100(plan.assumptions.mean);
   const what = tpResult(cost, plan.needs === 1 ? 'one' : 'many'), needs = plan.needs === 1 ? what : `${num(plan.needs)} ${what}`, big = t('tp.big', { n: num(plan.ads), each: tpMoney(plan.per_ad) });
   return `${seen.old ? `<p class="notice err">${esc(t('tp.old'))}</p>` : ''}<h3>${esc(plan.worth ? big : t('tp.no'))}</h3>
-    ${plan.worth ? '' : `<p>${esc(t(plan.follow ? 'tp.worthless' : 'tp.worthless.0', { n: num(plan.ads), each: tpMoney(plan.per_ad) }))}</p>`}
+    ${plan.worth ? '' : `<p>${esc(t(!plan.follow ? 'tp.worthless.0' : own && !plan.making ? 'tp.worthless.own' : 'tp.worthless', { n: num(plan.ads), each: tpMoney(plan.per_ad), mean }))}</p>`}
     <dl class="tp-facts">${most}${fact(t('tp.stop'), tpMoney(plan.stop), tOne('tp.stop.x', { none: tpResult(cost, 'none'), n: per100(plan.stop_error) }))}
       ${fact(t('tp.risk'), tpMoney(plan.at_risk), plan.making ? t('tp.risk.x', { ads: tpMoney(plan.budget), make: tpMoney(plan.making) }) : t('tp.risk.only'))}
       ${fact(t('tp.after'), tpMoney(plan.follow), plan.follow ? tOne('tp.after.x', { needs, n: per100(plan.goes_on) }) : t('tp.after.0'))}</dl>
-    <div class="tp-odds">${tpDots(plan.loss)}<div><p><b>${esc(tOne(plan.follow ? 'tp.loss' : 'tp.loss.0', { n: per100(plan.loss), follow: tpMoney(plan.follow) }))}</b></p><p>${esc(t('tp.loss.low', { n: per100(plan.loss_low), worst: tpMoney(plan.worst) }))}</p></div></div>
-    <details class="df-study"><summary>${esc(t('tp.how'))}</summary><p>${esc(t(own ? 'tp.how.own' : 'tp.how.x', { mean: per100(plan.assumptions.mean), spread: per100(plan.assumptions.spread) }))}</p><p>${esc(t('tp.how.n', { list: plan.options.map((o) => `${num(o.ads)}: ${per100(o.loss)}`).join(', ') }))}</p>${['hard_to_predict', 'small_tests', 'same_creative'].map((k) => (DF().studies[k] ? studyHtml(DF().studies[k]) : '')).join('')}</details>
+    <div class="tp-odds">${tpDots(plan.loss)}<div><p><b>${esc(tOne(plan.follow ? 'tp.loss' : 'tp.loss.0', { n: per100(plan.loss), follow: tpMoney(plan.follow) }))}</b></p><p>${esc(`${plan.worst ? `${t('tp.loss.worst', { worst: tpMoney(plan.worst) })} ` : ''}${t('tp.loss.low', { n: per100(plan.loss_low) })}`)}</p></div></div>
+    <details class="df-study"><summary>${esc(t('tp.how'))}</summary><p>${esc(t(own ? 'tp.how.own' : 'tp.how.x', { mean, spread: per100(plan.assumptions.spread) }))}</p><p>${esc(t('tp.how.n', { list: plan.options.map((o) => `${num(o.ads)}: ${per100(o.loss)}`).join(', ') }))}</p>${['hard_to_predict', 'small_tests', 'same_creative'].map((k) => (DF().studies[k] ? studyHtml(DF().studies[k]) : '')).join('')}</details>
     <h4>${esc(t('tp.ideas'))}</h4><p class="muted">${esc(t(S.ideas.length ? 'tp.ideas.x' : 'tp.ideas.none'))}${S.ideas.length >= plan.ads ? ` ${esc(t('tp.ideas.more'))}` : ''}</p>
     <ol class="tp-ideas">${tpIdeas(plan.ads).map((x, i) => `<li><input type="text" data-tp-idea="${i}" data-part="name" value="${esc(x.name)}" placeholder="${esc(t('tp.idea.name'))}" aria-label="${esc(t('tp.idea.name'))} ${i + 1}"><input type="text" data-tp-idea="${i}" data-part="changes" value="${esc(x.changes)}" placeholder="${esc(t('tp.idea.changes'))}" aria-label="${esc(t('tp.idea.changes'))} ${i + 1}"></li>`).join('')}</ol>
     <button type="button" class="btn" data-action="tp-save" ${seen.old ? 'disabled' : ''}>${esc(t('tp.save'))}</button> <span class="muted" role="status">${esc(p.note ? t(p.note) : '')}</span>`;
@@ -2521,17 +2521,20 @@ function tpTests() {
   const p = TP();
   if (!p.book) { tpBook(); return ''; }
   if (!p.book.tests.length) return '';
-  return `<section class="tp-book"><h2>${esc(t('tp.book'))}</h2><p class="lead">${esc(t(p.book.learned.own_data ? 'tp.book.own' : p.book.learned.ads ? 'tp.book.x' : 'tp.book.none', { ads: p.book.learned.own_data ? num(p.book.learned.ads) : count(p.book.learned.ads, 'n.ads'), results: count(p.book.learned.results, 'tp.n.results'), needA: num(p.book.needs.ads), needR: num(p.book.needs.results) }))}</p>
+  return `<section class="tp-book"><h2>${esc(t('tp.book'))}</h2><p class="lead">${esc(t('tp.book.x', { needA: num(p.book.needs.ads), needR: num(p.book.needs.results) }))}</p>
     <ul>${p.book.tests.slice(0, 8).map((x) => `<li id="tp-${esc(x.id)}"><div class="tp-test"><div><h3>${esc(x.name)}</h3><p class="muted">${esc(t('tp.test', { date: day(x.created), n: num(x.ads), stop: tpMoney(x.stop) }))}</p></div><button type="button" class="btn quiet small" data-action="tp-open" data-value="${esc(x.id)}" aria-expanded="${p.open === x.id}">${esc(t(p.open === x.id ? 'button.close' : x.results.length ? 'tp.update' : 'tp.enter'))}</button></div>
       ${p.open === x.id ? tpResults(x) : x.results.length ? tpVerdicts(x.results, x) : ''}</li>`).join('')}</ul></section>`;
 }
+/* web only */
+const tpDropHtml = (id) => `<button type="button" class="linklike" data-action="tp-drop" data-value="${esc(id)}">${esc(t(TP().drop ? 'tp.drop.yes' : 'tp.drop'))}</button>`;
+/* end web only */
 function tpResults(test) {
   const p = TP(), shop = test.result === 'sale' || test.kind === 'product', cols = ['name', 'spend', 'results', ...(shop ? ['add_to_cart'] : [])];
   if (p.file) return `<div class="tp-enter"><h4>${esc(t('tp.pick', { n: num(test.ads) }))}</h4><div class="df-picks">${p.file.map((row, i) => `<label class="df-pick"><input type="checkbox" data-tp-file="${i}" ${row.planned ? 'checked' : ''}><span>${esc(row.name)}</span><small>${esc(tpMoney(row.spend))}, ${esc(num(row.results))} ${esc(t(`tp.${shop ? 'sale' : 'contact'}.${row.results === 1 ? 'unit' : 'many'}`))}</small></label>`).join('')}</div>
     ${p.column ? `<p class="muted">${esc(t('tp.column', { name: p.column }))}</p>` : ''}${p.error ? `<p class="notice err" role="alert">${esc(t(...p.error))}</p>` : ''}
     <div class="ai-actions"><button type="button" class="btn" data-action="tp-picked" data-value="${esc(test.id)}">${esc(t('tp.picked'))}</button></div></div>`;
   return `<div class="tp-enter"><table><thead><tr>${cols.map((c) => `<th>${esc(t(`tp.c.${c === 'results' ? (shop ? 'sales' : 'results') : c}`))}</th>`).join('')}</tr></thead><tbody>${p.rows.map((row, i) => `<tr>${cols.map((c) => `<td><input type="text" ${c === 'name' ? '' : 'inputmode="decimal"'} data-tp-row="${i}" data-part="${c}" value="${esc(row[c] ?? '')}" aria-label="${esc(t(`tp.c.${c}`))} ${i + 1}"></td>`).join('')}</tr>`).join('')}</tbody></table>
-    <div class="ai-actions"><button type="button" class="btn" data-action="tp-read" data-value="${esc(test.id)}">${esc(t('tp.read'))}</button><button type="button" class="linklike" data-action="tp-more">${esc(t('tp.more'))}</button><label class="linklike tp-file">${esc(t('tp.csv'))}<input type="file" accept=".csv,text/csv" data-tp-csv="${esc(test.id)}"></label></div>
+    <div class="ai-actions"><button type="button" class="btn" data-action="tp-read" data-value="${esc(test.id)}">${esc(t('tp.read'))}</button><button type="button" class="linklike" data-action="tp-more">${esc(t('tp.more'))}</button><label class="linklike tp-file">${esc(t('tp.csv'))}<input type="file" accept=".csv,text/csv" data-tp-csv="${esc(test.id)}"></label>${IS_MCP_APP ? '' : tpDropHtml(test.id)}</div>
     ${p.error ? `<p class="notice err" role="alert">${esc(t(...p.error))}</p>` : ''}</div>`;
 }
 /* Ad by ad: what to do, and where the expected cost falls against the most a result may cost. */
@@ -2541,7 +2544,7 @@ function tpVerdicts(rows, test) {
   const next = test.missing ? `${count(test.missing, 'tp.missing')} ${t('tp.missing.x')}` : raise.length ? t((level ? 'tp.next.level' : test.over ? 'tp.next.over' : 'tp.next.raise') + (test.over && test.follow === 0 ? '.0' : ''), { name: level ? dfAnd(raise.map((x) => (S.lang === 'it' ? `«${x.name}»` : `“${x.name}”`))) : raise[0].name, follow: tpMoney(test.follow || 0) }) : rows.every((x) => x.verdict === 'stop') ? t('tp.next.stop', { most }) : t('tp.next.wait', { each: tpMoney(test.per_ad) });
   return `<div class="tp-read"><p class="tp-next" tabindex="-1">${esc(next)}</p><ul>${rows.map((x) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.results ? t('tp.cost', { spend: tpMoney(x.spend), cost: tpMoney(Math.round(x.spend / x.results * 100) / 100), n: num(x.results), unit: units(x.results) }) : t('tp.nothing', { spend: tpMoney(x.spend), unit: units(0) }))}</small></span>
       <span class="df-track tp-track" aria-hidden="true"><i class="dot" style="left:${Math.min(100, x.expected / test.max_cost * 50)}%"></i></span><span>${esc(t('tp.expected', { cost: tpMoney(x.expected) }))}<small>${esc(tOne('tp.beats', { n: per100(x.beats), most }))}</small></span><strong class="v-${esc(x.verdict)}">${esc(t(`tp.v.${x.verdict}`))}</strong></li>`).join('')}</ul>
-    <p class="muted">${esc(t('tp.tick', { most }))} ${rows.length > 1 && !level ? esc(tOne('tp.best', { name: rows[0].name, n: per100(rows[0].best) })) : ''} ${esc(t('tp.people'))}${test.column ? ` ${esc(t('tp.column', { name: test.column }))}` : ''}</p></div>`;
+    <p class="muted">${esc(t('tp.tick', { most }))} ${rows.length > 1 && !level && rows[0].verdict !== 'stop' ? esc(tOne('tp.best', { name: rows[0].name, n: per100(rows[0].best) })) : ''} ${esc(t('tp.people'))}${test.column ? ` ${esc(t('tp.column', { name: test.column }))}` : ''}${test.known ? ` ${esc(t('tp.known', { mean: per100(test.known) }))}` : ''}</p></div>`;
 }
 /* The card on the sheet is the one the assistant works on: it is saved before asking. */
 async function tpKeep() {
@@ -2567,7 +2570,7 @@ async function tpSave() {
 const tpFocus = (selector) => { const el = $(selector); if (el) el.focus({ preventScroll: true }); };
 function tpOpen(id) {
   const p = TP(), test = p.book.tests.find((x) => x.id === id);
-  p.error = p.file = null; p.open = p.open === id ? null : id;
+  p.error = p.file = p.drop = null; p.open = p.open === id ? null : id;
   p.rows = test.results.length ? [...test.results, ...(test.left || [])].map((x, i) => ({ ...x, name: x.name || t('tp.ad', { n: i + 1 }) })) : Array.from({ length: test.ads }, (_, i) => ({ name: (test.ideas[i] || {}).name || t('tp.ad', { n: i + 1 }) }));
   tpDraw();
   tpFocus(p.open ? '[data-tp-row="0"][data-part="spend"]' : `#tp-${id} [data-action="tp-open"]`);
@@ -3628,6 +3631,9 @@ const ACTIONS = {
     const again = document.activeElement === document.body && $(`[data-action="df-idea"][data-value="${value}"]`);
     if (again) again.focus({ preventScroll: true });
   },
+/* web only */
+  async 'tp-drop'(id) { const p = TP(); if (p.drop) { try { await api(`/api/tests/${id}`, { method: 'DELETE' }); } catch { /* it stays in the list */ } p.drop = p.open = null; await tpBook(); tpPreview(); tpFocus('.tp-book [data-action="tp-open"]'); } else { p.drop = id; tpDraw(); tpFocus('[data-action="tp-drop"]'); } },
+/* end web only */
   'tp-save': tpSave, 'tp-open': tpOpen, 'tp-read'(value) { tpRead(value); }, 'tp-picked'(id) { const p = TP(), n = p.book.tests.find((x) => x.id === id).ads; p.file.forEach((row, i) => { row.planned = $(`[data-tp-file="${i}"]`).checked; }); const on = p.file.filter((row) => row.planned); if (on.length && on.length <= n) { p.rows = on; tpRead(id, '', p.column); } else { p.error = ['tp.err.pick', { n }]; tpDraw(); tpFocus('[data-action="tp-picked"]'); } }, 'tp-more'() { TP().rows.push({}); tpDraw(); }, brief() { makeBrief(); },
   'brief-ads'(value) { makeBrief({ ads: Number(value) }); },
   'choose-page'(value) {
