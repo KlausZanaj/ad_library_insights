@@ -22,7 +22,7 @@ USUAL = [d for week in range(4, 44) for d in (week * 7, week * 7 + 3)]        # 
 
 def test_above_every_other_month_is_a_push_and_below_every_one_a_slowdown():
     push = ask(ads(*USUAL, *range(1, 25)))
-    assert (push["state"], push["recent"], push["usual"], push["windows"]) == ("pushing", 24, 8, 9)
+    assert (push["state"], push["recent"], push["usual"], push["days"]) == ("pushing", 24, 8, 305)
     assert ask(ads(*USUAL, 5))["state"] == "slowing"
     assert ask(ads(*USUAL, *range(1, 9)))["state"] == "steady"
     assert ask(ads(*USUAL))["state"] == "slowing"                       # none at all is never the usual pace
@@ -40,6 +40,13 @@ def test_a_quiet_month_across_two_periods_is_not_missed():
     # nothing for four weeks, half in one period of twenty-eight days and half in the next
     rows = ads(*[d for d in USUAL if not 126 <= d < 154], 2)
     assert (ask(rows)["state"], ask(rows)["recent"]) == ("below", 1)
+
+
+def test_the_same_season_a_year_ago_is_part_of_the_year():
+    # thirty-three ads around last Christmas: twenty this Christmas are not a push, whatever came in between
+    answer = ask(ads(*[d for d in USUAL if d < 300], *[345] * 33, *range(1, 21)))
+    assert (answer["state"], answer["most"], answer["days"]) == ("above", 33, 346)
+    assert ask(ads(*USUAL, *[500] * 99, *range(1, 25)))["days"] == 365        # and nothing older than a year
 
 
 def test_the_usual_pace_is_a_whole_number_and_it_is_the_one_compared():

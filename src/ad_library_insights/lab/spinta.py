@@ -2,9 +2,9 @@
 
 Counted in ads, each on the day it started. Ads are launched in batches, so a formula that takes
 them one by one would call a push what is only a busy month: the last four weeks are set beside
-every other four weeks of the year in a row, starting from any day. ``pushing`` and ``slowing`` are said only when
-the last four are above, or below, all of them and well away from the middle one. The comparison
-is made only when it can hold: ended ads are kept by the library (it does so for the European
+every other four weeks in a row of the year, starting from any day. ``pushing`` and ``slowing``
+are said only when the last four are above, or below, all of them and well away from the middle
+one. The comparison is made only when it can hold: ended ads are kept by the library (it does so for the European
 Union and the United Kingdom), the list was read to its end, there is half a year to look at.
 Otherwise the answer is what is certain, how many ads are on air and when the last one started.
 """
@@ -16,8 +16,8 @@ from statistics import median_low
 
 COMPLETE_SHARE = 0.9
 RECENT_DAYS = 28
-MAX_WINDOWS = 11              # with the last four weeks 48 weeks: the library keeps ended ads for a year
-MIN_WINDOWS = 6
+YEAR_DAYS = 365               # the library keeps ended ads for a year: the same season a year ago is part of it
+MIN_WINDOWS = 6               # whole periods before the last four weeks
 RATIO = 1.5                   # below this a difference is not worth a word
 MIN_ADS = 5                   # fewer launches than this, now and usually, are told one by one
 PEAK_DAYS = 42
@@ -71,11 +71,11 @@ def analyze(ads: list[dict], found: dict, as_of: date, active_status: str = "all
     reason = ("country" if not ended_kept else "active_only" if active_status != "all" else "area" if not area_known
               else "partial" if share is None or share < COMPLETE_SHARE else None)
     complete = reason is None
-    year = [d for d in starts if (as_of - d).days < 365]
+    year = [d for d in starts if (as_of - d).days < YEAR_DAYS]
     answer = {"state": "unknown", "active": active, "at_least": floor, "complete": complete, "reason": reason,
               "loaded_share": share, "as_of": as_of.isoformat(),
               "last_start": max(starts).isoformat() if starts else None, "last_end": max(ends).isoformat() if ends else None,
-              "year": len(year) if complete else None, "recent": None, "usual": None, "windows": None,
+              "year": len(year) if complete else None, "recent": None, "usual": None, "days": None,
               "previous": None, "most": None, "least": None,
               "peak": _peak(year) if complete else None}
     if not active:
@@ -87,13 +87,13 @@ def analyze(ads: list[dict], found: dict, as_of: date, active_status: str = "all
         return answer
     ages = [(as_of - d).days for d in starts]
     recent = sum(age < RECENT_DAYS for age in ages)
-    count = min((max(ages) + 1) // RECENT_DAYS - 1, MAX_WINDOWS)
-    if count < MIN_WINDOWS:
+    span = min(max(ages) + 1, YEAR_DAYS)                                 # how far back the comparison goes
+    if span < RECENT_DAYS * (MIN_WINDOWS + 1):
         return {**answer, "recent": recent, "reason": "young"}
-    until = list(accumulate((ages.count(day) for day in range(RECENT_DAYS * (count + 1))), initial=0))
-    past = [until[day + RECENT_DAYS] - until[day] for day in range(RECENT_DAYS, RECENT_DAYS * count + 1)]
+    until = list(accumulate((ages.count(day) for day in range(span)), initial=0))
+    past = [until[day + RECENT_DAYS] - until[day] for day in range(RECENT_DAYS, span - RECENT_DAYS + 1)]
     usual = median_low(past)
-    answer.update(recent=recent, usual=usual, windows=count, previous=past[0], most=max(past), least=min(past))
+    answer.update(recent=recent, usual=usual, days=span, previous=past[0], most=max(past), least=min(past))
     if max(recent, usual) < MIN_ADS:
         return {**answer, "reason": "few"}
     if recent >= RATIO * usual:

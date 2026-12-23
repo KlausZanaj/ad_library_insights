@@ -2482,7 +2482,7 @@ def _pushing(site, state="stopped", **values):
     res["site"] = None
     res["spinta"] = {"state": state, "active": 0, "at_least": False, "complete": True, "loaded_share": 1.0,
                      "as_of": "2026-12-22", "last_start": "2026-10-10", "last_end": "2026-11-02", "year": 8,
-                     "recent": 0, "usual": 0, "windows": 11, "reason": None, "peak": {"from": "2026-10-05", "to": "2026-10-10", "ads": 6, "of": 8},
+                     "recent": 0, "usual": 0, "days": 365, "reason": None, "peak": {"from": "2026-10-05", "to": "2026-10-10", "ads": 6, "of": 8},
                      **values}
     return res
 
