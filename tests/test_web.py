@@ -2651,6 +2651,7 @@ def test_now_names_stay_off_the_dots_and_months_are_whole(site, page_of, width):
     page.wait_for_timeout(200)
     cut = page.evaluate("""() => [...document.querySelectorAll('.now-months button')].filter((b) => b.textContent && b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent)""")
     assert cut == [] and page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page.is_hidden(".now-lab.down")                                    # no site, no half for Google
     lab, months, stage = (page.locator(q).bounding_box() for q in (".now-lab.up", ".now-months", "#now-stage"))
     assert lab["x"] + lab["width"] <= months["x"] or lab["y"] + lab["height"] <= stage["y"] + 110       # beside the dots, or above them
 
