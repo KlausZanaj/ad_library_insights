@@ -252,6 +252,7 @@ def test_the_pace_of_a_country_without_ended_ads_is_told_as_active_only(tmp_path
         job = Job(id=country, params=params)
         found = asyncio.run(space._collect(job, params, "42"))
         assert found["ritmo"]["source"] == source, country
+        assert found["ritmo"]["as_of"] == found["spinta"]["as_of"]
 
 
 def test_today_is_the_day_the_list_was_read():

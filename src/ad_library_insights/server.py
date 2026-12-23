@@ -178,6 +178,7 @@ async def _deepen(result: dict, deep_ads: int, frames: bool, use_cache: bool) ->
                 snapshots=snaps,
                 durata_report=result.get("durata"),
                 active_status=service.listed_status(result),
+                as_of=service.read_on(result),
             )
         service.refresh_structure(result, snapshots=snaps)
     return result

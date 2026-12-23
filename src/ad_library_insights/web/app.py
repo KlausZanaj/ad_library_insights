@@ -172,6 +172,7 @@ class Workspace:
                     snapshots=snaps,
                     durata_report=result.get("durata"),
                     active_status=service.listed_status(result),
+                    as_of=service.read_on(result),
                 )
                 result["site"] = google_ads.main_site(result["ads"])
             service.refresh_structure(result, snapshots=snaps)
@@ -222,6 +223,7 @@ class Workspace:
                                         snapshots=snaps,
                                         durata_report=found["durata"],
                                         active_status=service.listed_status(source.raw),
+                                        as_of=service.read_on(source.raw),
                                     )
                             elif found.get("ritmo"):
                                 enriched_ritmo = found["ritmo"]

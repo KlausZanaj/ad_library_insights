@@ -1485,7 +1485,7 @@ body.mcp-host .page { padding-bottom: 40px; }
 .now-who small, .now-read { color: var(--muted); font-size: .9rem; }
 .now-read { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; }
 .now-q { margin-top: clamp(12px, 3.2vh, 48px); color: var(--muted); font-size: 1.1rem; }
-.now h1 { max-width: 28em; margin-top: 8px; font-family: "SF Pro Display", "Segoe UI Variable Display", -apple-system, "Segoe UI", system-ui, sans-serif; font-size: clamp(1.6rem, 2.75vw, 3rem); font-weight: 640; letter-spacing: -.036em; line-height: 1.08; text-wrap: balance; }
+.now h1 { max-width: 34em; margin-top: 8px; font-family: "SF Pro Display", "Segoe UI Variable Display", -apple-system, "Segoe UI", system-ui, sans-serif; font-size: clamp(1.6rem, 2.75vw, 3rem); font-weight: 640; letter-spacing: -.036em; line-height: 1.08; text-wrap: balance; }
 .now h1 span { display: block; } .now h1 span + span { margin-top: .16em; } .now h1 .soft { color: var(--muted); }
 .now-lines { display: grid; gap: 8px; margin-top: 16px; }
 .now-lines > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 0 12px; }
@@ -1514,7 +1514,7 @@ body.mcp-host .page { padding-bottom: 40px; }
 .now-ghost > * { position: absolute; padding: 2px; animation: now-shrink .62s cubic-bezier(.5, 0, .75, 0) forwards; }
 .now-ghost :is(img, svg) { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; object-position: 50% 32%; }
 @keyframes now-shrink { from { opacity: var(--seen, 1); } 60% { opacity: calc(var(--seen, 1) * .9); } to { opacity: 0; transform: scale(.05); border-radius: 50%; } }
-.now-site { display: grid; gap: 6px; }
+.now-site { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } .now-site small { width: 100%; }
 .now-site span { display: flex; gap: 8px; }
 .now-site input { width: min(300px, 60vw); padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .now-months { position: absolute; top: 0; right: 0; display: flex; }

@@ -228,6 +228,12 @@ def listed_status(result: dict) -> str:
     return "all" if result.get("active_status") == "all" and result.get("country") in KEEPS_ENDED else "active"
 
 
+def read_on(result: dict) -> date | None:
+    """The day the list was read: "today" for everything told about a company."""
+    day = (result.get("spinta") or {}).get("as_of")
+    return date.fromisoformat(day) if day else None
+
+
 def _loaded_share(result: dict) -> float | None:
     """How much of what the library lists was read, or None when its total is not known."""
     return (result.get("signals") or {}).get("loaded_share")

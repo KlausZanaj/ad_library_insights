@@ -2516,24 +2516,25 @@ def test_now_tells_what_was_not_read_or_not_counted(site, page_of):
     res.update(outside_area=137, outside_active=110, country="EU")
     page = page_of("it", res)
     text = page.inner_text(".now-lines")
-    assert "Letto solo il 41% dell'elenco di Meta" in text and "Nell'ultimo anno" not in text
-    assert "Non sono compresi altri 137 annunci, 110 attivi, che non risultano usciti nell'UE o nel Regno Unito" in text
+    assert "Letto solo il 41% dei suoi annunci" in text and "Altri 110 attivi risultano fuori da UE e Regno Unito." in text
+    rest = page.text_content(".now-how")                                      # the row is short, the rest is one click away
+    assert "Non sono compresi altri 137 annunci, 110 attivi, che non risultano usciti nell'UE o nel Regno Unito" in rest
     assert page.inner_text("#now h1").startswith("Su Meta ha 9 annunci attivi nell'UE e nel Regno Unito, l'ultimo partito il")
     assert page.is_visible(".now-key .blind") and "letto il 41%" in page.inner_text(".now-lab.up")
     assert "Un altro annuncio di Meta è partito prima" in page.text_content(".now-how")
     res["area_known"] = False
-    assert "Per 137 annunci non si sa se siano usciti nel Regno Unito" in page_of("it", res).inner_text(".now-lines")
+    assert "Per 137 annunci non si sa se siano usciti nel Regno Unito" in page_of("it", res).text_content(".now-how")
     few = _pushing(site, state="on_air", active=1, reason="few", recent=0, usual=4, peak=None)
-    assert "Annunci nuovi nelle ultime quattro settimane: 0, di solito 4. Sono pochi" in page_of("it", few).inner_text(".now-lines")
+    assert "Pubblica pochi annunci: 0 nelle ultime quattro settimane, di solito 4." in page_of("it", few).inner_text(".now-lines")
     there = _pushing(site, state="on_air", active=9, complete=False, reason="country", peak=None, year=None)
-    assert "Fuori dall'UE e dal Regno Unito Meta mostra solo gli annunci attivi" in page_of("it", there).inner_text(".now-lines")
+    assert "Fuori da UE e Regno Unito Meta mostra solo gli annunci attivi" in page_of("it", there).inner_text(".now-lines")
 
 
 def test_now_months_open_their_ads_and_the_old_controls_are_still_there(site, page_of):
     page = page_of("it", _pushing(site))
     assert page.get_attribute("[data-now-month='2026-10']", "aria-pressed") == "true"      # the fullest one: it has stopped
     assert page.inner_text("#now-picks h2") == "Meta, ottobre 2026: 6 annunci nuovi, una sola creatività"
-    assert page.inner_text(".now-pick small") == "6 annunci, durati al massimo 28 giorni"
+    assert page.inner_text(".now-pick small") == "6 annunci, durati fino a 28 giorni"
     assert page.is_disabled("[data-now-month='2026-08']")
     assert page.get_attribute("[data-now-month='2026-06']", "aria-label") == "giugno 2026: 2 su Meta, 0 su Google"
     page.focus("[data-now-month='2026-06']")
@@ -2577,8 +2578,8 @@ def test_now_draws_every_ad_where_it_started_and_google_below(site, page_of):
     page = page_of("it")
     _still(page)
     asked = _with_google(page, _pushing(site), GOOGLE)
-    page.wait_for_function(SAID % "Risultano 2 annunci")
-    assert page.inner_text(".now-g") == "Risultano 2 annunci in tutti i paesi, compresi quelli finiti."
+    page.wait_for_function(SAID % "letti tutti gli annunci, 2")
+    assert page.inner_text(".now-g") == "northwind.example: letti tutti gli annunci, 2."
     assert page.inner_text("#now-ga") == "Su Google è ferma in tutti i paesi dal 23 novembre."
     assert asked == [{"domain": "northwind.example", "country": asked[0]["country"]}]
     page.wait_for_timeout(300)
@@ -2607,10 +2608,10 @@ def test_now_a_part_of_the_list_of_google_is_called_a_part(site, page_of):
     part = {**GOOGLE, "total": {"min": 800, "max": 900, "exact": False}, "list": {"read": 2, "complete": False},
             "status": {**GOOGLE["status"], "state": "running", "running_ads": 38, "at_least": True}}
     _with_google(page, _pushing(site), part)
-    page.wait_for_function(SAID % "tra 800 e 900")
+    page.wait_for_function(SAID % "800-900")
     text = page.inner_text(".now-g")
-    assert page.inner_text("#now-ga") == "Su Google ha almeno 38 annunci attivi in tutti i paesi."
-    assert "tra 800 e 900 annunci in tutti i paesi, compresi quelli finiti." in text and "Letti i 2 più recenti" in text
+    assert page.inner_text("#now-ga") == "Su Google ha almeno 38 annunci attivi in tutti i paesi, ma nessuno nuovo in quattro settimane."
+    assert "letti i 2 annunci più recenti su circa 800-900." in text
     assert "letti gli ultimi 2" in page.inner_text(".now-lab.down")
 
 
@@ -2618,15 +2619,14 @@ def test_now_ads_older_than_the_drawing_are_said_beside_it(site, page_of):
     page = page_of("it")
     old = {**GOOGLE["ads"][0], "id": "old", "first_shown": "2024-05-02", "last_shown": "2026-12-22"}
     _with_google(page, _pushing(site), {**GOOGLE, "ads": [*GOOGLE["ads"], old], "list": {"read": 3, "complete": True}})
-    page.wait_for_function(SAID % "Risultano")
-    assert "Non sono nel disegno 1 annuncio, 1 attivi" not in page.inner_text(".now-g") and "partito più di un anno fa" in page.inner_text(".now-g")
-    assert "Un altro annuncio di Google è partito prima del periodo mostrato" in page.text_content(".now-how")
+    page.wait_for_function(SAID % "letti tutti gli annunci, 3")
+    assert "Un altro annuncio di Google è partito prima del periodo mostrato e non è nel disegno. Ancora attivi: 1." in page.text_content(".now-how")
 
 
 def test_now_a_new_site_that_does_not_answer_leaves_the_old_answer(site, page_of):
     page = page_of("it")
     _with_google(page, _pushing(site), GOOGLE)
-    page.wait_for_function(SAID % "Risultano 2 annunci")
+    page.wait_for_function(SAID % "letti tutti gli annunci, 2")
     page.unroute("**/api/google")
     waiting = []
     page.route("**/api/google", lambda route: waiting.append(route))
@@ -2638,15 +2638,15 @@ def test_now_a_new_site_that_does_not_answer_leaves_the_old_answer(site, page_of
     waiting[0].fulfill(json={"outcome": "blocked", "problem": {"kind": "limit", "detail": "", "retry_at": None},
                              "domain": "southwind.example", "country": "ALL", "ads": []})
     page.wait_for_selector("#now-google [role=alert]")
-    assert page.inner_text("#now-google [role=alert]") == "Google non ha risposto. Restano i dati di northwind.example."
+    assert page.inner_text("#now-google [role=alert]") == "southwind.example: Google non ha risposto. Restano i dati di northwind.example."
     page.click("[data-now-keep]")
-    assert "Risultano 2 annunci" in page.inner_text(".now-g")
+    assert "letti tutti gli annunci, 2" in page.inner_text(".now-g")
 
 
 def test_now_a_cancelled_reading_never_takes_the_place_of_the_answer(site, page_of):
     page = page_of("it")
     _with_google(page, _pushing(site), GOOGLE)
-    page.wait_for_function(SAID % "Risultano 2 annunci")
+    page.wait_for_function(SAID % "letti tutti gli annunci, 2")
     page.unroute("**/api/google")
     waiting = []
     page.route("**/api/google", lambda route: waiting.append(route))
@@ -2658,7 +2658,18 @@ def test_now_a_cancelled_reading_never_takes_the_place_of_the_answer(site, page_
     with page.expect_response("**/api/google"):
         waiting[0].fulfill(json={**GOOGLE, "domain": "southwind.example", "total": {"min": 7, "max": 7, "exact": True}, "list": {"read": 7, "complete": True}})
     page.wait_for_timeout(100)
-    assert "northwind.example" in page.inner_text("#now-google") and "Risultano 2 annunci" in page.inner_text(".now-g")
+    assert "northwind.example" in page.inner_text("#now-google") and "letti tutti gli annunci, 2" in page.inner_text(".now-g")
+
+
+def test_now_after_a_pause_google_is_asked_again_by_itself(site, page_of):
+    from datetime import datetime, timedelta, timezone
+    page = page_of("it")
+    when = (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat()
+    _with_google(page, _pushing(site), {**GOOGLE, "outcome": "blocked", "ads": [], "problem": {"kind": "limit", "detail": "", "retry_at": when}})
+    page.wait_for_function("document.querySelector('#now-ga').textContent.includes('riprova da sola')")
+    page.unroute("**/api/google")
+    page.route("**/api/google", lambda route: route.fulfill(json=GOOGLE))
+    page.wait_for_function(SAID % "letti tutti gli annunci, 2", timeout=8000)
 
 
 def test_now_try_again_is_offered_only_when_it_can_work(site, page_of):
@@ -2667,7 +2678,7 @@ def test_now_try_again_is_offered_only_when_it_can_work(site, page_of):
         page = page_of("it")
         when = (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat()
         _with_google(page, _pushing(site), {**GOOGLE, "outcome": "blocked", "ads": [], "problem": {"kind": "limit", "detail": "", "retry_at": when}})
-        page.wait_for_function(SAID % "riprende a leggere")
+        page.wait_for_function(SAID % "northwind.example: Google")
         assert _count(page, "[data-now-retry]") == there
 
 
@@ -2685,9 +2696,33 @@ def test_now_names_stay_off_the_dots_and_months_are_whole(site, page_of, width):
     assert lab["x"] + lab["width"] <= months["x"] or lab["y"] + lab["height"] <= stage["y"] + 110       # beside the dots, or above them
 
 
+def test_now_google_is_told_with_the_same_measure_as_meta(site, page_of):
+    ads = [{**GOOGLE["ads"][0], "id": f"n{i}", "first_shown": day, "last_shown": last} for i, (day, last) in enumerate(
+        [("2026-12-01", "2026-12-22"), ("2026-11-26", "2026-12-20"), ("2026-11-24", "2026-12-22"), ("2026-03-01", "2026-05-02")])]
+    on = {"state": "running", "running_ads": 3, "at_least": False, "last_shown": "2026-12-22", "as_of": "2026-12-22", "delay_days": 3}
+    for rows, whole, end in ((ads, True, ", 2 nuovi"), (ads[:1] + ads[2:], False, ", ma uno solo nuovo"), (ads[2:], True, ", ma nessuno nuovo"),
+                             (ads[:3], False, ", almeno 2 nuovi")):          # what was not read may be as new as the oldest one read
+        page = page_of("it")
+        _with_google(page, _pushing(site), {**GOOGLE, "ads": rows, "list": {"read": len(rows), "complete": whole}, "status": on})
+        page.wait_for_function(SAID % "letti")
+        assert page.inner_text("#now-ga") == f"Su Google ha 3 annunci attivi in tutti i paesi{end} in quattro settimane."
+
+
+def test_now_the_drawing_rests_under_the_words_when_google_takes_a_line_more(site, page_of):
+    page = page_of("it")
+    page.set_viewport_size({"width": 360, "height": 740})
+    _with_google(page, _pushing(site), GOOGLE)
+    page.wait_for_function(SAID % "letti tutti")
+    page.wait_for_timeout(900)
+    title, stage, key, lab = (page.locator(q).bounding_box() for q in ("#now h1", "#now-stage", ".now-key", ".now-lab.up"))
+    assert 0 < stage["y"] - title["y"] - title["height"] < 40 and lab["y"] >= key["y"] + key["height"] - 1
+    canvas = page.evaluate("(() => { const c = document.querySelector('#now > canvas').getBoundingClientRect(); return c.top + c.height; })()")
+    assert abs(canvas - stage["y"] - stage["height"]) < 2
+
+
 def test_now_a_silent_google_leaves_the_rest_whole_and_a_missing_site_is_asked(site, page_of):
     page = page_of("it", _pushing(site))
-    assert page.inner_text("#now-ga") == "Su Google non si sa: manca il sito dell'azienda." and page.inner_text(".now-lab.down").endswith("non letto")
+    assert page.inner_text("#now-ga") == "Su Google non si sa ancora: scrivi il sito dell'azienda." and page.inner_text(".now-lab.down").endswith("non letto")
     page.route("**/api/google", lambda route: route.fulfill(json={
         "outcome": "blocked", "problem": {"kind": "limit", "detail": "", "retry_at": None}, "domain": "northwind.example",
         "country": "ALL", "ads": []}))
@@ -2698,13 +2733,13 @@ def test_now_a_silent_google_leaves_the_rest_whole_and_a_missing_site_is_asked(s
     page.unroute("**/api/google")
     page.route("**/api/google", lambda route: route.fulfill(json=GOOGLE))
     page.click("[data-now-retry]")                                            # asked again without reading Meta again
-    page.wait_for_function(SAID % "Risultano 2 annunci")
+    page.wait_for_function(SAID % "letti tutti gli annunci, 2")
 
 
 def test_now_a_wrong_site_keeps_what_was_already_read(site, page_of):
     page = page_of("it")
     _with_google(page, _pushing(site), GOOGLE)
-    page.wait_for_function(SAID % "Risultano 2 annunci")
+    page.wait_for_function(SAID % "letti tutti gli annunci, 2")
     page.unroute("**/api/google")
     page.click("[data-now-edit]")
     page.fill("#now-site", "pippo")
@@ -2712,7 +2747,7 @@ def test_now_a_wrong_site_keeps_what_was_already_read(site, page_of):
     page.wait_for_selector("#now-google [role=alert]")
     assert page.input_value("#now-site") == "pippo"
     page.keyboard.press("Escape") if page.evaluate("document.activeElement.id") == "now-site" else page.click("[data-now-keep]")
-    assert "Risultano 2 annunci" in page.inner_text(".now-g")
+    assert "letti tutti gli annunci, 2" in page.inner_text(".now-g")
 
 
 def test_now_is_not_part_of_the_page_embedded_in_an_assistant():
