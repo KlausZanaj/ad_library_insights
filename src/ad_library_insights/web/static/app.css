@@ -1519,7 +1519,7 @@ body.mcp-host .page { padding-bottom: 40px; }
 .now-ghost :is(img, svg) { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; object-position: 50% 32%; }
 @keyframes now-shrink { from { opacity: var(--seen, 1); } 60% { opacity: calc(var(--seen, 1) * .9); } to { opacity: 0; transform: scale(.05); border-radius: 50%; } }
 .now-site { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } .now-site small { width: 100%; }
-.now-site span { display: flex; gap: 8px; }
+.now-site span { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
 .now-site input { width: min(300px, 60vw); padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .now-months { position: absolute; top: 0; right: 0; display: flex; }
 .now-months button { position: relative; flex: 1 1 0; overflow: hidden; white-space: nowrap; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font-size: .9rem; font-weight: 540; line-height: 1.2; }
@@ -1563,7 +1563,7 @@ a.now-pick:hover strong { text-decoration: underline; text-underline-offset: 3px
   .now-top { flex-wrap: wrap; }
   .now-read { margin-left: 0; width: 100%; justify-content: flex-start; }
   .duo, .say { grid-template-columns: minmax(0, 1fr); } :is(.duo-m, .duo-g) { grid-column: 1; } .say > .src { margin-bottom: 3px; } .say:nth-child(2) { margin-top: 20px; }
-  #now-say { display: contents; } #now-say > h1 { display: block; margin-top: 8px; } #now-say > .now-lines { order: 1; display: grid; gap: 18px; margin-top: 26px; }
+  #now-say { display: contents; } #now-say > h1 { display: block; margin-top: 8px; } #now-say > .now-lines { order: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 26px; }
   #now-say :is(.duo-m, .duo-g) { grid-row: auto; margin: 0; } #now-say :is(.duo-m, .duo-g) > .src { display: block; margin-bottom: 2px; }
   .now-picks { order: 2; }
   .now-how { order: 3; }

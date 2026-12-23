@@ -122,7 +122,7 @@ On the page of a company the app reads both archives and shows them one under th
 What the app reads on Google:
 
 - **Which ads.** Those that lead to the site most of the company's Meta ads lead to; it can be changed on the page. Agencies and resellers may publish some of them: the page says how many are by the main advertiser.
-- **How many requests.** One for each company, with the 100 ads shown last; two when that completes a list of 200 at most. A list of up to 500 is read to its end only when asked. Never more than 25 requests an hour.
+- **How many requests.** One for each company, with the 100 ads shown last; two when that completes a list of 200 at most. When Google finds no ads, one more request on another site checks that its answers can be trusted. A list of up to 500 is read to its end only when asked. Never more than 25 requests an hour.
 - **Active.** Shown in the last three days, because Google publishes with a delay of two or three. The list is ordered by last day shown, so the count is exact as long as the oldest ad read is older than that; otherwise the page says "at least".
 - **Days shown.** The days on which the ad was really shown, as Google gives them, in all countries.
 - **How many in a year.** Google gives an exact total for small lists and a range for long ones.

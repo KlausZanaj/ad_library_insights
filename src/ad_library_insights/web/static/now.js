@@ -11,7 +11,7 @@ const Now = (() => {
   let opener = null;                                     // the picture that opened a card: the keyboard goes back to it
   let tiles = [];                                        // where the pictures of the loading were: the dots leave from there
   const NARROW = matchMedia('(max-width: 955px)'), PHONE = matchMedia('(max-width: 720px)');       // no room for names beside the drawing; the drawing before the words
-  const google = {};                                     // answers of Google by report
+  const google = {}, sites = {};                         // answers of Google by report; the site typed by hand for a page, kept when it is updated
 
   const chance = (i) => { const v = Math.sin(i * 127.1 + 31.7) * 43758.5453; return v - Math.floor(v); };
   const ease = (u) => (u < .5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2);
@@ -86,11 +86,17 @@ const Now = (() => {
     if (!known(r)) return t(`now.g.h.${silent(r)}`);
     const where = a.country === r.country ? '' : ` ${a.country === 'ALL' ? t('now.in.all') : t('now.in', { country: region(a.country) })}`, st = a.status || {}, one = st.running_ads === 1 ? '.one' : '';
     const active = st.running_ads ? activeAds({ active: st.running_ads, at_least: !surely(a, st.delay_days) }) : '';
-    if (aged(a)) return t(`now.g.h.was${a.outcome === 'empty' ? '.empty' : st.state === 'stopped' ? '.off' : one}`, { where, active, date: date(readDay(a), r), last: st.last_shown && date(st.last_shown, r) });
+    const own = st.running_ads ? ownShare(r, a) : '', there = a.country === 'ALL' || !where ? where : t('now.g.among', { where: where.trim() });      // the dates of Google hold for every country: shown there, active anywhere
+    if (aged(a)) return t(`now.g.h.was${a.outcome === 'empty' ? '.empty' : st.state === 'stopped' ? '.off' : one}`, { where: st.running_ads ? there : where, active, own, date: date(readDay(a), r), last: st.last_shown && date(st.last_shown, r) });
     if (a.outcome === 'empty') return t('now.g.h.empty', { where });
     // how many are new depends on how far the list was read: when that is not the whole month, it is not said
-    if (st.state === 'running') return t(`now.g.h.on${one}`, { where, fresh: freshGoogle(a, r), active });
+    if (st.state === 'running') return t(`now.g.h.on${one}`, { where: there, fresh: own || freshGoogle(a, r), active });
     return st.state === 'stopped' ? t('now.g.h.off', { where, date: date(st.last_shown, r) }) : t('now.g.h.some', { where });
+  }
+  /* The ads that are active now may be those of a reseller: how many are by the main advertiser, when not all. */
+  function ownShare(r, a) {
+    const on = a.ads.filter((x) => live(r, x)), name = makers(a).main, n = on.filter((x) => x.advertiser === name).length; if (!name || n === on.length) return '';
+    return t(n ? `now.g.own${surely(a, a.status.delay_days) ? '' : '.floor'}` : `now.g.own.0${on.length === 1 ? '.one' : ''}`, { n: num(n), name: name.replace(/\.$/, '') });             // it closes the sentence: "S.R.L." brings its own full stop
   }
   /* New on Google in the same four weeks as Meta. The ads not read were last shown before a certain day: when that
      day is older than the four weeks none of them can be new, and the count is exact. */
@@ -129,10 +135,11 @@ const Now = (() => {
   function googleSays(r) {
     const g = google[keyOf(r)] || {}, a = g.answer, site = g.domain;
     if (g.state === 'reading') return t('now.g.reading', { site });
-    if (!known(r)) return paused(a || {}) ? t('now.g.off.retry', { site, time: clock(a.problem.retry_at) }) : t('now.g.off', { site });
+    if (!known(r)) return paused(a || {}) ? t(`now.g.off.retry${new Date(a.problem.retry_at).toDateString() === today_() ? '' : '.day'}`, { site, time: clock(a.problem.retry_at), date: new Intl.DateTimeFormat(S.lang, { day: 'numeric', month: 'long' }).format(new Date(a.problem.retry_at)) }) : t('now.g.off', { site });
     if (a.outcome === 'empty') return `${t('now.g.empty', { site, where: a.country === 'ALL' ? t('now.in.all') : t('now.in', { country: region(a.country) }) })} ${age(r, a)}`.trim();
     const by = makers(a), read = a.list.complete ? t(a.list.read === 1 ? 'now.g.all.one' : 'now.g.all', { site, n: num(a.list.read) }) : t(surely(a, a.status.delay_days) ? 'now.g.part' : 'now.g.part.maybe', { site, read: num(a.list.read), total: between(a.total), date: date(lastRead(a), r) });
-    return [read, by.others > 0 && t(`now.g.by${by.others === 1 ? '.one' : ''}`, { n: num(by.n), of: num(a.ads.length), name: by.main, k: num(by.others) }), a.problem && !a.stale && t('now.g.cut'), age(r, a)].filter(Boolean).join(' ');
+    const st = a.status || {}, { n: new_, floor } = st.as_of ? newOnGoogle(a) : { floor: true }, apart = st.running_ads && !aged(a) && !floor && ownShare(r, a);           // the title names the advertiser: what is new is said here
+    return [read, apart && t(`now.g.new${new_ > 1 ? '' : `.${new_}`}`, { n: num(new_) }), by.others > 0 && t(`now.g.by${by.others === 1 ? '.one' : ''}`, { n: num(by.n), of: num(a.ads.length), name: by.main, k: num(by.others) }), a.problem && !a.stale && t('now.g.cut'), age(r, a)].filter(Boolean).join(' ');
   }
   /* The rest of the list is offered only when it can be read to its end: up to the five pages the app asks for. */
   const rest = (a) => a.outcome === 'ok' && !a.list.complete && a.list.more !== false && !a.stale && !paused(a) && a.total && a.total.max <= 500;
@@ -143,7 +150,7 @@ const Now = (() => {
     return today ? t('now.read', { time: clock(r.fetched_at) }) : t('now.read.day', { time: clock(r.fetched_at), day: new Intl.DateTimeFormat(S.lang, { day: 'numeric', month: 'long' }).format(d) });
   }
   function html(r) {
-    if (!google[keyOf(r)] && r.site) google[keyOf(r)] = { domain: r.site, state: 'reading', first: true };        // asked as soon as the page is up
+    if (!google[keyOf(r)] && r.site) google[keyOf(r)] = { domain: sites[(r.page || {}).page_id] || r.site, state: 'reading', first: true };        // asked as soon as the page is up
     const page = r.page || {}, about = [t('now.page'), page.category, page.followers != null && t('now.followers', { n: num(page.followers) }), region(r.country)].filter(Boolean).join(' · ');
     return `<section class="now${seen === keyOf(r) || CALM.matches ? '' : ' fresh'}" id="now" aria-labelledby="now-a">
       <canvas aria-hidden="true"></canvas>
@@ -153,7 +160,7 @@ const Now = (() => {
       <div class="duo" id="now-say"><h1 id="now-a">${say('meta', esc(answer(r)))}${say('google', headHtml(r), 'id="now-ga"', !known(r))}</h1>
         <div class="now-lines"><div class="duo-m">${mark('meta')}${esc(detail(r))}</div><div class="duo-g" id="now-google">${googleHtml(r)}</div></div></div>
       <div class="now-stage" id="now-stage">
-        <p class="now-key"><span><i class="dot on"></i><i class="sq on"></i>${esc(t('now.key.on'))}</span><span><i class="dot"></i><i class="sq"></i>${esc(t('now.key.off'))}</span><span class="blind"><i class="hatch"></i>${esc(t('now.key.blind'))}</span><span>${esc(t('now.key.when'))}<span class="sum"> ${esc(t('now.key.sum'))}</span></span></p>
+        <p class="now-key"><span><i class="dot on"></i><i class="sq on"></i><span class="k-on">${esc(t('now.key.on'))}</span></span><span><i class="dot"></i><i class="sq"></i>${esc(t('now.key.off'))}</span><span class="blind"><i class="hatch"></i>${esc(t('now.key.blind'))}</span><span>${esc(t('now.key.when'))}<span class="sum"> ${esc(t('now.key.sum'))}</span></span></p>
         <p class="now-lab up">${mark('meta')}${labelNote(r, 'meta')}</p>
         <div class="now-months" role="group" aria-label="${esc(t('now.months'))}"></div>
         <p class="now-lab down"></p>
@@ -226,6 +233,7 @@ const Now = (() => {
   function measure() {
     const { from, today } = V, g = google[keyOf(V.r)] || {};
     V.el.classList.toggle('lone', !V.google.length); V.el.classList.toggle('blind', Boolean(unread(V.r, 'meta') || unread(V.r, 'google')));
+    $('.k-on', V.el).textContent = t(g.answer && aged(g.answer) ? 'now.key.on.was' : 'now.key.on');        // an old list says nothing about today: its day is beside the name
     V.head = $('.now-key', V.el).offsetHeight + (V.gut ? 4 : 26);              // the legend can take another line
     // the weeks are counted back from today, so that the last one ends with it
     V.bins = [V.meta, V.google].map((rows) => { const got = {}; rows.forEach((e) => { const time = at(e.start); e.out = time < from || time > today; if (!e.out) (got[Math.min(51, Math.floor((today - time) / DAY / 7))] ||= []).push(e); }); return got; });
@@ -422,7 +430,7 @@ const Now = (() => {
         <strong>${esc(firstLine(ad) || t('t.notext'))}</strong><small>${esc(fate(list))}</small></button>`).join('')}</div>
       ${rows.length > fits ? `<p><button type="button" class="linklike" data-now-all>${esc(t('now.all'))}</button></p>` : ''}` : '';
     const sites = g.length ? `<h2><i class="sq"></i>${esc(t(g.length === 1 ? 'now.picks.g.one' : 'now.picks.g', { month: name, n: num(g.length) }))}</h2>
-      <div class="now-row text">${[...g].sort((a, b) => Boolean(b.g.text) - Boolean(a.g.text) || (a.end < b.end ? 1 : -1)).slice(0, fits).map((e) => `<a class="now-pick" href="${esc(e.g.url)}" target="_blank" rel="noopener"><strong>${esc(headline(e.g))}</strong>${e.g.text && e.g.text.descriptions ? `<span>${esc(e.g.text.descriptions[0] || '')}</span>` : ''}<small>${esc(t(e.on ? 'now.g.on' : 'now.g.ran', { start: date(e.start, V.r), end: date(e.end, V.r) }))}</small></a>`).join('')}</div>` : '';
+      <div class="now-row text">${[...g].sort((a, b) => Boolean(b.g.text) - Boolean(a.g.text) || (a.end < b.end ? 1 : -1)).slice(0, fits).map((e) => `<a class="now-pick" href="${esc(e.g.url)}" target="_blank" rel="noopener"><strong>${esc(headline(e.g))}</strong>${e.g.text && e.g.text.descriptions ? `<span>${esc(e.g.text.descriptions[0] || '')}</span>` : ''}<small>${esc(ran(V.r, e.g))}</small></a>`).join('')}</div>` : '';
     box.innerHTML = meta + sites;
   }
   // a shopping ad has no headline: the product it shows says what it is
@@ -440,7 +448,7 @@ const Now = (() => {
     const box = $('#now-tip'); if (!box) return;
     if (!e) { box.hidden = true; return; }
     const r = V.r, long = Math.round((at(e.end || r.spinta.as_of) - at(e.start)) / DAY), same = e.g ? 0 : V.meta.filter((x) => x.idea === e.idea).length;
-    const said = e.g ? t(e.on ? 'now.g.on' : 'now.g.ran', { start: date(e.start, r), end: date(e.end, r) })
+    const said = e.g ? ran(r, e.g)
       : e.on ? long < 1 ? t('now.tip.today') : t('now.tip.on', { start: date(e.start, r), days: days(long) }) : e.end ? t(long < 1 ? 'now.tip.same.day' : 'now.tip', { start: date(e.start, r), end: date(e.end, r), days: days(long) }) : t('now.tip.over', { start: date(e.start, r) });
     box.innerHTML = `${e.ad && e.ad.thumbnail ? mediaImg(e.ad.thumbnail, 'now-tip-pic') : ''}<span><strong>${esc(e.g ? headline(e.g) : firstLine(e.ad) || t('t.notext'))}</strong><small>${esc(said)}${same > 1 ? `<br>${esc(t('now.tip.same', { n: num(same) }))}` : ''}${e.g ? `<br>${esc(t('now.tip.out'))}` : ''}</small></span>`;
     box.hidden = false;
@@ -475,6 +483,7 @@ const Now = (() => {
     try {
       const got = await api('/api/google', { method: 'POST', body: { domain, country, fresh } });
       if (late()) return;
+      if (answered(got) && r.page) sites[r.page.page_id] = domain;
       google[key] = answered(got) || !keeps ? { domain, country, state: 'done', answer: got }
         : { ...base, edit: true, typed: domain, wrong: `${paused(got) ? t('now.g.later', { site: domain, time: clock(got.problem.retry_at) }) : t('now.g.failed', { site: domain })} ${t('now.g.kept', { site: old.domain })}` };
     } catch (error) { if (late()) return; google[key] = { ...base, state: old.answer ? 'done' : 'asked', edit: true, wrong: t(error.status === 400 ? 'now.g.wrong' : 'now.g.offline'), typed: domain }; }
@@ -553,7 +562,7 @@ const Now = (() => {
     el.onpointermove = (event) => { if (V && V.settled && event.pointerType !== 'touch') point(find(event)); };
     el.onpointerleave = () => point(null);
     el.onclick = (event) => { if (!V || event.target.closest('button, a, form')) return; const e = find(event); if (!e) return point(null); if (V.hover !== e) return point(e); if (e.g) window.open(e.g.url, '_blank', 'noopener'); else { point(null); ACTIONS['open-ad'](e.ad.library_id); } };
-    if ((google[key] || {}).first) { const fresh = Boolean(again) && again === (r.page || {}).page_id; again = ''; askGoogle(r, r.site, fresh); }
+    if ((google[key] || {}).first) { const fresh = Boolean(again) && again === (r.page || {}).page_id; again = ''; askGoogle(r, google[key].domain, fresh); }
   }
   function stop() { if (V) cancelAnimationFrame(V.frame); V = null; }
   function keep() { const key = keyOf(V.r), { edit, wrong, typed, busy, ticket, ...g } = google[key] || {}; if (!g.answer) return; google[key] = g; refreshGoogle(V.r); $('[data-now-edit]').focus();
@@ -582,6 +591,9 @@ const Now = (() => {
   let turn, wide = innerWidth;       // on a phone the height changes at every scroll: only the width counts
   window.addEventListener('resize', () => { if (innerWidth === wide) return; wide = innerWidth; clearTimeout(turn); turn = setTimeout(() => { if (V && $('#now-stage')) mount(V.r); }, 160); });
 
+  /* From when to when an ad was shown on Google; whether it still is, on the day of the reading. */
+  const asOf = (r) => { const a = (google[keyOf(r)] || {}).answer; return a && aged(a) ? date(readDay(a), r) : ''; };
+  const ran = (r, x) => t(live(r, x) ? asOf(r) ? 'now.g.on.was' : 'now.g.on' : 'now.g.ran', { start: date(x.first_shown, r), end: date(x.last_shown, r), date: asOf(r) });
   const live = (r, x) => { const a = google[keyOf(r)].answer; return at(a.status.as_of) - at(x.last_shown) <= a.status.delay_days * DAY; };
-  return { html, mount, stop, gather, headline, live, mark, say, duo, wrote, fig, makers, known, day: date, askRest: () => V && askRest(V.r), rest: (r) => { const g = google[keyOf(r)] || {}; return Boolean(g.answer && rest(g.answer)); }, google: (r) => (google[keyOf(r)] || {}).answer, shows: (r) => Boolean(V && V.r === r && V.lang === S.lang && V.theme === S.theme), can: (r) => Boolean(r && r.mode === 'company' && r.spinta && r.fetched_at) };
+  return { html, mount, stop, gather, headline, live, ran, asOf, mark, say, duo, wrote, fig, makers, known, day: date, askRest: () => V && askRest(V.r), rest: (r) => { const g = google[keyOf(r)] || {}; return Boolean(g.answer && rest(g.answer)); }, google: (r) => (google[keyOf(r)] || {}).answer, shows: (r) => Boolean(V && V.r === r && V.lang === S.lang && V.theme === S.theme), can: (r) => Boolean(r && r.mode === 'company' && r.spinta && r.fetched_at) };
 })();

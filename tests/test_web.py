@@ -2638,7 +2638,7 @@ def test_now_a_part_of_the_list_of_google_is_called_a_part(site, page_of):
     page.wait_for_function(SAID % "tra 800 e 900")
     text = page.inner_text(".now-g")
     assert page.inner_text("#now-ga") == "Ci sono 38 annunci attivi in tutti i paesi, ma nessuno risulta nuovo in quattro settimane."
-    assert "nell'ultimo anno tra 800 e 900 annunci, letti i 2 più recenti. Gli altri erano già finiti il 23 novembre." in text
+    assert "nell'ultimo anno tra 800 e 900 annunci, letti i 2 usciti per ultimi. Gli altri erano già finiti il 23 novembre." in text
     assert "letti gli ultimi 2" in page.inner_text(".now-lab.down")
 
 
@@ -2872,6 +2872,34 @@ def test_now_an_earlier_reading_of_google_carries_its_date(site, page_of):
     assert "al 23 novembre" in page.inner_text(".now-lab.down")
 
 
+def test_now_active_ads_of_others_are_not_given_to_the_company(site, page_of):
+    page = page_of("it")
+    row, on = GOOGLE["ads"][0], {"state": "running", "running_ads": 3, "at_least": False, "last_shown": "2026-12-22", "as_of": "2026-12-22", "delay_days": 3}
+    ads = [{**row, "id": f"g{i}", "advertiser": who, "first_shown": "2026-03-01", "last_shown": last, "days_shown": n} for i, (who, last, n) in enumerate(
+        [("Northwind S.R.L.", "2026-12-22", 40), ("Reseller", "2026-12-22", 900), ("Reseller", "2026-12-21", 800), ("Northwind S.R.L.", "2026-05-02", 60), ("Northwind S.R.L.", "2026-05-02", 50)])]
+    _with_google(page, _pushing(site), {**GOOGLE, "country": "IT", "ads": ads, "total": {"min": 5, "max": 5, "exact": True}, "list": {"read": 5, "complete": True}, "status": on})
+    page.wait_for_function(SAID % "letti tutti")
+    said = page.inner_text("#now-ga")
+    assert said.startswith("Ci sono 3 annunci attivi") and said.endswith(", 1 di Northwind S.R.L.") and "Nessuno risulta partito" in page.inner_text(".now-g")
+    assert "tra gli annunci attivi letti di Northwind S.R.L. è uscito in più giorni" in page.inner_text("#q-do [data-google=do]")
+    assert "40 giorni" in page.inner_text("#q-do [data-google=why]")
+
+
+def test_now_a_site_typed_by_hand_stays_when_the_page_is_updated(site, page_of):
+    page = page_of("it")
+    res = _pushing(site)
+    asked = _with_google(page, res, GOOGLE)
+    page.wait_for_function(SAID % "letti tutti")
+    page.click("[data-now-edit]")
+    page.fill("#now-site", "southwind.example")
+    page.keyboard.press("Enter")
+    page.wait_for_function("!document.querySelector('#now-site')")
+    res["fetched_at"] = "2026-12-22T23:00:00+00:00"
+    page.evaluate("([r]) => { S.result = r; render(); }", [res])
+    page.wait_for_timeout(400)
+    assert [a["domain"] for a in asked] == ["northwind.example", "southwind.example", "southwind.example"]
+
+
 def test_now_the_rest_of_the_list_is_read_only_when_asked_and_other_advertisers_are_named(site, page_of):
     page = page_of("it")
     ads = [{**GOOGLE["ads"][0], "id": f"g{i}", "advertiser": "Northwind" if i else "Agency"} for i in range(4)]
@@ -3030,9 +3058,9 @@ def test_questions_claim_no_more_than_what_was_read(site, page_of):
     _with_google(page, res, {**GOOGLE, "ads": ads, "total": {"min": 900, "max": 1000, "exact": False}, "list": {"read": 12, "complete": False, "more": True}})
     page.wait_for_function("document.querySelector('[data-google=formats]').textContent !== ''")
     assert "in più lingue" in page.inner_text("#q-ideas h2") and "idee in" not in page.inner_text("#q-ideas h2")
-    assert "Tra i 12 annunci più recenti" in page.inner_text("#q-ads h2")
-    assert "Non si può dire: letti solo i 12" in page.inner_text("#q-days h2") and "Solo i 12 più recenti" in page.inner_text("[data-google=lines]")
-    assert "dei 12 annunci più recenti" in page.inner_text("#q-ideas h2")
+    assert "Tra i 12 annunci usciti per ultimi" in page.inner_text("#q-ads h2")
+    assert "Non si può dire: letti solo i 12" in page.inner_text("#q-days h2") and "Solo i 12 usciti per ultimi" in page.inner_text("[data-google=lines]")
+    assert "dei 12 annunci usciti per ultimi" in page.inner_text("#q-ideas h2")
 
 
 def test_everyone_counts_also_the_ads_merged_under_another_one():
@@ -3117,7 +3145,7 @@ def test_questions_say_that_translations_may_count_apart(site, page_of):
     assert "tradotto può contare a parte" in page.inner_text("#q-ads .duo-m")
     assert page.evaluate("[8, 11, 82, 12, 18, 811, 1100, 11000].map((n) => t('now.d.google.part', { read: num(n), which: '' }).match(/letti solo (\\S+)/)[1])") == \
         ["gli", "gli", "gli", "i", "i", "gli", "i", "gli"]
-    assert page.evaluate("t('now.i.g.text.latest', { n: 57, of: 82, which: '' })").startswith("57 degli 82")
+    assert page.evaluate("t('now.i.g.text.latest', { n: 57, of: 82, which: '' })").startswith("Qui l'app conta i formati, non le idee: 57 degli 82")
 
 
 def test_questions_four_languages_are_enough_even_when_most_are_not_recognised(site, page_of):
