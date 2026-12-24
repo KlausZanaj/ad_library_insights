@@ -11,6 +11,10 @@ const Others = (() => {
   const least = (n, floor) => (floor ? t('now.v.floor', { n: num(n) }) : num(n));
   const question = (id, ask, title, line, body) => `<section class="q" id="o-${id}" aria-labelledby="o-${id}-a"><p class="now-q">${esc(ask)}</p><${id === 'first' ? 'h1' : 'h2'} class="o-a" id="o-${id}-a">${esc(title)}</${id === 'first' ? 'h1' : 'h2'}>${line ? `<p class="q-line">${esc(line)}</p>` : ''}${body}</section>`;
   const how = (...keys) => `<details class="now-how"><summary>${esc(t('now.w.how'))}</summary>${keys.map((k) => `<p>${esc(t(k))}</p>`).join('')}</details>`;
+  const detail = (id, title, lines) => `<details class="now-how" id="o-${id}"><summary>${esc(t(title))}</summary>${lines.filter(Boolean).map((line) => `<p>${esc(line)}</p>`).join('')}</details>`;
+  /* "women 25–34, Italy": one group of the public, with its share on both sides. */
+  const group = (x, words, a, b) => t(words, { who: x.gender === 'unknown' ? t('now.g.unknown') : genderLabel(x.gender).toLowerCase(), age: whole(x.age_range.replace('-', '–')), place: region(x.country), a: pct(a), b: pct(b) });
+  const groups = (key, rows, words, a, b, more = {}) => (rows && rows.length ? t(key, { ...more, list: rows.map((x) => group(x, words, x[a], x[b])).join('; ') }) : '');
   const head = (who, about, when, buttons) => `<header class="now-top">${who}<p class="now-read"><span>${esc(when)}</span>${buttons}</p></header>`;
   const link = (action, words, value = '') => `<button type="button" class="linklike" data-action="${action}"${value ? ` data-value="${esc(value)}"` : ''}>${esc(t(words))}</button>`;
   /* One dot for each ad. The same dots on both sides, so that the areas can be compared. */
@@ -67,6 +71,13 @@ const Others = (() => {
     const body = `<div class="o-ages" data-o-play><h3 class="o-name">${esc(names[0])}</h3><span></span><h3 class="o-name">${esc(names[1])}</h3>${band[0].map((n, i) => `<p class="l"><b>${esc(pct(n))}</b><i style="--w:${(n / most).toFixed(4)}"></i></p><strong>${esc(Questions.age(i))}</strong><p><i style="--w:${(band[1][i] / most).toFixed(4)}"></i><b>${esc(pct(band[1][i]))}</b></p>`).join('')}</div>`;
     return { title, line: `${t('now.v.people.women', { a: names[0], n: num(w[0]), b: names[1], m: num(w[1]) })} ${t('now.v.people.from', { n: num(x[0].ads), m: num(x[1].ads) })}`, body };
   }
+  /* How alike the two publics are: Pianka's index (lab/struttura.py). */
+  function alike(r) {
+    const x = r.comparison.audience_overlap || {}, names = [0, 1].map((i) => sideName(r, i)), both = ['now.v.group', 'share_a', 'share_b'];
+    if (!x.measurable) return '';
+    return detail('alike', 'now.v.alike.t', [t('now.v.alike', { n: num(Math.round(x.overlap * 100)) }), t('now.v.alike.base', { a: names[0], b: names[1], n: num(x.ads_a), m: num(x.ads_b) }),
+      groups('now.v.alike.both', x.shared_segments, ...both), groups('now.v.alike.more', x.distinct_a, ...both, { name: names[0] }), groups('now.v.alike.more', x.distinct_b, ...both, { name: names[1] })]);
+  }
   const FORMS = ['image', 'video', 'carousel', 'text'];
   function forms(r) {
     const share = r.sides.map((side) => (side.signals || {}).format_share || {}), names = [0, 1].map((i) => sideName(r, i));
@@ -103,7 +114,7 @@ const Others = (() => {
       ${question('first', t('now.v.ask.active'), title, line, pair(side(0), side(1)) + `${n[0] || n[1] ? `<p class="now-key"><span>${esc(t(each === 1 ? 'now.v.key' : 'now.v.key.many', { n: num(each) }))}</span></p>` : ''}${!all && r.sides.some((x) => !(x.ads || []).length) ? `<p class="q-try"><button type="button" class="btn quiet" data-action="retry-all">${esc(t('button.retry_all'))}</button></p>` : ''}`)}
       ${question('pace', t('now.v.ask.pace'), p.title, '', (weeksOf(r.sides[0]).length ? pair(name(names[0], p.known ? num(p.s[0].recent) : '', usual(0)) + bars(r.sides[0], most, all), name(names[1], p.known ? num(p.s[1].recent) : '', usual(1)) + bars(r.sides[1], most, all)) + `<p class="q-said">${esc(t(all ? 'now.v.weeks' : 'now.v.weeks.active'))}</p>` : '') + how('now.v.how.pace'))}
       ${question('best', t('now.ask.ads'), b.title, b.line, pair(shelf(0), shelf(1)) + `<p class="q-said">${esc(t('now.v.best.key'))}</p>` + how('now.w.message', ...(b.w.some((w) => w.byPeople) ? ['now.w.how.reach'] : ['now.w.how.ads'])))}
-      ${question('people', t('now.ask.people'), a.title, a.line, a.body + (a.body ? how('now.p.how') : ''))}
+      ${question('people', t('now.ask.people'), a.title, a.line, a.body + (a.body ? how('now.p.how') : '') + alike(r))}
       ${f ? question('forms', t('now.v.ask.forms'), f.title, '', f.body) : ''}
       <section class="q" id="o-all"><details class="o-all"><summary class="btn quiet">${esc(t('now.v.all'))}</summary>${partial.length ? `<p class="q-line">${esc(t('now.v.partial', { list: partial.join(', ') }))}</p>` : ''}${table(r)}</details>
         <p class="q-line">${esc(t(S.cmpCopied ? 'cmp.brief.copied' : 'cmp.brief.ready'))}</p><p class="q-try"><button type="button" class="btn quiet" data-action="copy-cmp-brief">${esc(t('cmp.brief.btn'))}</button></p>
@@ -122,6 +133,13 @@ const Others = (() => {
     });
     return `<section class="q o-shelf" aria-label="${esc(count(ads.length, `now.n.${kind}`))}"><h3 class="o-a">${esc(count(ads.length, `now.n.${kind}`))}</h3><p class="q-line">${esc(line)}</p><div class="now-row${ads.length > 12 ? ' cut' : ''}">${cards.join('')}</div>${ads.length > 12 ? `<button type="button" class="btn quiet q-rows" data-o-all>${esc(t('now.n.rest', { n: num(ads.length) }))}</button>` : ''}</section>`;
   }
+  /* How far the public has moved since the first search kept: the Jensen-Shannon distance (lab/struttura.py). */
+  function moved(c) {
+    const x = c.audience_drift || {}, both = ['now.n.group', 'before', 'after'];
+    if (!x.measurable) return '';
+    return `<section class="q">${detail('moved', 'now.n.moved.t', [t('now.n.far', { n: new Intl.NumberFormat(S.lang, { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(x.js_distance) }),
+      t('now.n.far.base', { from: stamp(x.from_taken_at), to: stamp(x.to_taken_at), n: num(x.ads_before), m: num(x.ads_after) }), groups('now.n.far.up', x.top_gainers, ...both), groups('now.n.far.down', x.top_losers, ...both)])}</section>`;
+  }
   function changed(c) {
     const { previous: p, current: q, subject } = c, parts = [], word = subject.mode === 'keyword', whole_ = !word && (c.survival || {}).measurable;
     // a message is its words: launched again under another ad it is neither new nor over
@@ -137,7 +155,7 @@ const Others = (() => {
     const hours = (Date.parse(c.current.taken_at) - Date.parse(c.previous.taken_at)) / 36e5, gap = hours < 1 ? t('now.n.gap.short') : hours < 24 ? oneOrMore('gap.hours', Math.round(hours)) : days(Math.round(c.days_between));
     return `<div class="now">${head(`<div class="now-who"><strong>${esc(word ? quoted(subject.label) : subject.label)}</strong><small>${esc(region(subject.country))}</small></div>`, '', t('now.n.span', { gap }), link('news-refresh', 'now.again', subject.key))}</div>
       ${question('first', t('now.n.ask'), title, line.join(' '), both ? pair(side(p, true), side(q)) + `<p class="now-key"><span><i class="dot"></i>${esc(t('now.n.key.was'))}</span><span><i class="dot on"></i>${esc(t('now.n.key.is'))}</span><span>${esc(t(each === 1 ? 'now.v.key' : 'now.v.key.many', { n: num(each) }))}</span></p>` : '')}
-      ${shelf('new', fresh, t('now.n.new.x'))}${shelf('again', again, t('now.n.again.x'))}${shelf(word ? 'left' : 'stopped', over, t('now.n.stopped.x'))}${shelf('changed', c.changed, t('news.changed.x'))}`;
+      ${shelf('new', fresh, t('now.n.new.x'))}${shelf('again', again, t('now.n.again.x'))}${shelf(word ? 'left' : 'stopped', over, t('now.n.stopped.x'))}${shelf('changed', c.changed, t('news.changed.x'))}${moved(c)}`;
   }
   function news() {
     const rows = S.history || [], on = S.news && S.news.subject.key, first = !on && rows.find((row) => row.snapshots > 1 && !tried.has(row.key + row.last_taken_at));

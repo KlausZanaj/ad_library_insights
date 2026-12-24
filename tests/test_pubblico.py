@@ -1,5 +1,6 @@
 """Pubblico scelto e raggiunto: grouping by setting and date, shares, and what counts as a difference."""
 import asyncio
+import random
 
 import pytest
 
@@ -59,6 +60,28 @@ def test_a_small_gap_is_called_alike():
 def test_a_gap_equal_to_the_limit_is_not_notable():
     assert pubblico._spread([20.0, 32.0], 12)["notable"] is False
     assert pubblico._spread([20.0, 32.1], 12)["notable"] is True
+
+
+def test_the_usual_gap_grows_with_the_number_of_ads():
+    # the table of the studentised range, 10% column, infinite degrees of freedom
+    for ads, table in ((2, 2.326), (3, 2.902), (5, 3.478), (10, 4.129)):
+        assert pubblico._usual_range(ads) == pytest.approx(table, abs=0.002)
+    assert [pubblico.widen(12, n) for n in (1, 2, 3, 5, 10, 20)] == [12, 12, 15, 18, 21, 24]
+
+
+@pytest.mark.parametrize("ads", [2, 3, 5, 10, 20, 30])
+def test_ads_that_do_not_really_differ_are_seldom_pointed_out(ads):
+    """Ten times in a hundred, whatever the size of the group: it was 82 in a hundred with ten ads."""
+    rng = random.Random(ads)
+    spread = pubblico.GENDER_POINTS / 2.326                   # two such ads stay within the limit nine times in ten
+    wrong = sum(pubblico._spread([rng.gauss(50, spread) for _ in range(ads)], pubblico.GENDER_POINTS)["notable"] for _ in range(3000))
+    assert 0.07 < wrong / 3000 < 0.13
+
+
+def test_the_limit_shown_for_a_group_is_the_one_for_its_size():
+    [group] = pubblico.analyze([_ad(str(n), men=0.40 + 0.01 * n) for n in range(20)], "IT")["groups"]
+    assert group["men"]["points"] == 24 and group["men"]["high"] - group["men"]["low"] == pytest.approx(19)
+    assert group["state"] == "alike" and not group["men"]["notable"]       # 19 points among 20 ads: nothing to say
 
 
 @pytest.mark.parametrize("other", [{"gender": "Women"}, {"ages": (18, 54)}, {"places": ("Milan, Italy",)},
@@ -185,7 +208,8 @@ def test_embedded_page_carries_every_text_it_can_show_in_both_languages():
     raw = json.loads((mcp_app.STATIC_DIR / "strings.json").read_text(encoding="utf-8"))
     found = re.search(r"window\.__STRINGS__=\(a=>\{.*?\}\)\((\{.*?\})\);</script>", mcp_app.build_studio_html(), re.S)
     paired = json.loads(found.group(1))
-    assert {k: v.split("^") for k, v in paired.items()} == {
+    # a text used twice is written once: the second key holds the name of the first, as the page reads it
+    assert {k: paired.get(v, v).split("^") for k, v in paired.items()} == {
         k: [raw["it"][k], raw["en"][k]] for k in raw["en"] if not mcp_app.CONNECTION_TEXTS.match(k)}
     # the texts left out are used only by the connection screen, which the embedded page never draws
     script = (mcp_app.STATIC_DIR / "app.js").read_text(encoding="utf-8")

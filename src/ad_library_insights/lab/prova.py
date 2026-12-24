@@ -15,6 +15,8 @@ One rule decides what happens after the test, in the plan and in the reading ali
 best ad when its expected cost is below the most a result may cost. The expected cost is prudent:
 it blends the results of the ad with the average ad, so a lucky start does not pass for a winner.
 Good earlier tests never speak for an ad: one that has cost more than the limit so far gets no money.
+An expected cost below the limit is a good bet, not a certainty: when the chance of staying below it is
+under ``RAISE_AT`` the reading says so (``in_steps``), and the money is better raised a little at a time.
 """
 from __future__ import annotations
 
@@ -38,6 +40,7 @@ RAISE_AT, DROP_AT = 0.8, 0.1
 RAISE_RESULTS = 3              # while the test runs, no money moves on one or two sales
 LEVEL = 1.02                   # two ads whose expected costs are this close are level
 MIN_PAST_ADS, MIN_PAST_RESULTS = 5, 8
+MAX_ROWS = 200
 CARTS = 5                      # products in the cart without a sale before the page is to blame
 PRIOR_ADS = 30                 # how many ads the general spread weighs: a few of the user's cannot tell it
 PRIOR_RESULTS = 8              # how many results the general average weighs
@@ -230,6 +233,8 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
     Verdicts: raise, keep, stop, check, wait. "check" is an ad to stop like "stop", whose public
     puts products in the cart and does not buy: the page needs a look. After the test the money of the plan goes to the best
     ad, or to those level with it; one that also pays but is not the best is kept on as it is.
+    ``in_steps`` is true when the test is over and an ad that gets the money has less than eight
+    chances in ten of staying under the maximum cost: raise it little by little.
     """
     cost = _positive(cost, "max_cost")
     shape, clean = 1 / spread ** 2, []
@@ -243,9 +248,11 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
         cart = row.get("add_to_cart")
         clean.append({"name": str(row.get("name") or f"{number}")[:120], "spend": round(spend, 2), "results": results,
                       "add_to_cart": None if cart in (None, "") else float(cart)})
-    clean = [row for row in clean if row["spend"] > 0][:50]
+    clean = [row for row in clean if row["spend"] > 0]
     if not clean:
         raise ValueError("no ad with a spend to read")
+    if len(clean) > MAX_ROWS:                            # never read a part in silence: the best ad may be in the rest
+        raise ValueError(f"at most {MAX_ROWS} ads can be read together: send only those of the test")
     mean = _average(mean, weight, sum(row["spend"] for row in clean) / cost, sum(row["results"] for row in clean))
     rate = shape / mean
     rng = random.Random(11)
@@ -288,8 +295,9 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
     else:                                                # the page is to blame when carts are many and hardly anyone bought
         carts = sum(row["add_to_cart"] or 0 for row in clean)
         now = "check" if carts >= CARTS and sum(row["results"] for row in clean) <= carts * 0.05 else "stop"
+    steps = over and any(row["verdict"] == "raise" and row["beats"] < RAISE_AT for row in clean)
     spend, results = sum(r["spend"] for r in clean), sum(r["results"] for r in clean)
-    return {"max_cost": round(cost, 2), "ads": clean, "over": over, "next": now, "missing": missing, "spend": round(spend, 2), "results": results,
+    return {"max_cost": round(cost, 2), "ads": clean, "over": over, "in_steps": steps, "next": now, "missing": missing, "spend": round(spend, 2), "results": results,
             "balance": round(results * cost - spend, 2), "leader": clean[0]["name"], "sure": clean[0]["best"],
             "assumptions": {"mean": round(mean, 2), "spread": round(spread, 2)}}
 

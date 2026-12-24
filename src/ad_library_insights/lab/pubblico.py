@@ -10,7 +10,9 @@ people, and shares are of people whose age and gender Meta publishes.
 """
 from __future__ import annotations
 
+import math
 from datetime import date
+from functools import lru_cache
 
 BANDS = ("18-24", "25-34", "35-44", "45-54", "55-64", "65+")
 AGES = (18, 25, 35, 45, 55, 65)              # "from this age up", one for each band
@@ -19,7 +21,8 @@ MIN_PEOPLE = 1000                            # below this no share is shown
 TOP_AGE = 65                                 # the highest age limit offered; it means 65 and over
 
 # Points within which nine pairs in ten of ads with the same text stay (45 pairs, 22 pages,
-# same chosen audience, started within 30 days). A wider gap is worth pointing out.
+# same chosen audience, started within 30 days). A wider gap is worth pointing out. They hold for
+# two ads: the more ads are compared, the wider the usual gap between the two farthest (``widen``).
 GENDER_POINTS = 12
 AGE_POINTS = {25: 10, 35: 19, 45: 17, 55: 10, 65: 6}
 DEFAULT_AGE = 45
@@ -124,8 +127,37 @@ def from_age(bands: list[int], age: int, base: int | None = None) -> float:
     return 100 * sum(bands[AGES.index(age):]) / base if base else 0.0
 
 
-def _spread(values: list[float], points: int) -> dict:
-    low, high = min(values), max(values)
+def _normal(z: float) -> float:
+    return 0.5 * (1 + math.erf(z / math.sqrt(2)))
+
+
+@lru_cache(maxsize=None)
+def _usual_range(ads: int) -> float:
+    """Standard deviations within which the range of ``ads`` normal values stays nine times in ten."""
+    def within(width: float) -> float:                         # the studentised range with a known deviation
+        step, total = 0.05, 0.0
+        for i in range(-160, 161):
+            z = i * step
+            total += math.exp(-z * z / 2) * (_normal(z + width) - _normal(z)) ** (ads - 1)
+        return ads * total * step / math.sqrt(2 * math.pi)
+    low, high = 0.0, 12.0
+    for _ in range(30):
+        middle = (low + high) / 2
+        low, high = (middle, high) if within(middle) < 0.9 else (low, middle)
+    return high
+
+
+def widen(points: int, ads: int) -> int:
+    """The usual gap between the farthest two of ``ads`` ads, from the usual gap ``points`` between two.
+
+    Among ten ads the two extremes are far apart by chance alone: measured against the limit for a
+    pair, eight groups in ten without any real difference would be pointed out.
+    """
+    return points if ads <= 2 else round(points * _usual_range(ads) / _usual_range(2))
+
+
+def _spread(values: list[float], pair: int) -> dict:
+    low, high, points = min(values), max(values), widen(pair, len(values))
     return {"low": round(low, 3), "high": round(high, 3), "points": points,
             "notable": len(values) > 1 and high - low > points}
 

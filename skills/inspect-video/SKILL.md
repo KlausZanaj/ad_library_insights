@@ -1,7 +1,7 @@
 ---
 name: inspect-video
 metadata:
-  version: "1.0.1"
+  version: "1.0.2"
   category: CreativeAnalysis
 description: >-
   On-demand deep creative breakdown of a single Meta video ad: hook-first

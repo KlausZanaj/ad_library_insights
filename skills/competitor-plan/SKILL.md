@@ -70,7 +70,9 @@ planned.
 
 9.  **When the results are in,** call `read_test` with the rows the user
     gives, or with an Ads Manager export. Report its verdicts as they are:
-    `raise`, `keep`, `wait`, `stop`, `check`. Say the chance that the first ad is really
+    `raise`, `keep`, `wait`, `stop`, `check`. When `in_steps` is true, give the
+    chance of staying under the maximum cost and say to raise the spend little
+    by little. Say the chance that the first ad is really
     the best, and remind the user to check that the ads reached people of
     similar age and gender. Then propose the next test: what the best ad is
     varied on, or a different reason to buy when all were stopped.

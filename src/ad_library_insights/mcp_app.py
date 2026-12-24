@@ -33,8 +33,8 @@ _CSS_SPACES = re.compile(r" ?([{};]) ?|([:,]) ")
 _WEB_ONLY = re.compile(r"^/\* web only.*?^/\* end web only \*/\n", re.S | re.M)       # the connection screen
 _JS_COMMENTS = re.compile(r"^(?:/\*.*?\*/|//[^\n]*)\n", re.S | re.M)      # only comments that fill whole lines
 _JS_ENDINGS = re.compile(r"([;{,])\s{2,}// [^'\"`]*$")            # a remark after the code, two spaces or more away
-# Both languages under each key once; the page rebuilds one table per language.
-_STRINGS_JS = ("(a=>{const r={it:{},en:{}};for(const k in a){[r.it[k],r.en[k]]=a[k].split('^')}return r})")
+# Both languages under each key once, and a text used twice written once; the page rebuilds one table per language.
+_STRINGS_JS = ("(a=>{const r={it:{},en:{}};for(const k in a){[r.it[k],r.en[k]]=(a[a[k]]||a[k]).split('^')}return r})")
 
 
 def _compact_css(raw: str) -> str:
@@ -55,6 +55,10 @@ def _paired_strings(strings: dict) -> dict:
               if not CONNECTION_TEXTS.match(key)}
     if any(value.count("^") != 1 for value in paired.values()):
         raise ValueError("a text contains ^, which separates the two languages")
+    first: dict[str, str] = {}
+    for key, value in paired.items():
+        if len(first.setdefault(value, key)) < len(value.encode()) and first[value] != key:
+            paired[key] = first[value]                         # the name of the key that already holds this text
     return paired
 
 

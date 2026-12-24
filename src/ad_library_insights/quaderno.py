@@ -65,7 +65,7 @@ def _judge(test: dict, tests: list[dict], rows: list[dict]) -> dict:
                        known["weight"])
     test["results"] = [{key: row[key] for key in ("name", "spend", "results", "add_to_cart", "verdict", "beats", "best", "expected")}
                        for row in found["ads"]]
-    test["over"], test["next"], test["known"] = found["over"], found["next"], known["past"]
+    test["over"], test["in_steps"], test["next"], test["known"] = found["over"], found["in_steps"], found["next"], known["past"]
     return found
 
 

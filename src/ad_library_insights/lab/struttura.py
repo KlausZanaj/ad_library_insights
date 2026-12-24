@@ -299,10 +299,12 @@ def shannon_diversity(ads: list[dict]) -> dict:
 
 
 def _breakdown_shares(result: dict) -> tuple[dict[tuple[str, str, str], float], int, int]:
+    """Shares by country, age and gender over every ad opened, also those merged under another: as ``pubblico.everyone``."""
     counts: Counter[tuple[str, str, str]] = Counter()
     ads_count = 0
-    for ad in result.get("ads") or []:
-        cells = (ad.get("reach") or {}).get("breakdown_3d") or []
+    for reach in (reach for ad in result.get("ads") or []
+                  for reach in [ad.get("reach"), *(card.get("reach") for card in (ad.get("card_details") or {}).values())]):
+        cells = (reach or {}).get("breakdown_3d") or []
         has_pos = False
         for cell in cells:
             c = str(cell.get("country") or "")

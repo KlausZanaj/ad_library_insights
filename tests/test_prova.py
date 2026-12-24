@@ -128,6 +128,29 @@ def test_the_plan_and_the_reading_follow_one_rule():
     assert not early["over"] and {ad["verdict"] for ad in early["ads"]} == {"wait"}
 
 
+def test_a_good_bet_is_not_called_a_certainty():
+    """Four sales on 95 against a limit of 30: the expected cost is just below it, the chance is under one in two."""
+    others = [{"name": f"n{i}", "spend": 95, "results": 3} for i in range(2)]
+    close = prova.read([{"name": "a", "spend": 95, "results": 4}, *others], 30, planned=93.75)
+    best = close["ads"][0]
+    assert close["over"] and best["verdict"] == "raise" and best["expected"] < 30 and best["beats"] < prova.RAISE_AT
+    assert close["in_steps"] is True
+    sure = prova.read([{"name": "a", "spend": 95, "results": 12}, *others], 30, planned=93.75)
+    assert sure["ads"][0]["verdict"] == "raise" and sure["ads"][0]["beats"] >= prova.RAISE_AT and sure["in_steps"] is False
+    running = prova.read([{"name": "a", "spend": 40, "results": 2}, *others], 30, planned=93.75)
+    assert running["over"] is False and running["in_steps"] is False
+    texts = json.loads((Path(prova.__file__).parents[1] / "web/static/strings.json").read_text(encoding="utf-8"))
+    assert all("{n}" in texts[lang]["tp.next.steps"] and "{most}" in texts[lang]["tp.next.steps"] for lang in ("it", "en"))
+
+
+def test_no_ad_is_left_out_in_silence():
+    rows = [{"name": f"n{i}", "spend": 90, "results": 1} for i in range(60)] + [{"name": "winner", "spend": 90, "results": 20}]
+    found = prova.read(rows, 30)
+    assert len(found["ads"]) == 61 and found["leader"] == "winner"
+    with pytest.raises(ValueError, match="at most"):
+        prova.read(rows * 4, 30)
+
+
 def test_after_the_test_an_ad_that_pays_is_never_turned_off():
     level = prova.read([{"name": "a", "spend": 94, "results": 5}, {"name": "b", "spend": 94, "results": 5},
                         {"name": "c", "spend": 94, "results": 0}], 29.13, planned=93.75)

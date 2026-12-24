@@ -541,6 +541,8 @@ def read_test(test_id: str = "", ads: list[dict] | None = None, csv_path: str = 
     """Read the results of a planned test: raise, wait or stop, ad by ad, with the odds.
 
     When the test is over, "raise" goes to the best ad and "keep" to one that also pays but is not the best.
+    "in_steps" true means that this ad is a good bet and not a sure one: give its chance ("beats") and
+    say to raise the spend little by little, checking the cost.
 
     While "missing" is above 0 some planned ads have no results and the test is not over; send an ad
     that never ran with a spend of 0.

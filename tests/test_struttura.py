@@ -4,7 +4,7 @@ import math
 import pytest
 
 from ad_library_insights import compare, history, packs
-from ad_library_insights.lab import struttura
+from ad_library_insights.lab import pubblico, struttura
 
 
 def _ad(lib_id: str, reach_total: int | None = None, *, body: str = "", media_type: str = "video",
@@ -186,6 +186,11 @@ def test_pianka_overlap_identical_disjoint_partial_and_compare_wiring():
     assert disjoint["overlap"] == 0.0 and disjoint["band"] == "low"
     partial = struttura.pianka_overlap(res_a, res_part)
     assert 0.3 < partial["overlap"] < 0.7 and partial["distinct_a"] and partial["distinct_b"]
+
+    # the ads merged under another one count too: the same ads as in the drawing of the ages above it
+    merged = {**res_a, "ads": [{**_ad("m1", 4000, breakdown_3d=bd_a), "card_details": {"m2": {"reach": {"breakdown_3d": bd_disjoint}}, "m3": {"reach": None}}}]}
+    both = struttura.pianka_overlap(merged, res_dis)
+    assert both["ads_a"] == pubblico.everyone(merged["ads"])["ads"] == 2 and 0 < both["overlap"] < 1
 
     cmp_out = compare.compare(res_a, res_same)
     assert [r["key"] for r in cmp_out["rows"]] == [k for _, k, _ in compare.ROWS]

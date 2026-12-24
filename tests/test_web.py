@@ -1766,7 +1766,7 @@ SAMPLE_PIANKA = {
 SAMPLE_JS_DRIFT = {
     "measurable": True, "js_distance": 0.24, "js_divergence": 0.058, "state": "drifting",
     "top_gainers": [{"country": "IT", "age_range": "35-44", "gender": "female", "before": 0.12, "after": 0.24, "delta": 0.12}],
-    "top_losers": [], "days_between": 14.0, "ads_before": 4, "ads_after": 5, "snapshots_with_audience": 2,
+    "top_losers": [], "from_taken_at": "2026-10-30T10:00:00+00:00", "to_taken_at": "2026-11-13T10:00:00+00:00", "days_between": 14.0, "ads_before": 4, "ads_after": 5, "snapshots_with_audience": 2,
 }
 
 
@@ -1832,6 +1832,12 @@ def test_page_struttura_anomalie_pianka_and_js_drift(site, page_of):
     page.wait_for_selector("#others h1")
     assert "78%" in page.evaluate("compareSheet(S.result)")
     assert "Pianka" in page.evaluate("buildCompareBrief(S.result)")
+    said = page.locator("#o-alike")                                  # and on the page itself, under the ages
+    assert said.count() == 1 and not said.locator("p").first.is_visible()
+    said.locator("summary").click()
+    words = said.inner_text()
+    assert "78%" in words and "Pianka" in words and "donne 25\u2060–\u206034, Italia (45% e 40%)" in words
+    assert "Pesano di più per Kingshot: uomini 18" in words and "Pesano di più per Beta Co: donne 45" in words
 
     # Novita view renders JS drift bar when /api/history/changes includes audience_drift
     page = page_of("it")
@@ -1853,6 +1859,9 @@ def test_page_struttura_anomalie_pianka_and_js_drift(site, page_of):
     page.click(".topbar [data-action=mode][data-value=news]")
     page.wait_for_selector("#others .o-dots")
     assert "In spostamento" in page.evaluate("newsDetail(S.news)")
+    page.click("#o-moved summary")
+    words = page.inner_text("#o-moved")
+    assert "0,24" in words and "Jensen-Shannon" in words and "Italia (dal 12% al 24%)" in words and "scese" not in words
 
 
 def test_page_mobile_layout_has_no_overflow_and_clamps_popovers(site, page_of):

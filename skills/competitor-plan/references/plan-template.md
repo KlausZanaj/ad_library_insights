@@ -34,7 +34,8 @@ written in the language of the user.
 
 ## How to read it
 
-- **Raise** the budget of an ad when `read_test` gives it at least an 80% chance of staying under {max_cost}.
+- **Raise** the budget of an ad while the test runs only when `read_test` gives it at least an 80% chance of staying under {max_cost}, with three results or more.
+- **When the test is over,** the next {follow} go to the best ad if its expected cost is under {max_cost}. If its chance is still below 80%, raise the spend little by little and check the cost.
 - **Wait** when the figures are not enough: {what is still missing}.
 - **Stop** at {stop} with no result, or when the chance falls to 10%.
 - Next test: {if one ad wins, what it is varied on; if none does, which other reason to buy is tried}.

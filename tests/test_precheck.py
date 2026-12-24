@@ -51,21 +51,22 @@ def test_real_costs_and_italy_meta_fee_adjust_cpa_downward():
     assert overridden["ad_fee_pct"] == 0.0 and overridden["cpa_ads"] == 35.0
 
 
-def test_reverse_breakeven_cpc_scenarios_and_benchmark_zones():
-    # CPA 35 (non-IT): 1% -> 0.35 (below_iqr), 2% -> 0.70 (below_iqr), 3% -> 1.05 (below_median)
+def test_reverse_breakeven_cpc_scenarios():
     low = precheck.analyze(price=60, product_cost=25, market="DE")
     assert low["cpc_scenarios"] == [
-        {"cvr_pct": 1, "max_cpc": 0.35, "zone": "below_iqr"},
-        {"cvr_pct": 2, "max_cpc": 0.70, "zone": "below_iqr"},
-        {"cvr_pct": 3, "max_cpc": 1.05, "zone": "below_median"},
+        {"cvr_pct": 1, "max_cpc": 0.35},
+        {"cvr_pct": 2, "max_cpc": 0.70},
+        {"cvr_pct": 3, "max_cpc": 1.05},
     ]
-    # CPA 50: 2% -> 1.00 (below_median), 3% -> 1.50 (above_iqr)
-    mid = precheck.analyze(price=80, product_cost=30, market="DE")
-    assert mid["cpc_scenarios"][1] == {"cvr_pct": 2, "max_cpc": 1.00, "zone": "below_median"}
-    assert mid["cpc_scenarios"][2] == {"cvr_pct": 3, "max_cpc": 1.50, "zone": "above_iqr"}
-    # CPA 60: 2% -> 1.20 (within_iqr)
-    high = precheck.analyze(price=100, product_cost=40, market="DE")
-    assert high["cpc_scenarios"][1] == {"cvr_pct": 2, "max_cpc": 1.20, "zone": "within_iqr"}
+
+
+def test_no_market_figure_without_a_source():
+    """A median of 1.06 per click was shown without saying where it came from."""
+    report = precheck.analyze(price=60, product_cost=25, market="IT")
+    assert "benchmark" not in report and all(set(row) == {"cvr_pct", "max_cpc"} for row in report["cpc_scenarios"])
+    for lang, own in (("it", "delle tue campagne"), ("en", "of your own campaigns")):
+        text = "\n".join(precheck.format_markdown(report, lang))
+        assert own in text and not any(word in text.casefold() for word in ("benchmark", "median", "1.06", "1,06", "0.82", "0,82", "1.28", "1,28"))
 
 
 def test_poisson_stop_odds_and_max_loss_cap():
@@ -130,10 +131,6 @@ def test_precheck_format_markdown_handles_tiny_p_zero_and_non_eur_market():
     assert "13,5%" in it_text and "5,0%" in it_text
     assert "1 in <" not in en_text and "probability <0.0001%" in en_text
 
-    us_rep = precheck.analyze(price=100, product_cost=20, market="US")
-    us_en = "\n".join(precheck.format_markdown(us_rep, "en"))
-    assert "EUR benchmark; card amounts stay in the currency of your selling price" in us_en
-
 
 def test_the_plan_carries_the_precheck_and_no_forecast():
     assert "precheck" not in briefs.test_numbers(BASE_CARD)
@@ -142,13 +139,13 @@ def test_the_plan_carries_the_precheck_and_no_forecast():
     md_it = briefs.project_section(it_card, "it")
     assert "## Prova prima di spendere" in md_it
     assert "maggiorazione Meta +3%" in md_it
-    assert "1,06" in md_it and "0,82" in md_it and "1,28" in md_it
+    assert "costo per clic sul link delle tue campagne" in md_it and "1,06" not in md_it
     assert "quasi impossibile per sfortuna" in md_it
 
     md_en = briefs.project_section(BASE_CARD, "en")
     assert "## Test before spending" in md_en
     assert "VAT, shipping, payment fees and returns are set to 0" in md_en
-    assert "1.06" in md_en and "nearly impossible by luck alone" in md_en
+    assert "1.06" not in md_en and "nearly impossible by luck alone" in md_en
 
     plan_it = briefs.instructions("plan", "Competitor", "it")
     plan_en = briefs.instructions("plan", "Competitor", "en")

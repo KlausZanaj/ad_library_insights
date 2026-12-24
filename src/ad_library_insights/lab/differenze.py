@@ -51,6 +51,7 @@ LABEL_TEXTS = 40               # texts per company on the blind sheet
 LABEL_CHARS = 420
 LABEL_REPEATS = 8              # texts that appear twice, to measure consistency
 MIN_CONSISTENCY = 0.75
+MIN_READ = 0.75                # share of the texts of each company that must have an answer
 
 WORD_TRAITS = ("price", "offer", "deadline", "reviews", "guarantee", "question", "short")
 FORM_TRAITS = ("video", "carousel", "button_buy", "button_contact")
@@ -153,14 +154,15 @@ def traits(item: dict) -> dict[str, bool]:
     body = item["body"]
     first = (copy_analysis.split_segments(body) or [""])[0]
     kind = copy_analysis.cta_kind(item["cta"])
-    percent_off = re.search(r"(?:-\s?|sconto del |fino al )\d{1,2}\s?%|\d{1,2}\s?% (?:off|di sconto|de descuento|de réduction|rabatt)", text, re.I)
+    deals = patterns["free_info"].sub(" ", text)                         # a free quiz is not a deal, nor "save 50% of your time"
+    percent_off = re.search(r"(?:(?<![\w%])(?<![\d%] )-\s?|sconto del |fino al )\d{1,2}\s?%|\d{1,2}\s?% (?:off|di sconto|de descuento|de réduction|rabatt)", deals, re.I)
     return {
         "price": copy_analysis.states_price(text),                          # a discount is not a price
-        "offer": bool(patterns["offer"].search(patterns["free_info"].sub(" ", text)) or percent_off),     # a free quiz is not a deal
+        "offer": bool(patterns["offer"].search(deals) or percent_off),
         "deadline": bool(patterns["deadline"].search(patterns["opening"].sub(" ", text))),     # nor an exhibition an offer
-        "reviews": bool(patterns["reviews"].search(text) or re.search("[★⭐]{3,}", text)),
+        "reviews": bool(patterns["reviews"].search(patterns["not_reviews"].sub(" ", text)) or re.search("[★⭐]{3,}", text)),
         "guarantee": bool(patterns["guarantee"].search(text)),
-        "question": "?" in first,
+        "question": copy_analysis.asks(first),
         "short": len(re.findall(r"\w+", body)) <= SHORT_WORDS,
         "video": item["media_type"] == "video",
         "carousel": item["media_type"] == "carousel",
@@ -207,7 +209,7 @@ def _rows(keys, companies: list[dict], flags: list[list[dict]], groups: list[lis
     """One row per trait. ``readable`` says whether a trait can be counted for a company."""
     rows = []
     for key in keys:
-        used = [i for i in range(len(companies)) if readable(i, key)]
+        used = [i for i in range(len(companies)) if flags[i] and readable(i, key)]      # no text read, nothing to count
         cells = []
         for i in range(len(companies)):
             hits = sum(bool(f.get(key)) for f in flags[i])
@@ -336,10 +338,27 @@ def analyze(subject: dict, rivals: list[dict]) -> dict:
 
 # --- the blind reading of the promises --------------------------------------------------------
 
-def _mask(text: str, names: list[str]) -> str:
-    for name in names:
-        for word in {name, *[w for w in re.findall(r"\w+", name) if len(w) >= 4]}:
-            text = re.sub(rf"@?\w*{re.escape(word)}\w*", "[brand]", text, flags=re.I)
+_HANDLE = r"(?:(?:[@#]|https?://|www\.)[^\s,;]*|\b[\w-]+\.(?:com|it|eu|net|org|io|co|de|fr|es|shop|store|app)\b[^\s,;]*)"
+
+
+def _common(name: str, others: list[str]) -> set[str]:
+    """The words of a brand that are also everyday words: other companies write them in lower case."""
+    plain = re.sub(_HANDLE, " ", "\n".join(others), flags=re.I)
+    return {word for word in re.findall(r"\w+", name) if len(word) >= 4 and word.lower() in plain}
+
+
+def _mask(text: str, names: list[str], common: list[set[str]] | None = None) -> str:
+    """Hide the brands. "Time" in Time Corp is an everyday word: it goes only with the whole name or in an address."""
+    for index, name in enumerate(names):
+        usual = common[index] if common else set()
+        parts = re.findall(r"\w+", name)
+        words = {"".join(parts), *[word for word in parts if len(word) >= 4]} - {""}
+        for word in words:                               # in a handle or an address any part of the name tells
+            text = re.sub(rf"(?={_HANDLE})[^\s,;]*{re.escape(word)}[^\s,;]*", "[brand]", text, flags=re.I)
+        # a one-word brand that is also an everyday word goes only as the company writes it
+        text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "[brand]", text, flags=0 if name in usual else re.I)
+        for word in words - usual:
+            text = re.sub(rf"\w*{re.escape(word)}\w*", "[brand]", text, flags=re.I)
     return re.sub(r"(?:\[brand\][\s,.]*){2,}", "[brand] ", text)
 
 
@@ -350,6 +369,7 @@ def label_sheet(subject: dict, rivals: list[dict], seed: int = 7) -> tuple[str, 
     """
     companies = [c for c in map(company, [subject, *rivals[:MAX_RIVALS]]) if len(c["texts"]) >= MIN_TEXTS]
     names = [c["name"] for c in companies]
+    common = [_common(name, [t["body"] for c in companies if c is not own for t in c["texts"]]) for name, own in zip(names, companies)]
     rng = random.Random(seed)
     items = [(index, position) for index, c in enumerate(companies) for position in range(min(LABEL_TEXTS, len(c["texts"])))]
     repeats = rng.sample(items, min(LABEL_REPEATS, len(items) // 4))
@@ -359,7 +379,7 @@ def label_sheet(subject: dict, rivals: list[dict], seed: int = 7) -> tuple[str, 
     for number, (index, position) in enumerate(items, start=1):
         code = f"T{number:03d}"
         key[code] = [index, position]
-        text = " ".join(_mask(companies[index]["texts"][position]["body"], names).split())[:LABEL_CHARS]
+        text = " ".join(_mask(companies[index]["texts"][position]["body"], names, common).split())[:LABEL_CHARS]
         lines.append(f"{code} | {text.replace('<', '‹').replace('>', '›')}")
     groups = [families(c["texts"][:LABEL_TEXTS]) for c in companies]
     ids = [[t["id"] for t in c["texts"][:LABEL_TEXTS]] for c in companies]
@@ -386,12 +406,16 @@ def read_labels(raw) -> dict[str, list[str]]:
 def count_labels(key: dict, raw) -> dict:
     """Turn a blind reading into the same rows as the code traits.
 
-    Refused when a tenth of the texts was left out or when the texts read twice got different
-    answers too often: a reading that does not agree with itself cannot be counted.
+    Refused when a tenth of the texts was left out, or a quarter of those of one company, or when
+    the texts read twice got different answers too often: a reading that does not agree with itself
+    cannot be counted.
     """
     labels = read_labels(raw)
     missing = [code for code in key["codes"] if code not in labels]
-    if len(missing) > len(key["codes"]) * 0.1:
+    asked, read = ([len({position for index, position in codes if index == own}) for own in range(len(key["names"]))]
+                   for codes in (key["codes"].values(), [key["codes"][code] for code in labels if code in key["codes"]]))
+    thin = any(done < MIN_READ * all_ for done, all_ in zip(read, asked))
+    if len(missing) > len(key["codes"]) * 0.1 or thin:
         return {"measurable": False, "reason": "incomplete", "missing": len(missing), "asked": len(key["codes"])}
     first: dict[tuple, str] = {}
     pairs = agree = 0

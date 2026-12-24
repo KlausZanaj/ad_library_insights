@@ -89,9 +89,45 @@ def test_companies_drawn_from_the_same_source_rarely_differ():
     ("Il festival va dal 3 al 7 luglio", "deadline", False),
     ("La mostra è aperta fino al 31 maggio", "deadline", False),       # an exhibition, not an offer
     ("Dalle 18 alle 22 (o fino a esaurimento)", "deadline", False),
+    # words that look like an offer and are not
+    ("Save 50% of your time with one tool", "offer", False),
+    ("Save up to 30% on energy every year", "offer", False),
+    ("Risparmia il 40% di tempo in ufficio", "offer", False),
+    ("The first draft is free of typos", "offer", False),
+    ("Consumi da 10-20% in meno", "offer", False),
+    ("Fino al 30% di batteria in più", "offer", False),
+    ("Controlla i saldi bancari da un solo posto", "offer", False),
+    ("Dal primo mese a regime", "offer", False),
+    ("Rottamazione cartelle: chiedi a noi", "offer", False),
+    ("Save 50% on your first order", "offer", True),
+    ("Save up to 30% today", "offer", True),
+    ("Fino al 30% di sconto", "offer", True),
+    ("Fino al 50% su tutto", "offer", True),
+    ("Champagne: -20%", "offer", True),
+    ("I saldi sono iniziati", "offer", True),
+    ("Primo mese a 1 €", "offer", True),
+    ("Primo mese a metà prezzo", "offer", True),
+    ("Rottamazione: 500 € per il tuo usato", "offer", True),
+    ("The first month is free", "offer", True),
+    ("Trova 150 clienti al mese", "reviews", False),
+    ("Fino a 500 users con un solo piano", "reviews", False),
+    ("Plans for up to 1,500 users", "reviews", False),
+    ("Trusted by 500 users", "reviews", True),
+    ("Oltre 12.000 clienti ci hanno scelto", "reviews", True),
+    ("Guarda https://example.com/p?id=3 e scopri", "question", False),
+    ("Su example.com/p?id=3 trovi tutto", "question", False),
+    ("Pronto? Vai su https://example.com/p?id=3", "question", True),
+    ("Dalle 9 alle 18, scade oggi la promo", "deadline", True),
+    ("Aperto fino al 30 giugno, approfitta ora", "deadline", True),
+    ("Il museo è aperto fino al 30 giugno", "deadline", False),
 ])
 def test_traits(body, key, expected):
     assert D.traits({"body": body, "headline": "", "cta": "", "media_type": ""})[key] is expected
+
+
+@pytest.mark.parametrize("button, contact", [("Install now", False), ("Use app", False), ("Download", False), ("Sign up", True), ("Send message", True)])
+def test_installing_an_app_is_not_a_contact(button, contact):
+    assert D.traits({"body": "Text", "headline": "", "cta": button, "media_type": ""})["button_contact"] is contact
 
 
 # --- the comparison -------------------------------------------------------------------
@@ -185,6 +221,29 @@ def test_promises_are_counted_only_when_the_reading_agrees_with_itself():
     assert D.count_labels(key, dict(list(good.items())[:40]))["reason"] == "incomplete"
     with pytest.raises(ValueError):
         D.count_labels(key, "I cannot do that")
+
+
+def test_everyday_words_of_a_brand_stay_readable():
+    """"Time Corp" must not hide "time": the reader would lose the promise."""
+    ads = [page("Time Corp", texts(20, 1, lambda i: "Time Corp gives you more time, for a lifetime. See @timecorp or timecorp.com/x")),
+           page("Velmora", texts(20, 2, lambda i: "Velmora saves you time. Velmoras are here, velmora.it"))]
+    sheet, _ = D.label_sheet(ads[0], ads[1:])
+    assert "more time, for a lifetime" in sheet and "saves you time" in sheet
+    assert "time corp" not in sheet.casefold() and "timecorp" not in sheet.casefold() and "velmora" not in sheet.casefold()
+    one = [page("Fresh", texts(20, 1, lambda i: "Fresh brings fresh food")), page("Beta Club", texts(20, 2, lambda i: "Always fresh"))]
+    assert "[brand] brings fresh food" in D.label_sheet(one[0], one[1:])[0]
+
+
+def test_a_company_left_unread_does_not_break_the_count():
+    """Ten texts of one company among 130: under a tenth of the whole, yet nothing is known about that company."""
+    ads = [page("Alfa", texts(40, 1)), page("Beta", texts(40, 2)), page("Gamma", texts(40, 3)), page("Delta", texts(10, 4))]
+    _, key = D.label_sheet(ads[0], ads[1:])
+    labels = {code: ["none"] for code, (index, _) in key["codes"].items() if index != 3}
+    assert len(key["codes"]) - len(labels) <= len(key["codes"]) * 0.1
+    assert D.count_labels(key, labels)["reason"] == "incomplete"
+    # and a row holds even if a company has no text at all
+    rows = D._rows(("ease",), [{}, {}, {}], [[{"ease": True}] * 12, [{}] * 12, []], [list(range(12)), list(range(12)), []])
+    assert rows[0]["cells"][2]["share"] is None and rows[0]["cells"][0]["share"] == 1
 
 
 def test_unknown_labels_are_dropped():

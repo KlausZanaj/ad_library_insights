@@ -5,9 +5,9 @@ from Meta's auction, computes from the user's real unit economics:
 
 * effective contribution margin after VAT, shipping, payment fees, returns and
   market-specific Meta ad fees (e.g. +3% in Italy);
-* reverse-breakeven max CPC at 1%, 2% and 3% conversion rate, juxtaposed with a
-  dated European e-commerce link-click benchmark (median €1.06, IQR €0.82-€1.28,
-  as of September 2026);
+* reverse-breakeven max CPC at 1%, 2% and 3% conversion rate, to be set against
+  the cost per click of the user's own campaigns: no market average is given,
+  because none with a source that can be checked was found;
 * explicit first-round maximum loss and settled-ad Poisson zero-sales odds at
   the 2x and 3x CPA cut rules.
 """
@@ -20,18 +20,7 @@ from datetime import date
 # Manager. Meta's page: https://www.facebook.com/business/help/1238737454289085 (rates checked in December 2026).
 META_AD_FEE_BY_MARKET = {"AT": 5.0, "ES": 3.0, "FR": 3.0, "GB": 2.0, "IT": 3.0, "TR": 5.0}
 _FEE_CHANGES = {"TR": (date(2027, 1, 1), 2.5)}
-_EUR_MARKETS = frozenset({
-    "AT", "BE", "BG", "CY", "DE", "EE", "ES", "FI", "FR", "GR",
-    "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK",
-})
 CVR_SCENARIOS = (0.01, 0.02, 0.03)
-EU_CPC_BENCHMARK = {
-    "median": 1.06,
-    "p25": 0.82,
-    "p75": 1.28,
-    "currency": "EUR",
-    "as_of": "2026-09",
-}
 DEFAULT_IDEAS = 5
 DEFAULT_MULTIPLIER = 2.5
 
@@ -57,16 +46,6 @@ def poisson_zero_prob(spend: float, breakeven_cpa: float) -> float:
     if breakeven_cpa <= 0 or not math.isfinite(breakeven_cpa):
         raise ValueError("breakeven_cpa must be positive")
     return math.exp(-spend / breakeven_cpa)
-
-
-def _cpc_zone(cpc: float) -> str:
-    if cpc < EU_CPC_BENCHMARK["p25"]:
-        return "below_iqr"
-    if cpc < EU_CPC_BENCHMARK["median"]:
-        return "below_median"
-    if cpc <= EU_CPC_BENCHMARK["p75"]:
-        return "within_iqr"
-    return "above_iqr"
 
 
 def analyze(
@@ -138,10 +117,7 @@ def analyze(
         for val in (vat_pct, shipping_cost, payment_fee_pct, payment_fee_fixed, return_rate_pct, other_costs)
     )
 
-    cpc_scenarios = []
-    for cvr in CVR_SCENARIOS:
-        max_cpc = round(cpa_ads_raw * cvr, 2)
-        cpc_scenarios.append({"cvr_pct": round(cvr * 100), "max_cpc": max_cpc, "zone": _cpc_zone(max_cpc)})
+    cpc_scenarios = [{"cvr_pct": round(cvr * 100), "max_cpc": round(cpa_ads_raw * cvr, 2)} for cvr in CVR_SCENARIOS]
 
     cut_low = round(cpa_ads_raw * 2.0, 2)
     per_ad = round(cpa_ads_raw * multiplier, 2)
@@ -174,7 +150,6 @@ def analyze(
         "cpa_ads": round(cpa_ads_raw, 2),
         "roas_breakeven": round(roas_breakeven, 2),
         "has_real_costs": has_real_costs,
-        "benchmark": dict(EU_CPC_BENCHMARK),
         "cpc_scenarios": cpc_scenarios,
         "stop_rule": {
             "cut_low": cut_low,
@@ -214,22 +189,6 @@ def format_markdown(report: dict, lang: str = "en") -> list[str]:
     c1, c2, c3 = report["cpc_scenarios"]
     stop = report["stop_rule"]
     risk = report["risk"]
-    bench = report["benchmark"]
-
-    zone_labels = {
-        "en": {
-            "below_iqr": "below the central market band (€0.82–€1.28) — hard to reach",
-            "below_median": "below market median (€1.06) — achievable but demanding",
-            "within_iqr": "inside the central market band (€0.82–€1.28)",
-            "above_iqr": "above the central market band (€0.82–€1.28) — comfortable headroom",
-        },
-        "it": {
-            "below_iqr": "sotto la fascia centrale del mercato (0,82–1,28 €) — difficile da ottenere",
-            "below_median": "sotto la mediana di mercato (1,06 €) — possibile ma impegnativo",
-            "within_iqr": "dentro la fascia centrale del mercato (0,82–1,28 €)",
-            "above_iqr": "sopra la fascia centrale del mercato (0,82–1,28 €) — buon margine di manovra",
-        },
-    }[lang]
 
     one_in_round = risk.get("one_in_round")
     p2 = f"{round(stop['p_zero_2x'] * 100, 1):.1f}"
@@ -237,12 +196,9 @@ def format_markdown(report: dict, lang: str = "en") -> list[str]:
     if lang == "it":
         p2 = p2.replace(".", ",")
         p3 = p3.replace(".", ",")
-    market_code = (report["inputs"].get("market") or "").strip().upper()
-    is_eur = (not market_code) or (market_code in _EUR_MARKETS)
 
     if lang == "it":
         round_odds = f"circa 1 caso su {_fmt(one_in_round, lang)}" if one_in_round else "probabilità <0,0001%"
-        bench_caveat = "" if is_eur else " (benchmark in EUR; gli importi della scheda restano nella valuta del prezzo)"
         fee_note = (
             f"; maggiorazione Meta +{fee_pct:g}% su {market}: CPA massimo su Gestione Inserzioni {_fmt(report['cpa_ads'], lang)}"
             if fee_pct > 0
@@ -258,10 +214,9 @@ def format_markdown(report: dict, lang: str = "en") -> list[str]:
             lines.append("- Attenzione: spedizione, commissioni di pagamento e resi sono impostati a 0. Inseriscili per evitare un margine gonfiato.")
         lines += [
             f"- CPC massimo necessario per andare in pari: a 1% conv. <= {_fmt(c1['max_cpc'], lang)}, "
-            f"a 2% conv. <= {_fmt(c2['max_cpc'], lang)} ({zone_labels[c2['zone']]}), "
+            f"a 2% conv. <= {_fmt(c2['max_cpc'], lang)}, "
             f"a 3% conv. <= {_fmt(c3['max_cpc'], lang)}.",
-            f"- Benchmark e-commerce UE (settembre 2026): mediana {_fmt(bench['median'], lang)} EUR per clic sul link, "
-            f"metà centrale dei brand tra {_fmt(bench['p25'], lang)} e {_fmt(bench['p75'], lang)} EUR{bench_caveat}.",
+            "- Confrontalo con il costo per clic sul link delle tue campagne, in Gestione inserzioni.",
             f"- Perdita massima del primo giro ({risk['ideas']} annunci): fino a {_fmt(risk['round_spend'], lang)} "
             + (
                 f"su Gestione Inserzioni ({_fmt(risk['max_loss_billed'], lang)} fatturati con +{fee_pct:g}% Meta)."
@@ -276,7 +231,6 @@ def format_markdown(report: dict, lang: str = "en") -> list[str]:
         return lines
 
     round_odds = f"about 1 in {_fmt(one_in_round, lang)}" if one_in_round else "probability <0.0001%"
-    bench_caveat = "" if is_eur else " (EUR benchmark; card amounts stay in the currency of your selling price)"
     fee_note = (
         f"; Meta +{fee_pct:g}% ad fee on {market}: max Ads Manager CPA {_fmt(report['cpa_ads'], lang)}"
         if fee_pct > 0
@@ -292,10 +246,9 @@ def format_markdown(report: dict, lang: str = "en") -> list[str]:
         lines.append("- Warning: shipping, payment fees and returns are set to 0. Enter them to avoid an inflated break-even.")
     lines += [
         f"- Reverse breakeven max CPC: at 1% CVR <= {_fmt(c1['max_cpc'], lang)}, "
-        f"at 2% CVR <= {_fmt(c2['max_cpc'], lang)} ({zone_labels[c2['zone']]}), "
+        f"at 2% CVR <= {_fmt(c2['max_cpc'], lang)}, "
         f"at 3% CVR <= {_fmt(c3['max_cpc'], lang)}.",
-        f"- EU e-commerce benchmark (September 2026): median EUR {_fmt(bench['median'], lang)} per link click, "
-        f"central half of brands between EUR {_fmt(bench['p25'], lang)} and EUR {_fmt(bench['p75'], lang)}{bench_caveat}.",
+        "- Set it against the cost per link click of your own campaigns, in Ads Manager.",
         f"- Maximum first-round loss ({risk['ideas']} ads): up to {_fmt(risk['round_spend'], lang)} in Ads Manager"
         + (
             f" ({_fmt(risk['max_loss_billed'], lang)} billed including +{fee_pct:g}% Meta fee)."

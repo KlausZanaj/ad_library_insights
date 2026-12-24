@@ -69,6 +69,7 @@ STORY_WORDS = 90                             # in a long story an amount is a pr
 
 _STATISTIC = re.compile(r"\d[\d.,]*\s?(?:%|\+|/\s?5\b|x\b)|[★⭐]|\b\d{1,3}(?:[.,]\d{3})+\b")
 _HASHTAG = re.compile(r"#\w+")
+_ADDRESS = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/\S*|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\?\w+=\S*", re.I)
 _LIST_LINE = re.compile(r"^\s*(?:[-•✓✔✅]|\d️?⃣|\d+[.)])")
 
 
@@ -101,8 +102,8 @@ def states_price(text: str) -> bool:
 
 CTA_KINDS = {
     "purchase": ("shop now", "buy now", "order now", "get offer", "buy tickets", "see menu"),
-    "lead": ("sign up", "get quote", "apply now", "subscribe", "book now", "contact us",
-             "download", "request time", "install now", "use app"),
+    "lead": ("sign up", "get quote", "apply now", "subscribe", "book now", "contact us", "request time"),
+    "app": ("install now", "use app", "download", "play game"),          # nobody is contacted
     "message": ("send message", "send whatsapp message", "call now", "message page"),
     "learn": ("learn more", "see details", "see more", "watch more", "open link",
               "visit instagram profile", "get directions"),
@@ -128,6 +129,11 @@ def split_segments(body: str) -> list[str]:
     return segments
 
 
+def asks(text: str) -> bool:
+    """Whether a line holds a question: the "?" inside a web address is not one."""
+    return "?" in _ADDRESS.sub(" ", text)
+
+
 def _has(name: str, text: str) -> bool:
     return bool(_patterns()[name].search(text))
 
@@ -135,7 +141,7 @@ def _has(name: str, text: str) -> bool:
 def hook_type(text: str) -> str:
     """Classify an opening line. First matching rule wins."""
     bare = _LEADING_DECORATION.sub("", text)
-    if "?" in text:
+    if asks(text):
         return "question"
     if _PERCENT.search(text) or _CURRENCY.search(text) or _has("offer", text):
         return "offer"

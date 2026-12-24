@@ -2156,7 +2156,7 @@ function audExplain(g, a, low, high) {
   } else {
     const points = a.view === 'gender' ? g.men.points : a.who === 'all' ? (g.ages[String(a.age)] || {}).points : null;
     const gap = count(Math.round(high) - Math.round(low), 'aud.points');
-    lines.push(points == null ? t('aud.x.nolimit', { gap }) : t(high - low > points ? 'aud.x.wide' : 'aud.x.usual', { gap, limit: points }));
+    lines.push(points == null ? t('aud.x.nolimit', { gap }) : t(high - low > points ? 'aud.x.wide' : 'aud.x.usual', { gap, limit: points, n: g.ads.length }));
   }
   if (g.ads.length > 1 && high - low >= 1) lines.push(t('aud.x.why'));
   return lines.join(' ');
@@ -2577,7 +2577,7 @@ function tpResults(test) {
 function tpVerdicts(rows, test) {
   const raise = rows.filter((x) => x.verdict === 'raise'), most = tpMoney(test.max_cost), kind = test.result === 'sale' || test.kind === 'product' ? 'sale' : 'contact', units = (n) => t(`tp.${kind}.${n === 1 ? 'unit' : 'many'}`);
   const off = (row) => /stop|check/.test(row.verdict), said = (name) => (S.lang === 'it' ? `«${name}»` : `“${name}”`);
-  const next = test.next === 'missing' ? `${count(test.missing, 'tp.missing')} ${t('tp.missing.x')}` : t(`tp.next.${test.next}${test.over ? (raise.length && test.follow === 0 ? '.0' : '') : raise.length > 1 ? '.many' : test.next === 'wait' && rows.some(off) ? '.some' : ''}`, { name: dfAnd(raise.map((row) => said(row.name))), most, follow: tpMoney(test.follow || 0), each: tpMoney(test.per_ad) }) + (test.next === 'raise' && raise.length < rows.length ? ` ${t('tp.next.rest')}` : '');
+  const next = test.next === 'missing' ? `${count(test.missing, 'tp.missing')} ${t('tp.missing.x')}` : t(`tp.next.${test.next}${test.over ? (raise.length && test.follow === 0 ? '.0' : '') : raise.length > 1 ? '.many' : test.next === 'wait' && rows.some(off) ? '.some' : ''}`, { name: dfAnd(raise.map((row) => said(row.name))), most, follow: tpMoney(test.follow || 0), each: tpMoney(test.per_ad) }) + (test.next === 'raise' && raise.length < rows.length ? ` ${t('tp.next.rest')}` : '') + (test.in_steps && test.follow !== 0 ? ` ${t('tp.next.steps', { n: per100(Math.min(...raise.map((x) => x.beats))), most })}` : '');
   const seen = TP().seen || {}, same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
   /* with the costs just typed every sale loses money: no order given before holds */
   if (Object.values(seen.errors || {}).includes('no_margin') && same(test.product, TP().card.product)) return `<div class="tp-read"><p class="tp-next" tabindex="-1">${esc(t('tp.next.lost'))}</p></div>`;
