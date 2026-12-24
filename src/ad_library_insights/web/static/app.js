@@ -2284,6 +2284,7 @@ function formatInlineMd(raw) {
   let s = esc(raw);
   s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/(^|[\s(«])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
   return linkifyAdIds(s);
 }
 function _mdCells(row) {
@@ -2662,7 +2663,7 @@ function aiSection(r, lvl) {
       const a = S.aiJob.audit;
       let points = '';
 /* web only */
-      if (a && a.warning_count) points = `<ul class="muted">${a.warnings.map((w) => `<li>${esc(w.line || `id ${w.id}`)}</li>`).join('')}</ul>`;
+      if (a && a.warning_count) points = `<ul class="ai-points muted">${a.warnings.map((w) => `<li>${esc(w.line ? t('now.ai.line', { line: w.line.replace(/^[-*\s]+/, '').replace(/\*\*/g, '') }) : t('now.ai.id', { id: w.id }))}</li>`).join('')}</ul>`;
 /* end web only */
       out = `${a ? `<p class="audit-pill ${a.warning_count ? 'warn' : 'ok'}">${esc(a.warning_count ? t('strat.ai.audit.warn', { n: num(a.warning_count) }) : t('strat.ai.audit.ok', { n: num((a.checked_ad_ids || []).length) }))}</p>` : ''}${points}<div class="ai-report-view">${renderMarkdownSafe(S.aiJob.markdown)}</div>
         <div class="ai-actions"><button type="button" class="btn quiet small" data-action="copy-ai-report">${esc(t(S.aiCopied ? 'strat.ai.copied' : 'strat.ai.copy_report'))}</button></div>`;

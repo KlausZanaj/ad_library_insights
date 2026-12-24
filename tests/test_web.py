@@ -2313,7 +2313,8 @@ def test_ai_report_renders_markdown_tables_safely_with_id_links(site, page_of):
       { code: 'unknown_ad_id', id: '123456789012345' }, { code: 'project_number_mismatch', line: 'Fermati a 999 <img src=x onerror="window.__xss=1">' }] };
       renderResults(); }""")
     assert page.locator("#ai-job-region > ul li").all_inner_texts() == [
-        "id 123456789012345", 'Fermati a 999 <img src=x onerror="window.__xss=1">']
+        "L'annuncio 123456789012345 non è nei dati letti: non usare la frase che lo cita.",
+        'Da ricontrollare: «Fermati a 999 <img src=x onerror="window.__xss=1">»']
     assert page.evaluate("Boolean(window.__xss)") is False
 
 
@@ -2325,6 +2326,7 @@ def test_report_keeps_quotes_and_lists_inside_lists(page_of, site):
     assert page.evaluate(draw, "- Prova:\n  - uno\n\n  - due\n    - tre\n- fine\n\ntesto") == (
         "<ul><li>Prova:<ul><li>uno</li><li>due<ul><li>tre</li></ul></li></ul></li><li>fine</li></ul><p>testo</p>")
     assert page.evaluate(draw, "  - uno\n- due\n#### Titolo") == "<ul><li>uno</li></ul><ul><li>due</li></ul><h3>Titolo</h3>"
+    assert page.evaluate(draw, "*Nota* su 2 * 3 * 4") == "<p><em>Nota</em> su 2 * 3 * 4</p>"
     assert page.evaluate(draw, "> <img src=x onerror=alert(1)>") == "<p>&lt;img src=x onerror=alert(1)&gt;</p>"
 
 
