@@ -173,6 +173,7 @@ def test_deepen_keeps_audience_and_reach_of_the_other_ads():
 
 def test_summary_states_the_limit():
     lines = pubblico.format_summary(pubblico.analyze([_ad("1", YOUNG), _ad("2", OLDER)], "IT"))
+    assert "2 ad(s) compared (id 1, 2)" in lines[0]                       # which ads, or nobody can check it
     assert "16.0%-39.0%" in lines[0] and "does not say" in lines[-1]
     assert pubblico.format_summary(None)[0].startswith("- Not available")
     assert packs.pubblico is pubblico

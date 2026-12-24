@@ -135,6 +135,14 @@ def _extract_cited_ids(text: str) -> set[str]:
     return ids
 
 
+def _full_id(cited: str, known: set[str]) -> str:
+    """A report may name an ad by the first digits of its id: that ad is known. Empty when several start so."""
+    if cited in known or len(cited) > 11:
+        return cited
+    same = [full for full in known if full.startswith(cited)]
+    return cited if not same else same[0] if len(same) == 1 else ""
+
+
 def check_report(pack_folder: str | Path, report_text: str = "",
                  *, report_path: str | Path | None = None) -> dict:
     """Audit a Markdown report against ``pack_folder/manifest.json`` without blocking delivery."""
@@ -156,7 +164,7 @@ def check_report(pack_folder: str | Path, report_text: str = "",
     audit = manifest.get("audit") or {}
 
     known_ids = {str(x) for x in (audit.get("ad_ids") or [])} | _slice_known_ids(folder)
-    cited_ids = _extract_cited_ids(text)
+    cited_ids = {_full_id(cid, known_ids) for cid in _extract_cited_ids(text)} - {""}
     warnings: list[dict] = []
     checks_run: list[str] = ["unknown_ad_id", "forbidden_competitor_claim"]
 
@@ -215,8 +223,8 @@ def check_report(pack_folder: str | Path, report_text: str = "",
                         })
             if ("cut_low" in proj_nums or "cut_high" in proj_nums) and _CUT_LINE_RE.search(line):
                 nums = _extract_numbers(line)
-                if not nums:
-                    continue
+                if not nums or ("stop" in proj_nums and _matches_expected(nums, float(proj_nums["stop"]))):
+                    continue                              # the figure the app gives for the test, whatever else the line says
                 low = proj_nums.get("cut_low")
                 high = proj_nums.get("cut_high")
                 per_ad = proj_nums.get("per_ad")

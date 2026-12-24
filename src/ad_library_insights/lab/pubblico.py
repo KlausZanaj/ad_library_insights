@@ -198,7 +198,7 @@ def format_summary(report: dict | None, limit: int = 8) -> list[str]:
         top = "65+" if g["age_max"] >= TOP_AGE else g["age_max"]
         men, age = g["men"], g["ages"][str(g["age"])]
         lines.append(f"- {g['page']}: chosen {g['gender']}, {g['age_min']}-{top}, {len(g['places'])} place(s); "
-                     f"{len(g['ads'])} ad(s) compared; men reached {men['low']:.1f}%-{men['high']:.1f}%; "
+                     f"{len(g['ads'])} ad(s) compared (id {', '.join(str(ad['library_id']) for ad in g['ads'][:6])}); men reached {men['low']:.1f}%-{men['high']:.1f}%; "
                      f"aged {g['age']} and over {age['low']:.1f}%-{age['high']:.1f}%; {g['state']}.")
     lines.append("- Differences are facts about delivery. The data does not say what caused them.")
     return lines

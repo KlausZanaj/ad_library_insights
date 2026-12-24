@@ -2660,7 +2660,11 @@ function aiSection(r, lvl) {
     else if (S.aiJob.status === 'error') out = `<p class="notice err">${esc(aiError(S.aiJob))}</p>`;
     else if (S.aiJob.markdown) {
       const a = S.aiJob.audit;
-      out = `${a ? `<p class="audit-pill ${a.warning_count ? 'warn' : 'ok'}">${esc(a.warning_count ? t('strat.ai.audit.warn', { n: num(a.warning_count) }) : t('strat.ai.audit.ok', { n: num((a.checked_ad_ids || []).length) }))}</p>` : ''}<div class="ai-report-view">${renderMarkdownSafe(S.aiJob.markdown)}</div>
+      let points = '';
+/* web only */
+      if (a && a.warning_count) points = `<ul class="muted">${a.warnings.map((w) => `<li>${esc(w.line || `id ${w.id}`)}</li>`).join('')}</ul>`;
+/* end web only */
+      out = `${a ? `<p class="audit-pill ${a.warning_count ? 'warn' : 'ok'}">${esc(a.warning_count ? t('strat.ai.audit.warn', { n: num(a.warning_count) }) : t('strat.ai.audit.ok', { n: num((a.checked_ad_ids || []).length) }))}</p>` : ''}${points}<div class="ai-report-view">${renderMarkdownSafe(S.aiJob.markdown)}</div>
         <div class="ai-actions"><button type="button" class="btn quiet small" data-action="copy-ai-report">${esc(t(S.aiCopied ? 'strat.ai.copied' : 'strat.ai.copy_report'))}</button></div>`;
     }
   }

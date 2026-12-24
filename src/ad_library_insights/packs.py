@@ -217,9 +217,11 @@ def overview(result: dict, ads: list[dict]) -> str:
                      f"{_n(page.get('followers'))} followers")
     else:
         lines.append(f"- Subject: keyword search \"{result.get('query')}\" (ads from many advertisers)")
+    loaded = (f"{read_label(found)} read, ended ones included; {active_label(found)} active now"
+              if result.get("active_status") == "all" else
+              f"{result.get('ads_parsed')} ads loaded of {active_label(found)} active")
     lines += [
-        f"- Collected: {result.get('fetched_at') or 'n/a'}; {result.get('ads_parsed')} ads loaded of "
-        f"{active_label(found)} active; {result.get('distinct_ads')} concepts after merging",
+        f"- Collected: {result.get('fetched_at') or 'n/a'}; {loaded}; {result.get('distinct_ads')} concepts after merging",
         "- In this pack: " + _contents(ads),
         f"- Rating, 0-100, three parts that always weigh the same: scale, up to {weights['scale']} points "
         f"(people reached per day in {country}; where that is not published, the position by impressions); "
@@ -445,7 +447,8 @@ def reach(result: dict, ads: list[dict]) -> str:
                      "count in several ads): " + ", ".join(f"{row['country']} {_pct(row.get('share'))}"
                                                            for row in total["top_countries"]))
     else:
-        lines.append("- Where delivery goes: not published for these ads")
+        lines.append("- Where delivery goes: " + ("not published for these ads" if any(was_read(ad) for ad in ads) else
+                                                  "not known, none of these ads was opened to read it"))
     if audience:
         places = lambda rows: ", ".join(  # noqa: E731
             f"{row['name']}" + (f" [{row['type']}]" if row.get("type") not in (None, "countries") else "")
@@ -530,7 +533,7 @@ def testing(result: dict, ads: list[dict]) -> str:
                                    " Ads launched and already stopped are not in these figures either.")
              + (" This is a keyword search: the figure sums all advertisers in the sample, not one competitor."
                 if result.get("mode") != "company" else ""),
-             f"- Launches per week, oldest to newest (week start: ads still on air): {weeks}",
+             f"- Launches per week, oldest to newest (week start: {'ads started, ended ones included' if result.get('active_status') == 'all' else 'ads still on air'}): {weeks}",
              f"- Verdicts of the ads: {_counts(found['verdicts'])}; flagged for review: {found['needs_review']}",
              f"- Platforms: {_top(found['platforms'], 'platform')}",
              f"- Buttons: {_top(found['buttons'], 'button')}",

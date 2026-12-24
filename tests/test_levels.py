@@ -221,6 +221,35 @@ def test_table_by_age_counts_concepts_and_says_so(company):
     assert "| 90 days or more | 3 |" in text and "ads of 194 listed" in text      # three concepts, five ads
 
 
+def test_reach_that_was_not_read_is_not_called_unpublished(company):
+    """In Italy Meta publishes reach: a search that opened no ad must not say that it does not."""
+    import copy as copies
+    for level, lang, unread, unpublished in (("analysis", "it", "non è stata letta in questa ricerca", "non è pubblicata:"),
+                                             ("analysis", "en", "was not read in this search", "is not published:"),
+                                             ("plan", "it", "non è stata letta in questa ricerca", "cercato non è pubblicata")):
+        closed = copies.deepcopy(company)
+        for ad in closed["ads"]:
+            for key in [key for key in ad if "reach" in key or key == "audience"]:
+                del ad[key]
+        text = briefs.compose(level, closed, ads=3, project=CARD, lang=lang)["text"]
+        assert unread in text and unpublished not in text and "{" not in text.split("## D", 1)[0]
+        text = briefs.instructions(level, "Acme", lang, reach=False)
+        assert unread not in text and unpublished in text
+
+
+def test_ended_ads_are_never_called_on_air(company):
+    """With ended ads in the list, launches and pace count them too, and the words say so."""
+    company["active_status"] = "all"
+    slices = packs.sections(company, ads=3)[0]
+    assert "(week start: ads started, ended ones included)" in slices["testing"] and "ads still on air):" not in slices["testing"]
+    assert "read, ended ones included; " in slices["overview"] and "active now; " in slices["overview"]
+    assert "anche quelli finiti" in briefs.project_section(CARD, "it", company)
+    assert "still on air" not in briefs.project_section(CARD, "en", company)
+    company["active_status"] = "active"
+    assert "(week start: ads still on air)" in packs.sections(company, ads=3)[0]["testing"]
+    assert "tra quelli ancora attivi" in briefs.project_section(CARD, "it", company)
+
+
 def test_a_library_count_past_its_limit_is_written_as_a_floor(company):
     company["signals"].update(active_ads=50_001, listed_ads=50_001, active_ads_at_least=True)
     slices, _ = packs.sections(company, ads=3)

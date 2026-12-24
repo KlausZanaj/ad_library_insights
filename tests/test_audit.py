@@ -211,3 +211,13 @@ def test_audit_single_cut_threshold_and_contextual_12digit_id_rules(tmp_path):
     assert unknown == {"234567890123", "345678901234", "999888777666555"}
     cut_fields = [w["field"] for w in res_bad["warnings"] if w["code"] == "project_number_mismatch"]
     assert "cut_rule" in cut_fields and "cut_high" in cut_fields and "cut_low" not in cut_fields
+
+
+def test_audit_accepts_the_stop_of_the_app_and_ids_cut_short(tmp_path):
+    """Seen on a real sheet: right figures and right ads were marked as points to review."""
+    pack = briefs.prepare("plan", _sample_result(), ads=1, project=_project_card(), lang="it", directory=tmp_path)
+    stop = json.loads((Path(pack["folder"]) / "manifest.json").read_text(encoding="utf-8"))["audit"]["project_numbers"]["stop"]
+    right = f"- Spegni un annuncio che ha speso {stop} senza risultati: per errore succede 8 volte su 100.\n- La prima riga (id 8821) apre."
+    assert audit.check_report(pack["folder"], right)["warnings"] == []
+    wrong = right.replace(str(stop), "999").replace("8821", "7777")
+    assert {w["code"] for w in audit.check_report(pack["folder"], wrong)["warnings"]} == {"unknown_ad_id", "project_number_mismatch"}

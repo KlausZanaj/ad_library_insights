@@ -2308,6 +2308,12 @@ def test_ai_report_renders_markdown_tables_safely_with_id_links(site, page_of):
     assert _count(page, ".ai-report-view table.md-table thead th") == 3
     assert _count(page, ".ai-report-view table.md-table tbody td") == 3
     assert _count(page, ".ai-report-view table.md-table .id-link") == 1
+    # the points to review are written out, not only counted
+    page.evaluate("""() => { S.aiJob.audit = { checked_ad_ids: [], warning_count: 2, warnings: [
+      { code: 'unknown_ad_id', id: '123456789012345' }, { code: 'project_number_mismatch', line: 'Fermati a 999 <img src=x onerror="window.__xss=1">' }] };
+      renderResults(); }""")
+    assert page.locator("#ai-job-region > ul li").all_inner_texts() == [
+        "id 123456789012345", 'Fermati a 999 <img src=x onerror="window.__xss=1">']
     assert page.evaluate("Boolean(window.__xss)") is False
 
 
