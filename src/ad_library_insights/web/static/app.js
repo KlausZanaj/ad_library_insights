@@ -2291,15 +2291,15 @@ function _mdCells(row) {
   return row.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 }
 function renderMarkdownSafe(md) {
-  const lines = String(md || '').split(/\r?\n/);
+  const lines = String(md || '').split(/\r?\n/).map((l) => l.replace(/^\s*> ?/, ''));
   const out = [];
   const lists = [];                    // indents of the open lists
   let inTable = false;
   const closeList = (to = -1) => { while (lists.length && lists[0] > to) { out.push('</li></ul>'); lists.shift(); } };
   const closeTable = () => { if (inTable) { out.push('</tbody></table></div>'); inTable = false; } };
   for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].replace(/^\s*>/, '').trim();
-    if (!trimmed) { closeTable(); continue; }
+    const trimmed = lines[i].trim();
+    if (!trimmed || /^[-*_]{3,}$/.test(trimmed)) { closeTable(); continue; }
     const isPipe = trimmed.startsWith('|') && trimmed.slice(1).includes('|');
     if (!inTable && isPipe) {
       const next = (lines[i + 1] || '').trim();
@@ -2475,9 +2475,13 @@ function diffSection(r) {
   const on = (c) => d.picks.some((p) => p.page_id === String(c.page_id));
   const line = (c, extra) => `<label class="df-pick"><input type="checkbox" data-df-pick="${esc(c.page_id)}" data-name="${esc(c.name)}" ${on(c) ? 'checked' : ''} ${d.busy || (!on(c) && d.picks.length >= 4) ? 'disabled' : ''}><span>${esc(c.name)}</span>${extra ? `<small>${esc(extra)}</small>` : ''}</label>`;
   if (d.report && !d.choose && !d.busy && !d.error) return `<section class="lv-part">${dfReport(d.report)}</section>`;
+  let read = '';
+/* web only */
+  read = `<p class="muted">${esc(t('now.df.known'))}</p>`;
+/* end web only */
   return `<section class="lv-part"><h2>${esc(t('df.title', { name: r.page.name || r.query }))}</h2><p class="lead">${esc(t('df.lead'))}</p>
     <div class="df-choose"><h3>${esc(t('df.with'))}</h3><p class="muted">${esc(t('df.with.x'))}</p>
-      ${known.length ? `<div class="df-picks">${known.slice(0, 12).map((c) => line(c)).join('')}</div>` : ''}
+      ${known.length ? `${read}<div class="df-picks">${known.slice(0, 12).map((c) => line(c)).join('')}</div>` : ''}
       <div class="df-add"><input type="text" id="df-name" placeholder="${esc(t('df.add.hint'))}" aria-label="${esc(t('df.add'))}" autocomplete="off" ${d.busy ? 'disabled' : ''}><button type="button" class="btn quiet" data-action="df-find" ${d.busy ? 'disabled' : ''}>${esc(t('df.add'))}</button></div>
       ${d.found && d.found.length ? `<div class="df-picks found">${d.found.map((p) => line({ page_id: String(p.page_id), name: p.name }, p.followers ? `${t('pages.followers')} ${num(p.followers)}` : p.category)).join('')}</div>` : ''}
       ${d.busy ? `<div class="progress"><p id="df-now" tabindex="-1" role="status">${esc(d.busy === 'pages' ? t('df.busy.pages') : dfNow())}</p><div class="bar open"><i></i></div></div>`
@@ -2663,7 +2667,7 @@ function aiSection(r, lvl) {
       const a = S.aiJob.audit;
       let points = '';
 /* web only */
-      if (a && a.warning_count) points = `<ul class="ai-points muted">${a.warnings.map((w) => `<li>${esc(w.line ? t('now.ai.line', { line: w.line.replace(/^[-*\s]+/, '').replace(/\*\*/g, '') }) : t('now.ai.id', { id: w.id }))}</li>`).join('')}</ul>`;
+      if (a && a.warning_count) points = `<ul class="ai-points muted">${a.warnings.map((w) => `<li>${esc(t(`now.ai.${w.code}`, { id: w.id }))} <q>${esc((w.line || '').replace(/^[-*|\s]+/, '').replace(/\*\*/g, ''))}</q></li>`).join('')}</ul>`;
 /* end web only */
       out = `${a ? `<p class="audit-pill ${a.warning_count ? 'warn' : 'ok'}">${esc(a.warning_count ? t('strat.ai.audit.warn', { n: num(a.warning_count) }) : t('strat.ai.audit.ok', { n: num((a.checked_ad_ids || []).length) }))}</p>` : ''}${points}<div class="ai-report-view">${renderMarkdownSafe(S.aiJob.markdown)}</div>
         <div class="ai-actions"><button type="button" class="btn quiet small" data-action="copy-ai-report">${esc(t(S.aiCopied ? 'strat.ai.copied' : 'strat.ai.copy_report'))}</button></div>`;

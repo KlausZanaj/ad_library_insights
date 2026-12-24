@@ -22,6 +22,7 @@ _SLICE_ID_RE = re.compile(r"(?<!\d)(\d{12,18})(?!\d)|\bid\s+(\d{3,18})\b", re.IG
 _NUMBER_RE = re.compile(r"\d[\d.,]*")
 _CUT_LINE_RE = re.compile(r"(?i)(?:\bcut\s*(?:an\s+ad|rule|:)|\bregola\s+di\s+spegnimento\b|\bspegni\s+un\s+annuncio\b|\bswitch\s+an\s+ad\s+off\b)")
 
+_ODDS_RE = re.compile(r"(?i)\d+\s+(?:volte|times|probabilità|chances)\s+(?:su|in)\s+100")
 _POSITIVE_RE = re.compile(
     r"(?i)\b(?:scaling|holding(?:\s+up)?|winner|vincente|tiene\s+bene|borrows\s+from|riprende\s+da|"
     r"top\s+ad|proven|consolidat[oa]|migliore|best[\s-]+performing)\b"
@@ -63,7 +64,8 @@ _PROJECT_LINE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("cpa", re.compile(r"(?i)\b(?:break-even\s+cpa|cpa\s+di\s+pareggio|one\s+(?:sale|contact)\s+may\s+cost|"
                        r"(?:una\s+vendita|un\s+contatto)\s+può\s+costare)\b")),
     ("roas", re.compile(r"(?i)\b(?:break-even\s+roas|roas\s+di\s+pareggio)\b")),
-    ("round_total", re.compile(r"(?i)(?:budget,?\s*first\s+test\s+round|\bfirst\s+(?:test\s+)?round\b|\bprimo\s+giro\b|\bround\s*1\s*[:|])")),
+    ("round_total", re.compile(r"(?i)(?:budget,?\s*first\s+test\s+round|\bfirst\s+(?:test\s+)?round\b|\bprimo\s+giro\b|\bround\s*1\s*[:|]|"
+                              r"\b(?:each|l'uno|ciascuno|a\s+testa)\b.{0,4}\d[\d.,]*\s*(?:€|eur\w*)?\s*(?:in\s+all|in\s+tutto|in\s+total[e]?)\b)")),
 )
 
 
@@ -177,6 +179,7 @@ def check_report(pack_folder: str | Path, report_text: str = "",
                     "severity": "warning",
                     "id": cid,
                     "message": f"Ad ID {cid} is not present in this pack's manifest or slices.",
+                    "line": next((line.strip()[:180] for line in text.splitlines() if cid in line), ""),
                 })
 
     # 2. Too-recent ads (<7 days) cited as winners/models without caveat
@@ -222,7 +225,7 @@ def check_report(pack_folder: str | Path, report_text: str = "",
                             "line": line.strip()[:180],
                         })
             if ("cut_low" in proj_nums or "cut_high" in proj_nums) and _CUT_LINE_RE.search(line):
-                nums = _extract_numbers(line)
+                nums = _extract_numbers(_ODDS_RE.sub("", line))
                 if not nums or ("stop" in proj_nums and _matches_expected(nums, float(proj_nums["stop"]))):
                     continue                              # the figure the app gives for the test, whatever else the line says
                 low = proj_nums.get("cut_low")

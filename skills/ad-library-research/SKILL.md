@@ -1,7 +1,7 @@
 ---
 name: ad-library-research
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
   category: AdvertisingResearch
 description: >-
   Competitor ad research in the public Meta Ad Library for any product,

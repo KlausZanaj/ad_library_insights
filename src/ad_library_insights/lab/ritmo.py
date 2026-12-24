@@ -766,7 +766,8 @@ def format_summary(report: dict) -> list[str]:
         else:
             fmt_txt = (
                 f" ({prim['format']} {round(prim['baseline_share'] * 100)}% -> {round(prim['recent_share'] * 100)}%, "
-                f"peak {prim['cusum_peak']} < H={prim['threshold']})"
+                + (f"peak {prim['cusum_peak']} < H={prim['threshold']})" if prim["cusum_peak"] < prim["threshold"] else
+                   f"peak {prim['cusum_peak']} over H={prim['threshold']}, but the change is too small or too spread out to call it a shift)")
                 if prim else ""
             )
             lines.append(f"- Format drift (CUSUM): steady across {cu['concepts']} concepts over {cu['span_days']}d{fmt_txt}.")

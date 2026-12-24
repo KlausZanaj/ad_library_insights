@@ -219,5 +219,9 @@ def test_audit_accepts_the_stop_of_the_app_and_ids_cut_short(tmp_path):
     stop = json.loads((Path(pack["folder"]) / "manifest.json").read_text(encoding="utf-8"))["audit"]["project_numbers"]["stop"]
     right = f"- Spegni un annuncio che ha speso {stop} senza risultati: per errore succede 8 volte su 100.\n- La prima riga (id 8821) apre."
     assert audit.check_report(pack["folder"], right)["warnings"] == []
+    total = json.loads((Path(pack["folder"]) / "manifest.json").read_text(encoding="utf-8"))["audit"]["project_numbers"]["round_total"]
+    assert audit.check_report(pack["folder"], f"- Prova: 5 annunci, {stop} l'uno, {total} in tutto.")["warnings"] == []
+    assert audit.check_report(pack["folder"], f"- Test: 5 ads, {stop} each, 9 in all.")["warnings"][0]["field"] == "round_total"
     wrong = right.replace(str(stop), "999").replace("8821", "7777")
+    assert "7777" in next(w for w in audit.check_report(pack["folder"], wrong)["warnings"] if w["code"] == "unknown_ad_id")["line"]
     assert {w["code"] for w in audit.check_report(pack["folder"], wrong)["warnings"]} == {"unknown_ad_id", "project_number_mismatch"}

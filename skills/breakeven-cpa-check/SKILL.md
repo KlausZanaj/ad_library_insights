@@ -1,7 +1,7 @@
 ---
 name: breakeven-cpa-check
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
   category: AdvertisingOperations
 description: >-
   Break-even CPA calculation and a kill rule for paid social ads in

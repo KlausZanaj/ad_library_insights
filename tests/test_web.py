@@ -2310,11 +2310,11 @@ def test_ai_report_renders_markdown_tables_safely_with_id_links(site, page_of):
     assert _count(page, ".ai-report-view table.md-table .id-link") == 1
     # the points to review are written out, not only counted
     page.evaluate("""() => { S.aiJob.audit = { checked_ad_ids: [], warning_count: 2, warnings: [
-      { code: 'unknown_ad_id', id: '123456789012345' }, { code: 'project_number_mismatch', line: 'Fermati a 999 <img src=x onerror="window.__xss=1">' }] };
+      { code: 'unknown_ad_id', id: '123456789012345', line: '- **Primo**: id 123456789012345' }, { code: 'project_number_mismatch', line: 'Fermati a 999 <img src=x onerror="window.__xss=1">' }] };
       renderResults(); }""")
     assert page.locator("#ai-job-region > ul li").all_inner_texts() == [
-        "L'annuncio 123456789012345 non è nei dati letti: non usare la frase che lo cita.",
-        'Da ricontrollare: «Fermati a 999 <img src=x onerror="window.__xss=1">»']
+        "L'annuncio 123456789012345 non è tra quelli letti: controlla o togli la frase. Primo: id 123456789012345",
+        'La cifra non è quella calcolata dall\'app. Fermati a 999 <img src=x onerror="window.__xss=1">']
     assert page.evaluate("Boolean(window.__xss)") is False
 
 
@@ -2326,6 +2326,10 @@ def test_report_keeps_quotes_and_lists_inside_lists(page_of, site):
     assert page.evaluate(draw, "- Prova:\n  - uno\n\n  - due\n    - tre\n- fine\n\ntesto") == (
         "<ul><li>Prova:<ul><li>uno</li><li>due<ul><li>tre</li></ul></li></ul></li><li>fine</li></ul><p>testo</p>")
     assert page.evaluate(draw, "  - uno\n- due\n#### Titolo") == "<ul><li>uno</li></ul><ul><li>due</li></ul><h3>Titolo</h3>"
+    assert page.evaluate(draw, "> - uno\n>   - due\n---\n> | a | b |\n> |---|---|\n> | 1 | 2 |").count("<ul>") == 2
+    assert "<td>2</td>" in page.evaluate(draw, "> | a | b |\n> |---|---|\n> | 1 | 2 |") and page.evaluate(draw, "a\n\n---\nb") == "<p>a</p><p>b</p>"
+    assert page.evaluate("""() => ['unknown_ad_id', 'too_recent_cited_as_winner', 'project_number_mismatch', 'reach_claimed_without_data',
+        'forbidden_competitor_claim', 'unmeasured_survival_claim'].every((code) => hasT(`now.ai.${code}`))""")
     assert page.evaluate(draw, "*Nota* su 2 * 3 * 4") == "<p><em>Nota</em> su 2 * 3 * 4</p>"
     assert page.evaluate(draw, "> <img src=x onerror=alert(1)>") == "<p>&lt;img src=x onerror=alert(1)&gt;</p>"
 

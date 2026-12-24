@@ -21,6 +21,7 @@ from datetime import date
 from pathlib import Path
 
 from . import confronto, consumption, packs, signals
+from .client import KEEPS_ENDED
 from . import project as cards
 from .lab import precheck, prova
 
@@ -94,8 +95,9 @@ _T = {
         ],
         "deliver.title": "What to deliver",
         "deliver.style": "Write at most 1,000 words, table of the ads left out. The reader works in marketing and has not seen this data: "
-                         "common words, short sentences. Do not name files, sections or "
-                         "labels of the data, and do not quote these instructions.",
+                         "common words, short sentences. Do not name files, sections, passes or "
+                         "labels of the data, and do not quote these instructions. Say how solid a point is in a plain sentence, for "
+                         "example: Fairly solid, the texts and the dates agree.",
         "deliver.analysis": [
             "The answer in two lines: what {name} does in the ads that reach the most people.",
             "What goes with the most pushed ads, heaviest first (three to five). For each: what they do, the evidence, how solid it is, "
@@ -103,7 +105,8 @@ _T = {
             "A table of the ads read: ad id, type, people reached, per day, days, what it shows in one line.",
             "What else the four passes found: at most two findings each, only those not written above.",
             "What this data cannot tell.",
-            "Three things to test or verify, in order of priority.",
+            "Three things to do, in order. The first is for the reader's own ads and can start this week: what to change, against what "
+            "to compare it, which result to look at. The other two can be checks on {name}.",
         ],
         "lens.noreach": (
             "Audience and localisation (sections Reach and audience, Languages and countries). Reach in the country "
@@ -127,10 +130,11 @@ _T = {
         "rules": [
             "Meta publishes no spend and no sales. The rating (scale, staying power, creative investment) is a clue, not proof.",
             "What goes together with a wide reach is not its cause. Write \"goes with\", never \"because of\".",
-            "Every number you write is in the data below. If you compute one, show the calculation.",
+            "Every number you write is in the data below. If you compute one, say in a few words from which figures, without writing the formula.",
             "Before writing a count such as \"6 ads out of 10\", go through the ads one by one and count again.",
             "What the data calls a concept is one text with every ad that carries it: write \"message\".",
-            "Write every ad id in full: the reader opens the ad from it.",
+            "Name an ad by its first words in quotes, with the full id in brackets after it: the reader opens the ad from the id.",
+            "The ads handed over are those with the highest rating of the app, not the first of Meta's list: do not call them the most shown.",
             "Reach is the people reached in the country searched. It exists only for ads delivered in the "
             "European Union or the United Kingdom. Where it is not published or was not read, never write about people reached, "
             "impressions or spend as if they were known: work from the order of the list, dates and creatives, and say so.",
@@ -218,7 +222,7 @@ _T = {
                           "before computing spend at the level of the goal.",
         "numbers.pace": "Pace of {name}: {pace} new ads a week among those still on air (ads already stopped "
                         "are not visible, so the real pace is the same or higher)",
-        "numbers.pace.all": "Pace of {name}: {pace} new ads a week over the last four weeks, counting every ad in the "
+        "numbers.pace.all": "Pace of {name}: {month} new ads in the last four weeks, counting every ad in the "
                             "list, ended ones too",
         "numbers.more": "more than {n}",
         "numbers.pace.part": "The list of {name} was read in part ({loaded} ads of {listed}): the real "
@@ -280,8 +284,9 @@ _T = {
         ],
         "deliver.title": "Cosa consegnare",
         "deliver.style": "Scrivi al massimo 1.000 parole, tabella degli annunci esclusa. Chi legge lavora nel marketing e non ha visto questi dati: "
-                         "parole comuni, frasi brevi. Non nominare file, sezioni o "
-                         "etichette inglesi dei dati e non citare queste istruzioni.",
+                         "parole comuni, frasi brevi. Non nominare file, sezioni, passaggi o "
+                         "etichette inglesi dei dati e non citare queste istruzioni. Quanto è solido un punto dillo con una frase normale, per "
+                         "esempio: Abbastanza solido, i testi e le date dicono la stessa cosa.",
         "deliver.analysis": [
             "La risposta in due righe: cosa fa {name} negli annunci che raggiungono più persone.",
             "Cosa si accompagna agli annunci più spinti, dal più pesante al meno pesante (da tre a cinque punti). Per ognuno: cosa fanno, la prova, "
@@ -290,7 +295,8 @@ _T = {
             "Una tabella degli annunci letti: id, tipo, persone raggiunte, al giorno, giorni, cosa mostra in una riga.",
             "Che cos'altro hanno trovato i quattro passaggi: al massimo due osservazioni ciascuno, solo quelle non già scritte sopra.",
             "Cosa questi dati non possono dire.",
-            "Tre cose da provare o verificare, in ordine di priorità.",
+            "Tre cose da fare, in ordine. La prima riguarda gli annunci di chi legge e si può cominciare questa settimana: che cosa "
+            "cambiare, con che cosa confrontarlo, quale risultato guardare. Le altre due possono essere verifiche su {name}.",
         ],
         "lens.noreach": (
             "Pubblico e localizzazione (sezioni Reach and audience, Languages and countries). La copertura nel paese "
@@ -315,10 +321,11 @@ _T = {
         "rules": [
             "Meta non pubblica spesa né vendite. La valutazione (scala, tenuta, investimento creativo) è un indizio, non una prova.",
             "Ciò che si accompagna a una copertura ampia non ne è la causa. Scrivi «si accompagna a», mai «grazie a».",
-            "Ogni numero che scrivi è nei dati qui sotto. Se ne calcoli uno, mostra il calcolo.",
+            "Ogni numero che scrivi è nei dati qui sotto. Se ne calcoli uno, spiega in poche parole da quali numeri viene, senza scrivere la formula.",
             "Prima di scrivere un conteggio come «6 annunci su 10» ripassa gli annunci uno per uno e ricontali.",
             "Quello che i dati chiamano concept è un testo con tutti gli annunci che lo portano: scrivi «messaggio», non «concetto».",
-            "Scrivi ogni id per intero: chi legge apre l'annuncio da lì.",
+            "Chiama un annuncio con le sue prime parole tra virgolette e metti dopo, tra parentesi, l'id per intero: chi legge apre l'annuncio dall'id.",
+            "Gli annunci consegnati sono quelli con la valutazione più alta dell'app, non i primi dell'elenco di Meta: non chiamarli i più mostrati.",
             "La copertura è il numero di persone raggiunte nel paese cercato. Esiste solo per gli annunci mostrati "
             "nell'Unione europea o nel Regno Unito. Dove non è pubblicata o non è stata letta non scrivere mai di persone raggiunte, "
             "impressioni o spesa come se fossero note: lavora su ordine dell'elenco, date e creatività, e dillo.",
@@ -411,7 +418,7 @@ _T = {
                           "chiedimelo prima di calcolare la spesa a regime.",
         "numbers.pace": "Ritmo di {name}: {pace} annunci nuovi a settimana tra quelli ancora attivi (quelli già "
                         "spenti non si vedono, quindi il ritmo vero è uguale o più alto)",
-        "numbers.pace.all": "Ritmo di {name}: {pace} annunci nuovi a settimana nelle ultime quattro, contando tutti gli "
+        "numbers.pace.all": "Ritmo di {name}: {month} annunci nuovi nelle ultime quattro settimane, contando tutti gli "
                             "annunci dell'elenco, anche quelli finiti",
         "numbers.more": "più di {n}",
         "numbers.pace.part": "L'elenco di {name} è stato letto in parte ({loaded} annunci su {listed}): "
@@ -561,7 +568,8 @@ def project_section(project: dict, lang: str, result: dict | None = None, known:
         lines.append("- " + words["numbers.pace.keyword"].format(pace=numbers["pace"]))
     elif pace is not None:
         every = (result or {}).get("active_status") == "all"
-        lines.append("- " + words["numbers.pace.all" if every else "numbers.pace"].format(name=packs.subject_name(result), pace=numbers["pace"]))
+        lines.append("- " + words["numbers.pace.all" if every else "numbers.pace"].format(
+            name=packs.subject_name(result), pace=numbers["pace"], month=_money(round(pace * 4), lang)))
         if packs.partly_loaded(found):
             total = found.get("listed_ads") or found["active_ads"]
             listed = _money(total, lang) if total <= signals.LIBRARY_COUNTS_TO else words["numbers.more"].format(
@@ -633,7 +641,8 @@ def compose(level: str, result: dict, ads: int = 10, frames: bool = False,
         slices["differences"] = confronto.markdown(differences)
 
     reach = any(ad.get("reach_per_day") is not None for ad in packs.chosen(result, ads))
-    opened = any(packs.was_read(ad) for ad in packs.chosen(result, ads))
+    # outside the European Union and the United Kingdom reach is not published, opened or not
+    opened = result.get("country") not in KEEPS_ENDED or any(packs.was_read(ad) for ad in packs.chosen(result, ads))
     parts = [f"# {name} · {packs._place(result.get('country')) or ''}".rstrip(" ·"), "",
              instructions(level, name, lang, reach, bool(differences), opened)]
     if level == "plan":

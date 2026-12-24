@@ -117,7 +117,7 @@ def select(ads: list[dict], *, mode: str = "company") -> dict:
                 f"{int(round(rpd)):,}/day reach" if reach_top
                 else f"impression rank #{imp_rank}"
             )
-            detail = f"{days}d active on just 1 creative with strong position ({basis_txt})"
+            detail = f"{days}d on air with just 1 creative with strong position ({basis_txt})"
             fired.append(("long_live_single_creative_top_rank", round(strength, 2), ["copy", "reach"], detail))
 
         if not fired:

@@ -221,6 +221,14 @@ def test_table_by_age_counts_concepts_and_says_so(company):
     assert "| 90 days or more | 3 |" in text and "ads of 194 listed" in text      # three concepts, five ads
 
 
+def test_concepts_opened_but_left_out_are_listed(company):
+    """A report called an ad third by reach: it was fourth, the third was not in the pack."""
+    left = [ad for ad in company["ads"] if ad not in packs.chosen(company, 1) and ad.get("reach_per_day") is not None]
+    text = packs.sections(company, ads=1)[0]["reach"]
+    assert left and all(f"- id {ad['library_id']}: {ad['reach_per_day']:,} per day" in text for ad in left)
+    assert "left out of the tables" not in packs.sections(company, ads=len(company["ads"]))[0]["reach"]
+
+
 def test_reach_that_was_not_read_is_not_called_unpublished(company):
     """In Italy Meta publishes reach: a search that opened no ad must not say that it does not."""
     import copy as copies
@@ -245,6 +253,10 @@ def test_ended_ads_are_never_called_on_air(company):
     assert "read, ended ones included; " in slices["overview"] and "active now; " in slices["overview"]
     assert "anche quelli finiti" in briefs.project_section(CARD, "it", company)
     assert "still on air" not in briefs.project_section(CARD, "en", company)
+    company["changes"] = {}
+    assert "only the ads still on air" not in packs.sections(company, ads=3)[0]["testing"]     # 206 ended messages were in that data
+    company["spinta"] = {"recent": 195, "previous": 280, "usual": 71, "days": 365, "lasted": 7}
+    assert "195 ads started in the last four weeks; 280 in the four before; 71 in a usual four weeks" in packs.sections(company, ads=3)[0]["testing"]
     company["active_status"] = "active"
     assert "(week start: ads still on air)" in packs.sections(company, ads=3)[0]["testing"]
     assert "tra quelli ancora attivi" in briefs.project_section(CARD, "it", company)
@@ -867,6 +879,8 @@ def test_the_pack_holds_the_concepts_that_were_read_not_the_ones_that_rose_above
     assert [ad["library_id"] for ad in packs.chosen(result, 3)] == ["a", "b", "unread-high"]
     assert "the 2 concepts whose ads were opened" in packs._contents(packs.chosen(result, 2))
     assert "the 2 whose ads were opened" in packs._contents(packs.chosen(result, 3))
+    # a search with ended ads opens twice as many: the pack says so and lists the others
+    assert "1 of the 2 concepts whose ads were opened: the ones with the highest rating" in packs._contents(packs.chosen(result, 1), 2)
     assert "then 1 that were not opened" in packs._contents(packs.chosen(result, 3))
     nothing = {"ads": [concept("x", 5, False), concept("y", 4, False)]}
     assert [ad["library_id"] for ad in packs.chosen(nothing, 1)] == ["x"]

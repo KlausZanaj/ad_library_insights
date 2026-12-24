@@ -194,8 +194,11 @@ def chosen(result: dict, ads: int) -> list[dict]:
     return ([ad for ad in ranked if was_read(ad)] + [ad for ad in ranked if not was_read(ad)])[:max(1, int(ads))]
 
 
-def _contents(ads: list[dict]) -> str:
+def _contents(ads: list[dict], opened: int = 0) -> str:
     read = sum(1 for ad in ads if was_read(ad))
+    if opened > read == len(ads):
+        return (f"{read} of the {opened} concepts whose ads were opened: the ones with the highest rating, in that order. They are "
+                "not the first of Meta's list, nor always the ones that reach most people: the others are in the reach file")
     if not read:
         return f"the top {len(ads)} concepts by rating; none of them was opened to read reach"
     if read == len(ads):
@@ -218,11 +221,11 @@ def overview(result: dict, ads: list[dict]) -> str:
     else:
         lines.append(f"- Subject: keyword search \"{result.get('query')}\" (ads from many advertisers)")
     loaded = (f"{read_label(found)} read, ended ones included; {active_label(found)} active now"
-              if result.get("active_status") == "all" else
+              if result.get("active_status") in ("all", "inactive") else
               f"{result.get('ads_parsed')} ads loaded of {active_label(found)} active")
     lines += [
         f"- Collected: {result.get('fetched_at') or 'n/a'}; {loaded}; {result.get('distinct_ads')} concepts after merging",
-        "- In this pack: " + _contents(ads),
+        "- In this pack: " + _contents(ads, sum(1 for ad in result["ads"] if was_read(ad))),
         f"- Rating, 0-100, three parts that always weigh the same: scale, up to {weights['scale']} points "
         f"(people reached per day in {country}; where that is not published, the position by impressions); "
         f"staying power, up to {weights['staying']} (days the concept has been running, full at "
@@ -331,7 +334,7 @@ def creative(result: dict, ads: list[dict], frames: bool) -> tuple[str, list[dic
     pictures: list[dict] = []
     with_stills = sum(1 for ad in chosen if ad.get("frames")) if frames else 0
     lines = ["# Creative", "",
-             f"- Format mix of the {found['ads_loaded']} ads loaded: " + (", ".join(f"{name} {_pct(share)}"
+             f"- Format mix of the {found['ads_loaded']} ads loaded (identical ads shown as one count once): " + (", ".join(f"{name} {_pct(share)}"
                                                              for name, share in found["format_share"].items()) or "n/a"),
              (f"- Video stills (start, middle, end): saved for {with_stills} of the {len(chosen)} ads below. "
               f"Pictures are in the folder `{FRAMES_FOLDER}` next to this file; open them to look at the creative."
@@ -420,6 +423,14 @@ def reach(result: dict, ads: list[dict]) -> str:
                      f"| {', '.join(ad.get('languages') or []) or 'not recognised'} | {age} "
                      f"| {audience.get('gender') or ''} | {breadth} | {places} |")
     total, audience = found["reach"], found.get("audience")
+    shown = {ad["library_id"] for ad in ads}
+    others = [ad for ad in result["ads"] if ad["library_id"] not in shown and ad.get("reach_per_day") is not None]
+    if others and any(was_read(ad) for ad in ads):
+        others.sort(key=lambda ad: -ad["reach_per_day"])
+        lines += ["", f"The other {len(others)} concepts that were opened, left out of the tables for their lower rating. Count them "
+                      "before saying who comes first, or that something never happens above the middle:",
+                  *[f"- id {ad['library_id']}: {_n(ad['reach_per_day'])} per day, {_days(ad)} days, {ad.get('creatives', 1)} creatives, "
+                    f"{ad.get('media_type') or 'format not known'}" for ad in others[:40]]]
     lines.append("")
     if total.get("available") and total.get("ads_with_market_reach"):
         lines += [f"## Across the {total['ads_with_market_reach']} concepts with reach in {_place(total.get('country')) or country}",
@@ -486,7 +497,7 @@ def _by_age(ads: list[dict]) -> list[str]:
     return rows
 
 
-def _survival(changes: dict, company: bool = True) -> list[str]:
+def _survival(changes: dict, company: bool = True, ended: bool = False) -> list[str]:
     found = (changes or {}).get("survival") or {"measurable": False, "reason": "first_search" if company else "sample"}
     if not found.get("measurable"):
         why = {"first_search": "this is the first saved search of this subject: one search shows only the ads still "
@@ -494,6 +505,10 @@ def _survival(changes: dict, company: bool = True) -> list[str]:
                "sample": "a keyword search loads a sample of the most shown ads, and an ad can leave the sample "
                          "without having stopped",
                "partial_list": "the list of ads was not read in full in one of the two searches"}
+        if ended and found.get("reason", "first_search") == "first_search":
+            return ["- Survival between two searches: NOT MEASURABLE yet, this is the first saved search of this subject. The ads "
+                    "that ended are in this data all the same: how long they lasted is in the cohort below, when there is one. "
+                    "Do not write that stopped ads are missing."]
         return [f"- Survival: NOT MEASURABLE. Reason: {why.get(found.get('reason'), why['first_search'])}. "
                 "Do not state a survival or cut rate; say it cannot be measured and what would make it measurable "
                 "(two searches of one company some days apart, both lists read in full)."]
@@ -523,17 +538,25 @@ def testing(result: dict, ads: list[dict]) -> str:
     found = result["signals"]
     weeks = ", ".join(f"{week['week_start'][5:]}: {week['ads']}" for week in found["weekly_launches"])
     ended = sum(1 for ad in result["ads"] if ad.get("verdict") == "ended")
+    with_ended, pace = result.get("active_status") in ("all", "inactive"), result.get("spinta") or {}
+    month = [f"{pace['recent']} ads started in the last four weeks"] if pace.get("recent") is not None else []
+    if month and pace.get("usual") is not None:
+        month += [f"{pace['previous']} in the four before", f"{pace['usual']} in a usual four weeks of the last {pace['days']} days"]
+    on_screen = "; ".join(month + ([f"half of the ads that ended in the last year were over within {pace['lasted']} days "
+                                    "(counted in ads: the cohort below counts concepts, over a shorter time)"]
+                                   if pace.get("lasted") is not None else []))
     lines = ["# Testing and destinations", "",
              f"- Active ads: {active_label(found)}; read here: {read_label(found)}",
-             f"- New ads per week ({'ads' if result.get('active_status') == 'all' else 'ads still on air'} that "
+             *([f"- On the reader's screen: {on_screen}. For pace and length use these figures, with these periods."] if on_screen else []),
+             f"- New ads per week ({'ads' if with_ended else 'ads still on air'} that "
              "started in the last four weeks, divided by four): "
              f"{found['new_per_week']}; started in the last 30 days: {found['started_last_30_days']} "
              f"({_pct(found['share_started_last_30_days'])} of loaded). Counted on {read_label(found)}: "
-             + pace_note(found) + ("" if result.get("active_status") == "all" else
+             + pace_note(found) + ("" if with_ended else
                                    " Ads launched and already stopped are not in these figures either.")
              + (" This is a keyword search: the figure sums all advertisers in the sample, not one competitor."
                 if result.get("mode") != "company" else ""),
-             f"- Launches per week, oldest to newest (week start: {'ads started, ended ones included' if result.get('active_status') == 'all' else 'ads still on air'}): {weeks}",
+             f"- Launches per week, oldest to newest (week start: {'ads started, ended ones included' if with_ended else 'ads still on air'}): {weeks}",
              f"- Verdicts of the ads: {_counts(found['verdicts'])}; flagged for review: {found['needs_review']}",
              f"- Platforms: {_top(found['platforms'], 'platform')}",
              f"- Buttons: {_top(found['buttons'], 'button')}",
@@ -545,7 +568,7 @@ def testing(result: dict, ads: list[dict]) -> str:
              *([f"- Concepts no longer on air, left out of the table: {ended}"] if ended else []),
              "", "## Survival"]
     changes = result.get("changes") or {}
-    lines += _survival(changes, result.get("mode") == "company")
+    lines += _survival(changes, result.get("mode") == "company", with_ended)
     if result.get("durata"):
         lines += ["", "## Duration and survival (cohort)", *durata.format_summary(result["durata"])]
     if result.get("ritmo"):
