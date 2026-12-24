@@ -2311,6 +2311,17 @@ def test_ai_report_renders_markdown_tables_safely_with_id_links(site, page_of):
     assert page.evaluate("Boolean(window.__xss)") is False
 
 
+def test_report_keeps_quotes_and_lists_inside_lists(page_of, site):
+    """A report by Claude opens with a quoted note and puts the evidence under its heading."""
+    page = page_of("it", _result(site))
+    draw = "(md) => { const d = document.createElement('div'); d.innerHTML = renderMarkdownSafe(md); return d.innerHTML; }"
+    assert page.evaluate(draw, "> **Limite:** nota\n>\n> seconda") == "<p><strong>Limite:</strong> nota</p><p>seconda</p>"
+    assert page.evaluate(draw, "- Prova:\n  - uno\n\n  - due\n    - tre\n- fine\n\ntesto") == (
+        "<ul><li>Prova:<ul><li>uno</li><li>due<ul><li>tre</li></ul></li></ul></li><li>fine</li></ul><p>testo</p>")
+    assert page.evaluate(draw, "  - uno\n- due\n#### Titolo") == "<ul><li>uno</li></ul><ul><li>due</li></ul><h3>Titolo</h3>"
+    assert page.evaluate(draw, "> <img src=x onerror=alert(1)>") == "<p>&lt;img src=x onerror=alert(1)&gt;</p>"
+
+
 def test_job_active_status_all_and_partial_zero_compare(app):
     """Active and ended ads are read together unless asked otherwise, and 0-vs-N compare still produces a table."""
     client, studio = app

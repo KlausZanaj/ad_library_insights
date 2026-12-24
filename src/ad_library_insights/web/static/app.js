@@ -2292,13 +2292,13 @@ function _mdCells(row) {
 function renderMarkdownSafe(md) {
   const lines = String(md || '').split(/\r?\n/);
   const out = [];
-  let inList = false;
+  const lists = [];                    // indents of the open lists
   let inTable = false;
-  const closeList = () => { if (inList) { out.push('</ul>'); inList = false; } };
+  const closeList = (to = -1) => { while (lists.length && lists[0] > to) { out.push('</li></ul>'); lists.shift(); } };
   const closeTable = () => { if (inTable) { out.push('</tbody></table></div>'); inTable = false; } };
   for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
-    if (!trimmed) { closeList(); closeTable(); continue; }
+    const trimmed = lines[i].replace(/^\s*>/, '').trim();
+    if (!trimmed) { closeTable(); continue; }
     const isPipe = trimmed.startsWith('|') && trimmed.slice(1).includes('|');
     if (!inTable && isPipe) {
       const next = (lines[i + 1] || '').trim();
@@ -2318,10 +2318,16 @@ function renderMarkdownSafe(md) {
       }
       closeTable();
     }
-    const h = trimmed.match(/^(#{1,3})\s+(.+)$/);
+    const h = trimmed.match(/^(#{1,6})\s+(.+)$/);
     if (h) { closeList(); const lvl = Math.min(3, h[1].length); out.push(`<h${lvl}>${formatInlineMd(h[2])}</h${lvl}>`); continue; }
     const li = trimmed.match(/^[-*]\s+(.+)$/);
-    if (li) { if (!inList) { out.push('<ul>'); inList = true; } out.push(`<li>${formatInlineMd(li[1])}</li>`); continue; }
+    if (li) {
+      const at = lines[i].search(/\S/);
+      closeList(at);
+      if (lists[0] === at) out.push('</li>'); else { out.push('<ul>'); lists.unshift(at); }
+      out.push(`<li>${formatInlineMd(li[1])}`);
+      continue;
+    }
     closeList();
     out.push(`<p>${formatInlineMd(trimmed)}</p>`);
   }
