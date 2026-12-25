@@ -218,6 +218,11 @@ def _pays(row: dict, cost: float) -> bool:
     return row["expected"] < cost and row["results"] >= row["spend"] / cost
 
 
+def in_steps(over: bool, rows: list[dict]) -> bool:
+    """Whether the money goes to an ad that is a good bet and not a sure one."""
+    return bool(over) and any(row["verdict"] == "raise" and row["beats"] < RAISE_AT for row in rows)
+
+
 def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPREAD,
          planned: float | None = None, missing: int = 0, weight: float = PRIOR_RESULTS) -> dict:
     """What the results of a test allow one to say, ad by ad.
@@ -295,9 +300,8 @@ def read(rows: list[dict], cost: float, mean: float = MEAN, spread: float = SPRE
     else:                                                # the page is to blame when carts are many and hardly anyone bought
         carts = sum(row["add_to_cart"] or 0 for row in clean)
         now = "check" if carts >= CARTS and sum(row["results"] for row in clean) <= carts * 0.05 else "stop"
-    steps = over and any(row["verdict"] == "raise" and row["beats"] < RAISE_AT for row in clean)
     spend, results = sum(r["spend"] for r in clean), sum(r["results"] for r in clean)
-    return {"max_cost": round(cost, 2), "ads": clean, "over": over, "in_steps": steps, "next": now, "missing": missing, "spend": round(spend, 2), "results": results,
+    return {"max_cost": round(cost, 2), "ads": clean, "over": over, "in_steps": in_steps(over, clean), "next": now, "missing": missing, "spend": round(spend, 2), "results": results,
             "balance": round(results * cost - spend, 2), "leader": clean[0]["name"], "sure": clean[0]["best"],
             "assumptions": {"mean": round(mean, 2), "spread": round(spread, 2)}}
 

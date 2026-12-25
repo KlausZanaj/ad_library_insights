@@ -1,6 +1,7 @@
 """Level 2: what a company does differently, and the blind reading of the promises."""
 import json
 import random
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -91,7 +92,24 @@ def test_companies_drawn_from_the_same_source_rarely_differ():
     ("Dalle 18 alle 22 (o fino a esaurimento)", "deadline", False),
     # words that look like an offer and are not
     ("Save 50% of your time with one tool", "offer", False),
-    ("Save up to 30% on energy every year", "offer", False),
+    ("Save up to 30% of the energy you use", "offer", False),
+    ("Fino al 95% di registrazioni automatizzate", "offer", False),
+    ("Automatizza fino al 95% delle scritture contabili", "offer", False),
+    ("Symptoms start when 65-75% of function is gone", "offer", False),
+    ("Tra il 10 - 20% dei casi", "offer", False),
+    # and true offers that a stricter rule lost
+    *[(body, "offer", True) for body in (
+        "Saldi del 50% su tutta la collezione", "Saldi del Black Friday", "Saldi del weekend", "Black Friday 2026 -40% su tutto",
+        "iPhone 15 -20%", "Air Max 90 -30%", "Primo mese a un euro", "Primo mese a costo zero", "Primo mese a prezzo speciale",
+        "Fino al 50% di ribasso", "Fino al 50% di bonus", "Fino al 50% di promo", "Fino al 50% di extrasconto",
+        "Fino al 50% della spesa rimborsata", "Fino al 30% in più di sconto", "Save 20% on water filters", "Save 30% on battery storage",
+        "Save 20% on fuel with our card")],
+    *[(body, "reviews", True) for body in (
+        "Con oltre 50.000 clienti soddisfatti", "With 10,000+ customers worldwide", "Scelto da oltre 20.000 clienti a Milano",
+        "Oltre 100.000 clienti al sicuro", "Più di 50.000 clienti ogni anno ci scelgono")],
+    ("Vuoi 150 clienti al mese?", "reviews", False),
+    ("Hai già visitato www.example.com?", "question", True),
+    ("Conosci example.com/casa?", "question", True),
     ("Risparmia il 40% di tempo in ufficio", "offer", False),
     ("The first draft is free of typos", "offer", False),
     ("Consumi da 10-20% in meno", "offer", False),
@@ -232,6 +250,28 @@ def test_everyday_words_of_a_brand_stay_readable():
     assert "time corp" not in sheet.casefold() and "timecorp" not in sheet.casefold() and "velmora" not in sheet.casefold()
     one = [page("Fresh", texts(20, 1, lambda i: "Fresh brings fresh food")), page("Beta Club", texts(20, 2, lambda i: "Always fresh"))]
     assert "[brand] brings fresh food" in D.label_sheet(one[0], one[1:])[0]
+
+
+def test_a_brand_named_by_a_competitor_stays_hidden():
+    ads = [page("Velmora", texts(20, 1, lambda i: "Solo per membri velmora club, VELMORA e velmoraclub")),
+           page("KONE", texts(20, 2, lambda i: "Stanco di velmora? Ikonen sind KONEs"))]
+    sheet = D.label_sheet(ads[0], ads[1:])[0].casefold()
+    assert "velmora" not in sheet and "kone" not in sheet
+
+
+@pytest.mark.parametrize("name, kept", [("C&A", "la nuova casa e la ricarica"), ("P&O", "un posto per dopo"), ("TIM", "gli ultimi, ottimo")])
+def test_a_very_short_brand_does_not_eat_other_words(name, kept):
+    said = D._mask(f"{name}: {kept}. Vai da {name}", [name])
+    assert kept in said and name not in said
+
+
+def test_the_reading_is_quick_on_odd_texts():
+    odd = ["a" * 6000, "a-" * 3000, "a." * 3000, "@" * 6000, "https://" + "x?" * 3000, "9" * 6000, "fino al 9% " * 600]
+    start = time.perf_counter()
+    for body in odd:
+        D.traits({"body": body, "headline": "", "cta": "", "media_type": ""})
+        D._mask(body, ["Time Corp", "Velmora"])
+    assert time.perf_counter() - start < 8
 
 
 def test_a_company_left_unread_does_not_break_the_count():

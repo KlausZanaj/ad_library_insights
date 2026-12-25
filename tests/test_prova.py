@@ -143,6 +143,14 @@ def test_a_good_bet_is_not_called_a_certainty():
     assert all("{n}" in texts[lang]["tp.next.steps"] and "{most}" in texts[lang]["tp.next.steps"] for lang in ("it", "en"))
 
 
+def test_a_test_read_by_an_older_version_says_it_too(tmp_path):
+    rows = [{"name": "a", "spend": 95, "results": 4, "verdict": "raise", "beats": 0.46}, {"name": "b", "spend": 95, "results": 1, "verdict": "stop", "beats": 0.1}]
+    old = [{"id": "1", "max_cost": 30, "over": True, "next": "over", "results": rows}, {"id": "2", "max_cost": 30, "over": False, "results": []}]
+    (tmp_path / "tests.json").write_text(json.dumps(old), encoding="utf-8")
+    first, second = quaderno.load(tmp_path)
+    assert first["in_steps"] is True and "in_steps" not in second
+
+
 def test_no_ad_is_left_out_in_silence():
     rows = [{"name": f"n{i}", "spend": 90, "results": 1} for i in range(60)] + [{"name": "winner", "spend": 90, "results": 20}]
     found = prova.read(rows, 30)

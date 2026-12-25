@@ -353,7 +353,7 @@ def pianka_overlap(first: dict, second: dict) -> dict:
     )
     shared_segments = [
         {"country": c, "age_range": a, "gender": g,
-         "share_a": round(p[(c, a, g)], 3), "share_b": round(q[(c, a, g)], 3)}
+         "share_a": round(p[(c, a, g)], 4), "share_b": round(q[(c, a, g)], 4)}
         for c, a, g in shared_ranked[:3]
     ]
 
@@ -368,14 +368,14 @@ def pianka_overlap(first: dict, second: dict) -> dict:
     )
     distinct_a = [
         {"country": c, "age_range": a, "gender": g,
-         "share_a": round(p.get((c, a, g), 0.0), 3), "share_b": round(q.get((c, a, g), 0.0), 3),
-         "gap": round(p.get((c, a, g), 0.0) - q.get((c, a, g), 0.0), 3)}
+         "share_a": round(p.get((c, a, g), 0.0), 4), "share_b": round(q.get((c, a, g), 0.0), 4),
+         "gap": round(p.get((c, a, g), 0.0) - q.get((c, a, g), 0.0), 4)}
         for c, a, g in distinct_a_keys[:3]
     ]
     distinct_b = [
         {"country": c, "age_range": a, "gender": g,
-         "share_a": round(p.get((c, a, g), 0.0), 3), "share_b": round(q.get((c, a, g), 0.0), 3),
-         "gap": round(q.get((c, a, g), 0.0) - p.get((c, a, g), 0.0), 3)}
+         "share_a": round(p.get((c, a, g), 0.0), 4), "share_b": round(q.get((c, a, g), 0.0), 4),
+         "gap": round(q.get((c, a, g), 0.0) - p.get((c, a, g), 0.0), 4)}
         for c, a, g in distinct_b_keys[:3]
     ]
 
@@ -466,14 +466,14 @@ def audience_js_drift(snapshots: list[dict]) -> dict:
     )
     top_gainers = [
         {"country": c, "age_range": a, "gender": g,
-         "before": round(p.get((c, a, g), 0.0), 3), "after": round(q.get((c, a, g), 0.0), 3),
-         "delta": round(q.get((c, a, g), 0.0) - p.get((c, a, g), 0.0), 3)}
+         "before": round(p.get((c, a, g), 0.0), 4), "after": round(q.get((c, a, g), 0.0), 4),
+         "delta": round(q.get((c, a, g), 0.0) - p.get((c, a, g), 0.0), 4)}
         for c, a, g in gainer_keys[:3]
     ]
     top_losers = [
         {"country": c, "age_range": a, "gender": g,
-         "before": round(p.get((c, a, g), 0.0), 3), "after": round(q.get((c, a, g), 0.0), 3),
-         "delta": round(q.get((c, a, g), 0.0) - p.get((c, a, g), 0.0), 3)}
+         "before": round(p.get((c, a, g), 0.0), 4), "after": round(q.get((c, a, g), 0.0), 4),
+         "delta": round(q.get((c, a, g), 0.0) - p.get((c, a, g), 0.0), 4)}
         for c, a, g in loser_keys[:3]
     ]
 

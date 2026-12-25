@@ -31,7 +31,11 @@ def load(directory: Path | None = None) -> list[dict]:
         found = json.loads(_path(directory).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [t for t in found if isinstance(t, dict) and t.get("id") and t.get("max_cost")] if isinstance(found, list) else []
+    tests = [t for t in found if isinstance(t, dict) and t.get("id") and t.get("max_cost")] if isinstance(found, list) else []
+    for test in tests:                                 # tests read before 1.0.2 did not say it
+        if "in_steps" not in test and test.get("over"):
+            test["in_steps"] = prova.in_steps(True, [row for row in test.get("results") or [] if "verdict" in row and row.get("beats") is not None])
+    return tests
 
 
 def _store(tests: list[dict], directory: Path | None) -> None:

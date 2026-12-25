@@ -69,7 +69,7 @@ STORY_WORDS = 90                             # in a long story an amount is a pr
 
 _STATISTIC = re.compile(r"\d[\d.,]*\s?(?:%|\+|/\s?5\b|x\b)|[★⭐]|\b\d{1,3}(?:[.,]\d{3})+\b")
 _HASHTAG = re.compile(r"#\w+")
-_ADDRESS = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/\S*|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\?\w+=\S*", re.I)
+_ADDRESS = re.compile(r"(?:https?://|www\.)\S*[^\s?]|(?<![\w.-])[\w.-]+\.[a-z]{2,}(?:/(?:\S*[^\s?])?|\?\w+=\S*[^\s?])", re.I)     # the "?" that closes a sentence is kept
 _LIST_LINE = re.compile(r"^\s*(?:[-•✓✔✅]|\d️?⃣|\d+[.)])")
 
 

@@ -79,10 +79,17 @@ def _words(name: str) -> dict:
 
 
 @lru_cache(maxsize=1)
+def _everyday() -> frozenset[str]:
+    """Words of the language that are also found in the names of companies."""
+    raw = json.loads(resources.files("ad_library_insights").joinpath("data/tratti.json").read_text("utf-8"))
+    return frozenset(raw["everyday"])
+
+
+@lru_cache(maxsize=1)
 def _patterns() -> tuple[dict[str, re.Pattern], frozenset[str]]:
     raw = json.loads(resources.files("ad_library_insights").joinpath("data/tratti.json").read_text("utf-8"))
     made = {name: re.compile(r"(?<!\w)(?:" + "|".join(rules) + r")(?!\w)", re.I)
-            for name, rules in raw.items() if isinstance(rules, list) and name != "languages"}
+            for name, rules in raw.items() if isinstance(rules, list) and name not in ("languages", "everyday")}
     return made, frozenset(raw["languages"])
 
 
@@ -155,7 +162,7 @@ def traits(item: dict) -> dict[str, bool]:
     first = (copy_analysis.split_segments(body) or [""])[0]
     kind = copy_analysis.cta_kind(item["cta"])
     deals = patterns["free_info"].sub(" ", text)                         # a free quiz is not a deal, nor "save 50% of your time"
-    percent_off = re.search(r"(?:(?<![\w%])(?<![\d%] )-\s?|sconto del |fino al )\d{1,2}\s?%|\d{1,2}\s?% (?:off|di sconto|de descuento|de réduction|rabatt)", deals, re.I)
+    percent_off = re.search(r"(?:(?<![\w%])-|(?<![\w%])(?<![\d%] )-\s|sconto del |fino al )\d{1,2}\s?%|\d{1,2}\s?% (?:off|di sconto|de descuento|de réduction|rabatt)", deals, re.I)
     return {
         "price": copy_analysis.states_price(text),                          # a discount is not a price
         "offer": bool(patterns["offer"].search(deals) or percent_off),
@@ -338,27 +345,28 @@ def analyze(subject: dict, rivals: list[dict]) -> dict:
 
 # --- the blind reading of the promises --------------------------------------------------------
 
-_HANDLE = r"(?:(?:[@#]|https?://|www\.)[^\s,;]*|\b[\w-]+\.(?:com|it|eu|net|org|io|co|de|fr|es|shop|store|app)\b[^\s,;]*)"
+_HANDLE = r"(?:(?:[@#]|https?://|www\.)[^\s,;]*|(?<![\w.-])[\w.-]+\.(?:com|it|eu|net|org|io|co|de|fr|es|shop|store|app)\b[^\s,;]*)"
 
 
-def _common(name: str, others: list[str]) -> set[str]:
-    """The words of a brand that are also everyday words: other companies write them in lower case."""
-    plain = re.sub(_HANDLE, " ", "\n".join(others), flags=re.I)
-    return {word for word in re.findall(r"\w+", name) if len(word) >= 4 and word.lower() in plain}
+def _mask(text: str, names: list[str]) -> str:
+    """Hide the brands. "Time" in Time Corp is an everyday word: it goes only with the whole name or in an address.
 
-
-def _mask(text: str, names: list[str], common: list[set[str]] | None = None) -> str:
-    """Hide the brands. "Time" in Time Corp is an everyday word: it goes only with the whole name or in an address."""
-    for index, name in enumerate(names):
-        usual = common[index] if common else set()
+    The everyday words are a fixed list: what the texts say cannot decide it, because a competitor may name the brand.
+    """
+    for name in names:
         parts = re.findall(r"\w+", name)
-        words = {"".join(parts), *[word for word in parts if len(word) >= 4]} - {""}
-        for word in words:                               # in a handle or an address any part of the name tells
+        joined, words = "".join(parts), {word for word in parts if len(word) >= 4}
+        for word in {joined, *words} - {""}:             # in a handle or an address any part of the name tells
             text = re.sub(rf"(?={_HANDLE})[^\s,;]*{re.escape(word)}[^\s,;]*", "[brand]", text, flags=re.I)
-        # a one-word brand that is also an everyday word goes only as the company writes it
-        text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "[brand]", text, flags=0 if name in usual else re.I)
-        for word in words - usual:
-            text = re.sub(rf"\w*{re.escape(word)}\w*", "[brand]", text, flags=re.I)
+        # a one-word brand that is also an everyday word goes only as a name is written: Fresh, FRESH
+        usual = name.lower() in _everyday()
+        written = "|".join(map(re.escape, dict.fromkeys((name, name.capitalize(), name.upper())))) if usual else re.escape(name)
+        text = re.sub(rf"(?<!\w)(?:{written})(?!\w)", "[brand]", text, flags=0 if usual else re.I)
+        if len(parts) > 1 and len(joined) >= 5:          # "C&A" must not hide every "ca"
+            words.add(joined)
+        for word in words:
+            if word.lower() not in _everyday():
+                text = re.sub(rf"(?<!\w)\w*{re.escape(word)}\w*", "[brand]", text, flags=re.I)
     return re.sub(r"(?:\[brand\][\s,.]*){2,}", "[brand] ", text)
 
 
@@ -369,7 +377,6 @@ def label_sheet(subject: dict, rivals: list[dict], seed: int = 7) -> tuple[str, 
     """
     companies = [c for c in map(company, [subject, *rivals[:MAX_RIVALS]]) if len(c["texts"]) >= MIN_TEXTS]
     names = [c["name"] for c in companies]
-    common = [_common(name, [t["body"] for c in companies if c is not own for t in c["texts"]]) for name, own in zip(names, companies)]
     rng = random.Random(seed)
     items = [(index, position) for index, c in enumerate(companies) for position in range(min(LABEL_TEXTS, len(c["texts"])))]
     repeats = rng.sample(items, min(LABEL_REPEATS, len(items) // 4))
@@ -379,7 +386,7 @@ def label_sheet(subject: dict, rivals: list[dict], seed: int = 7) -> tuple[str, 
     for number, (index, position) in enumerate(items, start=1):
         code = f"T{number:03d}"
         key[code] = [index, position]
-        text = " ".join(_mask(companies[index]["texts"][position]["body"], names, common).split())[:LABEL_CHARS]
+        text = " ".join(_mask(companies[index]["texts"][position]["body"], names).split())[:LABEL_CHARS]
         lines.append(f"{code} | {text.replace('<', '‹').replace('>', '›')}")
     groups = [families(c["texts"][:LABEL_TEXTS]) for c in companies]
     ids = [[t["id"] for t in c["texts"][:LABEL_TEXTS]] for c in companies]
